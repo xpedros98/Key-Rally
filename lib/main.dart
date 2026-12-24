@@ -74,6 +74,11 @@ class _GameScreenState extends State<GameScreen>
       TextEditingController(text: settings.name);
 
   Settings get settings => game.settings;
+
+  /// A small icon, drawn rather than taken from a font.
+  Widget _glyph(String kind, double size, Color color) =>
+      CustomPaint(size: Size.square(size), painter: GlyphPainter(kind, color));
+
   Color get _skyInk => skyInk(game.clock);
   bool get canGoOnline => widget.newLink != null || onlineConfigured;
   String t(String key) => strings[settings.uiLang]![key]!;
@@ -121,6 +126,13 @@ class _GameScreenState extends State<GameScreen>
       return true;
     }
     if (game.mode != Mode.running) return false;
+    // On the roads that never end, the arrows change the level.
+    if (game.online &&
+        (e.logicalKey == LogicalKeyboardKey.arrowUp ||
+            e.logicalKey == LogicalKeyboardKey.arrowDown)) {
+      game.changeLevel(e.logicalKey == LogicalKeyboardKey.arrowUp ? 1 : -1);
+      return true;
+    }
     if (e.logicalKey == LogicalKeyboardKey.enter ||
         e.logicalKey == LogicalKeyboardKey.numpadEnter) {
       game.fireRocket();
@@ -462,10 +474,10 @@ class _GameScreenState extends State<GameScreen>
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.arrow_back_rounded, size: 22),
-                SizedBox(width: 4),
-                Icon(Icons.home_rounded, size: 24),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _glyph('back', 22, Palette.cream),
+                const SizedBox(width: 4),
+                _glyph('home', 24, Palette.cream),
               ]),
             ),
           ),
@@ -709,6 +721,7 @@ class _GameScreenState extends State<GameScreen>
     }
 
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (road != null) ...[_levelPicker(), const SizedBox(height: 8)],
       Text(hint, style: const TextStyle(color: Palette.inkSoft, fontSize: 16)),
       const SizedBox(height: 8),
       for (final row in rows)
@@ -757,6 +770,67 @@ class _GameScreenState extends State<GameScreen>
           ],
         ]),
       ),
+    ]);
+  }
+
+  /// On the roads that never end: step to an easier or a harder level
+  /// without leaving the race.
+  Widget _levelPicker() {
+    final label = game.maths
+        ? t('m${settings.mathLevel}')
+        : game.course
+            ? '${t('lesson')} ${settings.lesson + 1}/${game.levels} · '
+                '${t(lessons[settings.lesson].fingers)}'
+            : '${t('len')}: '
+                '${settings.wordLength == 0 ? t('mix') : settings.wordLength}';
+    Widget step(int by, String icon) {
+      final can = by < 0 ? game.level > 0 : game.level < game.levels - 1;
+      return Tooltip(
+        message: t(by < 0 ? 'easier' : 'harder'),
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) => game.changeLevel(by),
+          child: Semantics(
+            button: true,
+            enabled: can,
+            child: Container(
+              width: 48,
+              height: 38,
+              decoration: BoxDecoration(
+                color: can ? Palette.sun : Palette.button,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: _glyph(icon, 24, can ? Palette.ink : Palette.shadow),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      step(-1, 'minus'),
+      Flexible(
+        child: Container(
+          height: 38,
+          constraints: const BoxConstraints(minWidth: 200),
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Palette.button,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Palette.ink)),
+        ),
+      ),
+      step(1, 'plus'),
     ]);
   }
 
@@ -829,15 +903,16 @@ class _GameScreenState extends State<GameScreen>
       return SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1180),
+            constraints: const BoxConstraints(maxWidth: 1400),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
               child: Column(children: [
                 _menuHeader(false),
                 const SizedBox(height: 14),
                 Expanded(
+                  // Each card is as tall as what it holds, no taller.
                   child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           flex: 5,
@@ -974,8 +1049,8 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// A titled card. With [scroll] it fills its height and scrolls inside,
-  /// keeping [footer] in view.
+  /// A titled card. With [scroll] it scrolls inside when there is not room
+  /// for all of it, keeping [footer] in view.
   Widget _card(
       {required String title,
       required Widget child,
@@ -1008,24 +1083,21 @@ class _GameScreenState extends State<GameScreen>
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: Column(
-            mainAxisSize: scroll ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              if (scroll)
-                Expanded(
-                    child: SingleChildScrollView(padding: pad, child: body))
-              else
-                Padding(padding: pad, child: body),
-              if (footer != null)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-                  decoration: const BoxDecoration(
-                    border: Border(
-                        top: BorderSide(color: Palette.wineLight, width: 2)),
-                  ),
-                  child: footer,
-                ),
-            ]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (scroll)
+            Flexible(child: SingleChildScrollView(padding: pad, child: body))
+          else
+            Padding(padding: pad, child: body),
+          if (footer != null)
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              decoration: const BoxDecoration(
+                border:
+                    Border(top: BorderSide(color: Palette.wineLight, width: 2)),
+              ),
+              child: footer,
+            ),
+        ]),
       ),
     );
   }
@@ -1064,16 +1136,53 @@ class _GameScreenState extends State<GameScreen>
         ),
       );
 
-  /// Everything about the race itself; [split] puts short groups in pairs.
+  /// How many groups of race options are on show. They come one at a
+  /// time, each when the one before it is answered, so the card never
+  /// shows everything at once.
+  int _shown = 1;
+  void _reveal(int n) {
+    if (_shown < n) _shown = n;
+  }
+
+  /// Everything about the race itself, a step at a time; [split] puts the
+  /// distance and the record side by side.
   Widget _raceOptions(bool split) {
     final record = game.record;
-    final language = _group(
-      'words',
-      _choices<String>(langNames.keys.toList(), settings.wordLang,
-          (v) => settings.wordLang = v, (v) => langNames[v]!,
-          dark: true),
-      dark: true,
-    );
+    final steps = <Widget>[];
+    // A row of choices as the next step: answering it reveals the one after.
+    void pick<T>(String title, List<T> values, T current, void Function(T) set,
+        String Function(T) label) {
+      final next = steps.length + 2;
+      steps.add(_group(
+          title,
+          _choices<T>(values, current, (v) {
+            set(v);
+            _reveal(next);
+          }, label, dark: true),
+          dark: true));
+    }
+
+    pick<String>('practice', ['words', 'math', 'lessons'], settings.practice,
+        (v) {
+      if (v != settings.practice) _shown = 1; // its own options, from the top
+      settings.practice = v;
+    }, (v) => t('p$v'));
+    void language() => pick<String>('words', langNames.keys.toList(),
+        settings.wordLang, (v) => settings.wordLang = v, (v) => langNames[v]!);
+    switch (settings.practice) {
+      case 'math':
+        // The mix first: it is the most fun.
+        pick<int>('ops', [3, 0, 1, 2], settings.mathLevel,
+            (v) => settings.mathLevel = v, (v) => t('m$v'));
+      case 'lessons':
+        steps.add(_lessons(steps.length + 2));
+        language();
+      default:
+        pick<int>('len', Game.wordLengths, settings.wordLength,
+            (v) => settings.wordLength = v, (v) => v == 0 ? t('mix') : '$v');
+        language();
+    }
+    // The last step: how far, with the record to beat and the accents.
     final distance = _group(
       'dist',
       _choices<int>([0, 1, 2], settings.distance, (v) => settings.distance = v,
@@ -1088,35 +1197,7 @@ class _GameScreenState extends State<GameScreen>
               fontSize: 22, fontWeight: FontWeight.w800, color: Palette.sun)),
       dark: true,
     );
-    return Column(children: [
-      _group(
-          'practice',
-          _choices<String>(['words', 'math', 'lessons'], settings.practice,
-              (v) => settings.practice = v, (v) => t('p$v'),
-              dark: true),
-          dark: true),
-      if (settings.practice == 'words') ...[
-        _group(
-          'len',
-          _choices<int>([3, 4, 5, 6, 7, 8, 0], settings.wordLength,
-              (v) => settings.wordLength = v, (v) => v == 0 ? t('mix') : '$v',
-              dark: true),
-          dark: true,
-        ),
-        language,
-      ],
-      if (settings.practice == 'math')
-        _group(
-            'ops',
-            _choices<int>([0, 1, 2, 3], settings.mathLevel,
-                (v) => settings.mathLevel = v, (v) => t('m$v'),
-                dark: true),
-            dark: true),
-      if (settings.practice == 'lessons') ...[
-        _lessons(),
-        language,
-      ],
-      _group('rival', _rivalCards(), dark: true),
+    steps.add(Column(children: [
       if (split)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: distance),
@@ -1129,11 +1210,18 @@ class _GameScreenState extends State<GameScreen>
       ],
       if (!game.maths)
         _toggle(t('strict'), settings.strict, (v) => settings.strict = v),
-    ]);
+    ]));
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: Column(children: steps.take(_shown).toList()),
+    );
   }
 
   /// The finger course: pick a lesson, see its keys, open the guide.
-  Widget _lessons() {
+  Widget _lessons(int next) {
     final n = settings.lesson;
     final keys = newKeys(n, settings.wordLang).toUpperCase().split('');
     return _group(
@@ -1150,6 +1238,7 @@ class _GameScreenState extends State<GameScreen>
                 selected: i == n,
                 onTap: () {
                   settings.lesson = i;
+                  _reveal(next);
                   game.settingsChanged();
                 },
                 child: Center(
@@ -1227,13 +1316,16 @@ class _GameScreenState extends State<GameScreen>
       game.settingsChanged();
     }
 
-    Widget tile(String id, Look look, bool selected, VoidCallback change) =>
+    Widget tile(String id, Look look, bool selected, VoidCallback change,
+            {bool face = false}) =>
         _choice(
           selected: selected,
           onTap: () => pick(change),
           child: Column(children: [
             Expanded(
-              child: CustomPaint(size: Size.infinite, painter: RiderIcon(look)),
+              child: CustomPaint(
+                  size: Size.infinite,
+                  painter: face ? FaceIcon(look) : RiderIcon(look)),
             ),
             Text(t(id),
                 maxLines: 1,
@@ -1249,8 +1341,8 @@ class _GameScreenState extends State<GameScreen>
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Container(
-          width: 108,
-          height: 108,
+          width: 92,
+          height: 92,
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
           decoration: BoxDecoration(
             color: Palette.panel,
@@ -1274,15 +1366,15 @@ class _GameScreenState extends State<GameScreen>
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
-          icon: const Icon(Icons.casino_rounded),
+          icon: _glyph('dice', 26, Palette.wine),
         ),
       ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
       _group(
         'animal',
         LayoutBuilder(builder: (context, box) {
-          // One row when they all fit, otherwise two.
-          final perRow = box.maxWidth >= allLooks.length * 80
+          // Just the faces. One row when they all fit, otherwise two.
+          final perRow = box.maxWidth >= allLooks.length * 62
               ? allLooks.length
               : (allLooks.length / 2).ceil();
           final w = (box.maxWidth / perRow).floorToDouble();
@@ -1290,9 +1382,10 @@ class _GameScreenState extends State<GameScreen>
             for (final a in allLooks.keys)
               SizedBox(
                 width: w,
-                height: 88,
-                child: tile(a, lookOf(a, settings.color, settings.vehicle),
-                    a == settings.animal, () => settings.animal = a),
+                height: 66,
+                child: tile(a, lookOf(a), a == settings.animal,
+                    () => settings.animal = a,
+                    face: true),
               ),
           ]);
         }),
@@ -1300,7 +1393,7 @@ class _GameScreenState extends State<GameScreen>
       _group(
         'ride',
         SizedBox(
-          height: 88,
+          height: 74,
           child: Row(children: [
             for (final v in vehicles)
               Expanded(
@@ -1342,11 +1435,13 @@ class _GameScreenState extends State<GameScreen>
                       decoration:
                           BoxDecoration(color: col, shape: BoxShape.circle),
                       child: col == current.scooter
-                          ? Icon(Icons.check_rounded,
-                              size: 20,
-                              color: col.computeLuminance() > .45
-                                  ? Palette.ink
-                                  : Colors.white)
+                          ? Center(
+                              child: _glyph(
+                                  'check',
+                                  20,
+                                  col.computeLuminance() > .45
+                                      ? Palette.ink
+                                      : Colors.white))
                           : null,
                     ),
                   ),
@@ -1408,44 +1503,6 @@ class _GameScreenState extends State<GameScreen>
     ]);
   }
 
-  Widget _rivalCards() {
-    return Row(children: [
-      for (var i = 0; i < rivals.length; i++)
-        Expanded(
-          child: _choice(
-            dark: true,
-            selected: i == settings.rival,
-            onTap: () {
-              settings.rival = i;
-              game.settingsChanged();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: DefaultTextStyle.merge(
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _ink(i == settings.rival, true)),
-                child: Column(children: [
-                  SizedBox(
-                    height: 84,
-                    width: double.infinity,
-                    child: CustomPaint(
-                        painter: RiderIcon(rivalLooks[rivals[i].id]!)),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(t(rivals[i].id),
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w600)),
-                  Text(t('s$i'), style: const TextStyle(fontSize: 14)),
-                  Text('${rivals[i].wpm} ${t('ppm')}',
-                      style: const TextStyle(fontSize: 14)),
-                ]),
-              ),
-            ),
-          ),
-        ),
-    ]);
-  }
-
   /// A checkbox row for the dark card.
   Widget _toggle(String label, bool value, void Function(bool) set) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -1460,12 +1517,8 @@ class _GameScreenState extends State<GameScreen>
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
               child: Row(children: [
-                Icon(
-                    value
-                        ? Icons.check_box_rounded
-                        : Icons.check_box_outline_blank_rounded,
-                    size: 26,
-                    color: value ? Palette.aqua : Palette.soft),
+                _glyph(value ? 'boxChecked' : 'box', 26,
+                    value ? Palette.aqua : Palette.soft),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(label,

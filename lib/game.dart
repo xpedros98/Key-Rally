@@ -27,7 +27,8 @@ class Rider {
   int wpm = 0;
 }
 
-/// Tune the difficulty here.
+/// The computer rivals. One comes out at random and rides at about the
+/// player's own pace, so their speeds here only matter as a look.
 const rivals = [Rival('frog', 80), Rival('rabbit', 140), Rival('owl', 230)];
 const distances = [90, 160, 260];
 const lettersForTurbo = 25;
@@ -45,6 +46,11 @@ double boxAt(int i) => boxStart + i * boxGap;
 const tailGap = 12.0;
 const tailSeconds = 8.0;
 const rocketSeconds = 2.0;
+
+/// A plane from a gift box: you take off and fly ahead by yourself, this
+/// long and this many letters a second, on top of what you type.
+const planeSeconds = 4.0;
+const planeSpeed = 3.0;
 const shieldHits = 2;
 
 /// One lap of the online circuit, in letters.
@@ -85,6 +91,17 @@ class Game extends ChangeNotifier {
   double position = 0; // where the scooter is drawn
   double target = 0; // where typing has taken it
   double speed = 0; // letters a second, smoothed: how fast it feels
+  double plane = 0; // seconds of flight left
+  double _pace = 0; // letters a second lately, typed or flown
+  double _lastTarget = 0;
+  double sinceBox = 99; // seconds since the last gift box opened
+  String prize = ''; // what it gave: rocket, shield, turbo or plane
+
+  /// How far off the ground the plane is, 0 to 1: it climbs and lands
+  /// gently.
+  double get flight => plane <= 0
+      ? 0
+      : math.min(1.0, math.min((planeSeconds - plane) / .4, plane / .4));
   double rivalPosition = 0;
   double time = 0;
 
@@ -180,6 +197,48 @@ class Game extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The word lengths, from the easiest to all of them mixed.
+  static const wordLengths = [3, 4, 5, 6, 7, 8, 0];
+
+  /// How many levels the current practice has, and which one is on.
+  int get levels => maths
+      ? 4
+      : course
+          ? lessons.length
+          : wordLengths.length;
+  int get level => maths
+      ? settings.mathLevel
+      : course
+          ? settings.lesson
+          : math.max(0, wordLengths.indexOf(settings.wordLength));
+
+  /// Moves to a harder (+1) or easier (-1) level, even in the middle of a
+  /// race: the roads that never end would get dull otherwise. The word
+  /// being typed is swapped for one of the new level. False at either end.
+  bool changeLevel(int step) {
+    final to = (level + step).clamp(0, levels - 1).toInt();
+    if (to == level) return false;
+    if (maths) {
+      settings.mathLevel = to;
+    } else if (course) {
+      settings.lesson = to;
+    } else {
+      settings.wordLength = wordLengths[to];
+    }
+    if (racing) {
+      index = 0;
+      accentPressed = '';
+      _recent = [];
+      final first = _pick();
+      word = first.$1;
+      question = first.$2;
+      _recent = [word];
+      _queueNext();
+    }
+    settingsChanged();
+    return true;
+  }
+
   void start() {
     // Ignore keys still being hammered as the race ends.
     if (mode == Mode.finished && _sinceFinish < .6) return;
@@ -198,8 +257,8 @@ class Game extends ChangeNotifier {
 
   /// Puts the scooter at [p] on the road, as if typing had taken it there.
   void placeAt(double p) {
-    position = target = p;
-    speed = 0;
+    position = target = _lastTarget = p;
+    speed = _pace = 0;
     nextBox = ((p - boxStart) / boxGap).floor() + 1;
     _lapsSeen = laps;
     notifyListeners();
@@ -223,16 +282,24 @@ class Game extends ChangeNotifier {
   }
 
   void _openBox() {
+    sinceBox = 0;
     if (atTail) {
       hasRocket = true;
-      _say('gotrocket');
-    } else if (_random.nextBool()) {
-      shield = shieldHits;
-      _say('gotshield');
+      prize = 'rocket';
     } else {
-      charge = 1;
-      _say('gotturbo');
+      switch (_random.nextInt(3)) {
+        case 0:
+          shield = shieldHits;
+          prize = 'shield';
+        case 1:
+          charge = 1;
+          prize = 'turbo';
+        default:
+          plane = planeSeconds;
+          prize = 'plane';
+      }
     }
+    _say('got$prize');
   }
 
   /// Flies to just ahead of the leader.
@@ -240,6 +307,7 @@ class Game extends ChangeNotifier {
     if (mode != Mode.running || !hasRocket) return;
     hasRocket = false;
     usedRocket = true;
+    plane = 0; // the rocket takes over
     rocket = rocketSeconds;
     _rocketLeft = math.max(0.0, leader + 2 - target);
     // On the circuit a rocket is worth one lap at most.
@@ -250,14 +318,16 @@ class Game extends ChangeNotifier {
 
   void _reset() {
     length = distances[settings.distance];
-    rival = rivals[settings.rival];
+    rival = rivals[_random.nextInt(rivals.length)];
+    speed = _pace = _lastTarget = 0;
     position = target = rivalPosition = time = charge = turbo = skid = 0;
     index = correct = wrong = streak = bestStreak = 0;
     accentPressed = '';
     missedNow = {};
     nextBox = 0;
     hasRocket = usedRocket = false;
-    rocket = _rocketLeft = _tail = flashTime = 0;
+    rocket = _rocketLeft = _tail = flashTime = plane = 0;
+    sinceBox = 99;
     shield = 0;
     _lapsSeen = 0;
     flash = '';
@@ -276,7 +346,7 @@ class Game extends ChangeNotifier {
     mode = Mode.menu;
     online = circuit = false;
     others = const [];
-    turbo = skid = 0;
+    turbo = skid = plane = 0;
     notifyListeners();
   }
 
@@ -321,21 +391,30 @@ class Game extends ChangeNotifier {
 
   void _race(double dt) {
     time += dt;
-    final from = position;
     final hadTurbo = turbo > 0;
     turbo = math.max(0.0, turbo - dt);
     skid = math.max(0.0, skid - dt);
+    sinceBox += dt;
+    if (plane > 0) {
+      target += planeSpeed * math.min(dt, plane);
+      plane = math.max(0.0, plane - dt);
+    }
     if (rocket > 0) {
       final step = _rocketLeft * math.min(1.0, dt / rocket);
       target += step;
       _rocketLeft -= step;
       rocket = math.max(0.0, rocket - dt);
-      position = target; // no lag: it is a rocket
-    }
-    position += (target - position) * math.min(1.0, dt * 7);
-    if (dt > 0) {
-      final now = ((position - from) / dt).clamp(0.0, 40.0).toDouble();
-      speed += (now - speed) * math.min(1.0, dt * 5);
+      position = _lastTarget = target; // no lag: it is a rocket
+      if (dt > 0) speed = math.min(40.0, step / dt);
+    } else if (dt > 0) {
+      // The ride glides at your typing pace instead of lurching forward on
+      // every letter: it keeps rolling between keys and eases to a stop.
+      _pace += ((target - _lastTarget) / dt - _pace) * math.min(1.0, dt / 1.8);
+      _lastTarget = target;
+      final want =
+          (_pace + (target - position) * 1.5).clamp(0.0, 40.0).toDouble();
+      speed += (want - speed) * math.min(1.0, dt * 6);
+      position += speed * dt;
     }
     flashTime = math.max(0.0, flashTime - dt);
     while (target >= boxAt(nextBox)) {
@@ -364,10 +443,18 @@ class Game extends ChangeNotifier {
       if (hadTurbo && turbo == 0) notifyListeners();
       return;
     }
-    // The rival speeds up and slows down a little, like a real rider.
-    rivalPosition +=
-        dt * rival.lettersPerMinute / 60 * (1 + .22 * math.sin(time * .9));
-    if (position >= length - .05 || rivalPosition >= length) {
+    // The rival rides at about your own pace, whoever you are: half what
+    // you usually do, half what you are doing now. It eases off when it
+    // leads and pushes when it trails, so the race stays close.
+    final now = time > 0 ? correct / time : 0.0;
+    final live = math.min(1.0, time / 8);
+    final mine = settings.pace * (1 - live * .5) + now * live * .5;
+    final band = ((target - rivalPosition) * .015).clamp(-.25, .25);
+    rivalPosition += dt *
+        math.max(.5, mine * .97) *
+        (1 + band) *
+        (1 + .15 * math.sin(time * .9));
+    if (target >= length || rivalPosition >= length) {
       _finish();
     } else if (hadTurbo && turbo == 0) {
       notifyListeners();
@@ -442,7 +529,9 @@ class Game extends ChangeNotifier {
   void _finish() {
     mode = Mode.finished;
     _sinceFinish = 0;
-    won = position >= rivalPosition;
+    won = target >= rivalPosition;
+    // Remember how fast this player goes, for the next rival.
+    if (time > 5) settings.pace = settings.pace * .5 + correct / time * .5;
     isRecord = won && wpm > (record ?? 0);
     if (isRecord) settings.best[settings.raceKey] = wpm;
     settings.missed.updateAll((_, v) => v * .8);

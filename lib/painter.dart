@@ -559,6 +559,109 @@ class RiderIcon extends CustomPainter {
   bool shouldRepaint(RiderIcon oldDelegate) => oldDelegate.look != look;
 }
 
+/// The few icons of the game, drawn here so that they never depend on an
+/// icon font being loaded: back, home, dice, check, plus, minus, box and
+/// boxChecked.
+class GlyphPainter extends CustomPainter {
+  const GlyphPainter(this.kind, this.color);
+  final String kind;
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size size) {
+    c.scale(size.width / 24, size.height / 24);
+    final fill = Paint()..color = color;
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final box = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(3.5, 3.5, 17, 17), const Radius.circular(4.5));
+    final tick = Path()
+      ..moveTo(6.5, 12.5)
+      ..lineTo(10.5, 16.5)
+      ..lineTo(17.5, 8);
+    switch (kind) {
+      case 'back':
+        c.drawPath(
+            Path()
+              ..moveTo(20, 12)
+              ..lineTo(4.5, 12)
+              ..moveTo(11, 5.5)
+              ..lineTo(4.5, 12)
+              ..lineTo(11, 18.5),
+            line);
+      case 'home':
+        final house = Path()
+          ..moveTo(12, 3)
+          ..lineTo(21.5, 11.5)
+          ..lineTo(19, 11.5)
+          ..lineTo(19, 20.5)
+          ..lineTo(14.3, 20.5)
+          ..lineTo(14.3, 14.5)
+          ..lineTo(9.7, 14.5)
+          ..lineTo(9.7, 20.5)
+          ..lineTo(5, 20.5)
+          ..lineTo(5, 11.5)
+          ..lineTo(2.5, 11.5)
+          ..close();
+        c.drawPath(house, fill);
+        c.drawPath(house, line..strokeWidth = 1.4);
+      case 'dice':
+        final dice = Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRRect(box);
+        for (final (x, y) in const [
+          (8.0, 8.0),
+          (16.0, 8.0),
+          (12.0, 12.0),
+          (8.0, 16.0),
+          (16.0, 16.0)
+        ]) {
+          dice.addOval(Rect.fromCircle(center: Offset(x, y), radius: 1.8));
+        }
+        c.drawPath(dice, fill);
+      case 'check':
+        c.drawPath(tick, line..strokeWidth = 3.2);
+      case 'plus':
+        c.drawLine(const Offset(12, 5), const Offset(12, 19), line);
+        c.drawLine(const Offset(5, 12), const Offset(19, 12), line);
+      case 'minus':
+        c.drawLine(const Offset(5, 12), const Offset(19, 12), line);
+      case 'boxChecked':
+        c.drawRRect(box, fill);
+        c.drawPath(tick, line..color = Palette.deep);
+      default:
+        c.drawRRect(box, line..strokeWidth = 2.2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(GlyphPainter oldDelegate) =>
+      oldDelegate.kind != kind || oldDelegate.color != color;
+}
+
+/// Just the face of an animal, goggles and all, for choosing who you are.
+class FaceIcon extends CustomPainter {
+  const FaceIcon(this.look);
+  final Look look;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The head sits about 130 above the wheels; the rest is clipped away.
+    final k = math.min(size.width / 124, size.height / 96);
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(k);
+    drawRider(canvas, look, -5, 130, 1, 0, 0, RideMood.normal);
+  }
+
+  @override
+  bool shouldRepaint(FaceIcon oldDelegate) => oldDelegate.look != look;
+}
+
 /// The online circuit seen from above: an oval with a dot for each rider
 /// and [label] (the lap) in the middle.
 class CircuitMap extends CustomPainter {
@@ -912,8 +1015,10 @@ class ScenePainter extends CustomPainter {
       // Gift boxes still ahead, on the player's lane.
       for (var i = game.nextBox; i < game.nextBox + 4; i++) {
         final x = px + 75 + (boxAt(i) - game.position) * _unit;
-        if (x > w + 60) break;
-        if (x > -60) _box(c, x, gy + 44 + math.sin(clock * 4 + i) * 5, s);
+        if (x > w + 90) break;
+        if (x > -90) {
+          _box(c, x, gy + 30 + math.sin(clock * 4 + i) * 7, s, clock, i);
+        }
       }
     }
     final mood = game.rocket > 0
@@ -923,7 +1028,8 @@ class ScenePainter extends CustomPainter {
             : game.skid > 0
                 ? RideMood.skid
                 : RideMood.normal;
-    if (!menu && mood != RideMood.skid) {
+    final fly = menu ? 0.0 : game.flight;
+    if (!menu && fly == 0 && mood != RideMood.skid) {
       // Dust kicked up by the back wheel.
       for (var n = 0; n < 5; n++) {
         final p = (clock * 2.4 + n / 5) % 1;
@@ -936,16 +1042,39 @@ class ScenePainter extends CustomPainter {
             (5 + p * 13) * s);
       }
     }
-    drawRider(
-        c, playerLook(game.settings), px, gy + 72, s, off / 16, clock, mood);
+    final look = playerLook(game.settings);
+    // In a plane the ride leaves the road, nose up, wings on.
+    final lift = fly * (112 + math.sin(clock * 4) * 6) * s;
+    final ry = gy + 72 - lift;
+    if (fly > 0) {
+      _oval(c, const Color(0x552B071C), px - 8 * s, gy + 74,
+          66 * s * (1 - .35 * fly), 7 * s * (1 - .35 * fly));
+    }
+    c.save();
+    c.translate(px, ry);
+    c.rotate(-.09 * fly);
+    if (fly > 0) {
+      c.save();
+      c.scale(s);
+      _wings(c, look.scooter, true, clock);
+      c.restore();
+    }
+    drawRider(c, look, 0, 0, s, off / 16, clock, mood);
+    if (fly > 0) {
+      c.scale(s);
+      _wings(c, look.scooter, false, clock);
+    }
+    c.restore();
+    if (!menu && game.sinceBox < .8) {
+      _burst(c, px + 30 * s, ry - 70 * s, s, game.sinceBox);
+    }
     if (game.shield > 0 && !menu) {
       // The shield: a bubble that wobbles.
       final r = 108 * s + math.sin(clock * 6) * 3;
-      _oval(
-          c, const Color(0x3335E6CB), px - 8 * s, gy + 72 - 78 * s, r * 1.1, r);
+      _oval(c, const Color(0x3335E6CB), px - 8 * s, ry - 78 * s, r * 1.1, r);
       c.drawOval(
           Rect.fromCenter(
-              center: Offset(px - 8 * s, gy + 72 - 78 * s),
+              center: Offset(px - 8 * s, ry - 78 * s),
               width: r * 2.2,
               height: r * 2),
           Paint()
@@ -1110,22 +1239,147 @@ class ScenePainter extends CustomPainter {
     }
   }
 
-  /// A gift box with a question mark.
-  void _box(Canvas c, double x, double y, double s) {
-    final k = 44 * s;
-    _oval(c, const Color(0x552B071C), x, y + k * .95, k * .5, k * .12);
-    _rect(c, const Color(0xFFE58A2F), x - k / 2, y - k / 2 + 4, k, k, 9);
-    _rect(c, Palette.sun, x - k / 2, y - k / 2, k, k, 9);
-    _rect(c, const Color(0xFFE0483A), x - k * .09, y - k / 2, k * .18, k);
+  /// A gift box you cannot miss: it floats in a halo of turning rays, with
+  /// a bow on top and sparkles around it.
+  void _box(Canvas c, double x, double y, double s, double clock, int i) {
+    final k = 58 * s;
+    final pulse = .5 + .5 * math.sin(clock * 5 + i);
+    _oval(c, const Color(0x552B071C), x, y + k * .95, k * (.5 - .06 * pulse),
+        k * .11);
+    _oval(c, Color.fromRGBO(255, 210, 122, .22 + .16 * pulse), x, y,
+        k * (1.25 + .2 * pulse));
+    c.save();
+    c.translate(x, y);
+    c.rotate(clock * .9 + i);
+    for (var n = 0; n < 8; n++) {
+      c.rotate(math.pi / 4);
+      _fill(
+          c,
+          Color.fromRGBO(255, 243, 228, .3 + .15 * pulse),
+          Path()
+            ..moveTo(-k * .11, 0)
+            ..lineTo(0, -k * (1.35 + .2 * pulse))
+            ..lineTo(k * .11, 0)
+            ..close());
+    }
+    c.restore();
+    const red = Color(0xFFE0483A);
+    _rect(c, const Color(0xFFE58A2F), x - k / 2, y - k / 2 + 5, k, k, 10);
+    _rect(c, Palette.sun, x - k / 2, y - k / 2, k, k, 10);
+    _rect(c, red, x - k * .09, y - k / 2, k * .18, k);
+    // The lid and its bow.
+    _rect(c, const Color(0xFFFFE3A1), x - k * .56, y - k * .56, k * 1.12,
+        k * .24, 7);
+    _rect(c, red, x - k * .09, y - k * .56, k * .18, k * .24);
+    _oval(c, red, x - k * .2, y - k * .68, k * .2, k * .13, -.5);
+    _oval(c, red, x + k * .2, y - k * .68, k * .2, k * .13, .5);
+    _oval(c, const Color(0xFFA3172C), x, y - k * .62, k * .09);
     final text = TextPainter(
       text: TextSpan(
           text: '?',
           style: TextStyle(
-              fontFamily: 'Lilita', fontSize: k * .62, color: Palette.cream)),
+              fontFamily: 'Lilita', fontSize: k * .5, color: Palette.cream)),
       textDirection: TextDirection.ltr,
     )..layout();
-    _oval(c, const Color(0xFFE0483A), x, y, k * .26);
-    text.paint(c, Offset(x - text.width / 2, y - text.height / 2));
+    _oval(c, red, x, y + k * .08, k * .25);
+    text.paint(c, Offset(x - text.width / 2, y + k * .08 - text.height / 2));
+    for (var n = 0; n < 3; n++) {
+      final a = clock * 1.6 + i + n * 2.1;
+      _star(c, x + math.cos(a) * k * .95, y - k * .1 + math.sin(a) * k * .8,
+          k * (.1 + .07 * math.sin(clock * 7 + n * 2).abs()), Palette.cream);
+    }
+  }
+
+  /// A four-point sparkle.
+  void _star(Canvas c, double x, double y, double r, Color color) {
+    final p = Path()..moveTo(x, y - r);
+    for (var n = 1; n < 8; n++) {
+      final q = n.isOdd ? r * .32 : r;
+      final a = -math.pi / 2 + n * math.pi / 4;
+      p.lineTo(x + math.cos(a) * q, y + math.sin(a) * q);
+    }
+    _fill(c, color, p..close());
+  }
+
+  /// A gift box just opened: a ring and confetti in the prize's colour.
+  void _burst(Canvas c, double x, double y, double s, double t) {
+    final p = (t / .8).clamp(0.0, 1.0);
+    final main = switch (game.prize) {
+      'shield' => Palette.aqua,
+      'plane' => const Color(0xFF26C6F0),
+      'rocket' => const Color(0xFFE0483A),
+      _ => Palette.sun,
+    };
+    final out = 1 - (1 - p) * (1 - p);
+    c.drawCircle(
+        Offset(x, y),
+        (30 + 150 * out) * s,
+        Paint()
+          ..color = main.withValues(alpha: (1 - p) * .9)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10 * (1 - p) * s + 1);
+    const colors = [Palette.sun, Palette.cream, Color(0xFFE0483A)];
+    for (var n = 0; n < 16; n++) {
+      final a = n * math.pi / 8 + _hash(n + 7);
+      final d = (60 + 130 * _hash(n + 40)) * out * s;
+      final color = n % 4 == 0 ? main : colors[n % 3];
+      c.save();
+      c.translate(x + math.cos(a) * d, y + math.sin(a) * d + 90 * p * p * s);
+      c.rotate(a + p * 9);
+      _rect(c, color.withValues(alpha: 1 - p * p), -6 * s, -3 * s, 12 * s,
+          6 * s, 2);
+      c.restore();
+    }
+  }
+
+  /// The wings that turn any ride into a plane: [back] is the far wing and
+  /// the tail, drawn behind the rider; the rest goes in front.
+  void _wings(Canvas c, Color color, bool back, double clock) {
+    final dark = Color.lerp(color, Palette.deep, .35)!;
+    if (back) {
+      _fill(
+          c,
+          dark,
+          Path()
+            ..moveTo(-12, -44)
+            ..lineTo(-58, -112)
+            ..lineTo(-22, -112)
+            ..lineTo(34, -44)
+            ..close());
+      _fill(
+          c,
+          color,
+          Path()
+            ..moveTo(-52, -34)
+            ..lineTo(-98, -84)
+            ..lineTo(-74, -84)
+            ..lineTo(-36, -34)
+            ..close());
+      return;
+    }
+    // The near wing, swept back, with a stripe near its tip.
+    _fill(
+        c,
+        color,
+        Path()
+          ..moveTo(-8, -38)
+          ..lineTo(28, -38)
+          ..lineTo(-34, 26)
+          ..quadraticBezierTo(-52, 30, -54, 18)
+          ..close());
+    _fill(
+        c,
+        Palette.cream,
+        Path()
+          ..moveTo(-36, -2)
+          ..lineTo(-7, -2)
+          ..lineTo(-17, 8)
+          ..lineTo(-43, 8)
+          ..close());
+    // The propeller, a blur with a blade in it.
+    _oval(c, const Color(0x55FFF3E4), 70, -40, 6, 34);
+    _oval(c, Palette.cream, 70, -40, 3.5, 34 * math.sin(clock * 38).abs() + 3);
+    _oval(c, dark, 68, -40, 7);
   }
 
   /// Repeats something along the road, the same way each time.

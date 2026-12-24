@@ -217,14 +217,42 @@ void main() {
       return g;
     }
 
-    test('a box ahead gives a shield or the turbo', () {
+    test('a box ahead gives a shield, the turbo or a plane', () {
       final g = race();
       g.rivalPosition = -100; // well ahead: no rocket
       g.target = boxAt(0);
       g.tick(.05);
       expect(g.nextBox, 1);
-      expect(g.shield == shieldHits || g.turboReady, isTrue);
+      expect(g.shield == shieldHits || g.turboReady || g.plane > 0, isTrue);
       expect(g.flashTime, greaterThan(0));
+    });
+
+    test('a plane flies ahead for a few seconds, then lands', () {
+      final g = race();
+      g.rivalPosition = -100;
+      Game? flying;
+      for (var seed = 0; seed < 20 && flying == null; seed++) {
+        final t = Game(Settings()..distance = 2, random: math.Random(seed));
+        startRace(t);
+        t.rivalPosition = -100;
+        t.target = boxAt(0);
+        t.tick(.05);
+        if (t.plane > 0) flying = t;
+      }
+      expect(flying, isNotNull);
+      final from = flying!.target;
+      expect(flying.prize, 'plane');
+      for (var i = 0; i < 20; i++) {
+        flying.tick(.05);
+      }
+      expect(flying.flight, 1); // up in the air
+      for (var i = 0; i < 80; i++) {
+        flying.tick(.05);
+      }
+      expect(flying.plane, 0);
+      expect(flying.flight, 0);
+      expect(flying.target - from, closeTo(planeSeconds * planeSpeed, .2));
+      g.dispose();
     });
 
     test('at the tail a box gives a rocket that flies past the leader', () {
@@ -419,6 +447,39 @@ void main() {
         r.game.tick(.05);
       }
       expect(r.game.target, closeTo(before + lapLength, .01));
+    });
+
+    test('the level changes without leaving the road', () async {
+      final r = Road(
+          FakeLink(),
+          Game(Settings()
+            ..practice = 'lessons'
+            ..lesson = 0),
+          myId: 'me',
+          myName: 'Jo');
+      await race(r);
+      final g = r.game;
+      g.press(g.currentLetter);
+      final at = g.target;
+      expect(g.changeLevel(-1), isFalse); // already the first
+      expect(g.changeLevel(1), isTrue);
+      expect(g.settings.lesson, 1);
+      expect(g.mode, Mode.running);
+      expect(g.target, at); // nothing lost
+      expect(g.index, 0); // a fresh word, from the new keys
+      final keys = lessonKeys(1, 'ca');
+      for (var i = 0; i < 40; i++) {
+        expect(g.word.split('').every(keys.contains), isTrue);
+        while (g.index < g.word.length - 1) {
+          g.press(g.currentLetter);
+        }
+        g.press(g.currentLetter);
+      }
+      g.settings.practice = 'words';
+      g.settings.wordLength = 8;
+      expect(g.changeLevel(1), isTrue);
+      expect(g.settings.wordLength, 0); // all lengths is the last level
+      expect(g.changeLevel(1), isFalse);
     });
 
     test('the endless road does not count laps', () async {

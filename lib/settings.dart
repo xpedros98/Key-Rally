@@ -20,9 +20,10 @@ class Settings {
   int? color; // vehicle colour as 0xAARRGGBB; null for the animal's own
   String vehicle = 'scooter'; // scooter, bike or skate
   String practice = 'words'; // words, math or lessons
-  int mathLevel = 0; // 0 addition, 1 subtraction, 2 times tables, 3 mixed
+  int mathLevel = 3; // 0 addition, 1 subtraction, 2 times tables, 3 mixed
   int lesson = 0; // finger course lesson, from 0
   bool guideSeen = false; // the hand guide opens before the first lesson
+  double pace = 1; // letters a second in past races: the rival rides at it
   Map<String, int> best = {};
   Map<String, double> missed = {};
 
@@ -58,6 +59,7 @@ class Settings {
       s.mathLevel = (j['mathLevel'] as int?) ?? 0;
       s.lesson = (j['lesson'] as int?) ?? 0;
       s.guideSeen = (j['guideSeen'] as bool?) ?? false;
+      s.pace = (j['pace'] as num?)?.toDouble() ?? 1;
       s.best = Map<String, int>.from(j['best'] as Map);
       s.missed = (j['missed'] as Map)
           .map((k, v) => MapEntry(k as String, (v as num).toDouble()));
@@ -87,6 +89,7 @@ class Settings {
           'mathLevel': mathLevel,
           'lesson': lesson,
           'guideSeen': guideSeen,
+          'pace': pace,
           'best': best,
           'missed': missed,
         }),
