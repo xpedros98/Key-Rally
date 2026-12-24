@@ -84,6 +84,7 @@ class Game extends ChangeNotifier {
   Rival rival = rivals[0];
   double position = 0; // where the scooter is drawn
   double target = 0; // where typing has taken it
+  double speed = 0; // letters a second, smoothed: how fast it feels
   double rivalPosition = 0;
   double time = 0;
 
@@ -198,6 +199,7 @@ class Game extends ChangeNotifier {
   /// Puts the scooter at [p] on the road, as if typing had taken it there.
   void placeAt(double p) {
     position = target = p;
+    speed = 0;
     nextBox = ((p - boxStart) / boxGap).floor() + 1;
     _lapsSeen = laps;
     notifyListeners();
@@ -309,6 +311,7 @@ class Game extends ChangeNotifier {
         break;
       case Mode.finished:
         _sinceFinish += dt;
+        speed *= math.max(0.0, 1 - dt * 3); // rolls to a stop
         break;
       case Mode.paused:
         break;
@@ -318,6 +321,7 @@ class Game extends ChangeNotifier {
 
   void _race(double dt) {
     time += dt;
+    final from = position;
     final hadTurbo = turbo > 0;
     turbo = math.max(0.0, turbo - dt);
     skid = math.max(0.0, skid - dt);
@@ -329,6 +333,10 @@ class Game extends ChangeNotifier {
       position = target; // no lag: it is a rocket
     }
     position += (target - position) * math.min(1.0, dt * 7);
+    if (dt > 0) {
+      final now = ((position - from) / dt).clamp(0.0, 40.0).toDouble();
+      speed += (now - speed) * math.min(1.0, dt * 5);
+    }
     flashTime = math.max(0.0, flashTime - dt);
     while (target >= boxAt(nextBox)) {
       nextBox++;

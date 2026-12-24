@@ -74,12 +74,9 @@ class _GameScreenState extends State<GameScreen>
       TextEditingController(text: settings.name);
 
   Settings get settings => game.settings;
+  Color get _skyInk => skyInk(game.clock);
   bool get canGoOnline => widget.newLink != null || onlineConfigured;
   String t(String key) => strings[settings.uiLang]![key]!;
-  String get _nextLang {
-    final all = langNames.keys.toList();
-    return all[(all.indexOf(settings.uiLang) + 1) % all.length];
-  }
 
   @override
   void initState() {
@@ -300,17 +297,9 @@ class _GameScreenState extends State<GameScreen>
       body: AnimatedBuilder(
         animation: game,
         builder: (context, _) => LayoutBuilder(builder: (context, box) {
-          final stage = _stage(box.maxWidth);
-          if (game.mode == Mode.menu) {
-            return Column(children: [
-              SizedBox(
-                  height: (box.maxHeight * .4).clamp(200.0, 460.0).toDouble(),
-                  child: stage),
-              Expanded(child: _panel(_menu(box.maxWidth))),
-            ]);
-          }
+          if (game.mode == Mode.menu) return _menu(box.maxWidth);
           return Column(children: [
-            Expanded(child: stage),
+            Expanded(child: _stage(box.maxWidth)),
             _panel(game.mode == Mode.finished
                 ? _results()
                 : _keyboard(box.maxHeight)),
@@ -352,14 +341,12 @@ class _GameScreenState extends State<GameScreen>
         left: 16,
         right: 16,
         top: 10 + MediaQuery.of(context).padding.top,
-        child: Column(children: [
-          _header(narrow),
-          if (game.mode != Mode.menu)
-            AnimatedBuilder(
-              animation: game.frame,
-              builder: (context, _) => _hud(narrow),
-            ),
-        ]),
+        // Rebuilt every frame: the text follows the colour of the sky.
+        child: AnimatedBuilder(
+          animation: game.frame,
+          builder: (context, _) =>
+              Column(children: [_header(narrow), _hud(narrow)]),
+        ),
       ),
       if (road != null)
         Positioned(
@@ -458,9 +445,31 @@ class _GameScreenState extends State<GameScreen>
 
   String _lapsText(int n) => '${math.max(0, n)} ${t(n == 1 ? 'lap' : 'laps')}';
 
+  /// Over the race: the way home on the left, pause on the right. The
+  /// language is chosen on the menu only.
   Widget _header(bool narrow) => ExcludeFocus(
         excluding: game.racing, // so space fires the turbo, not a button
         child: Row(children: [
+          Tooltip(
+            message: t('home'),
+            child: TextButton(
+              onPressed: road != null ? _leaveOnline : game.toMenu,
+              style: TextButton.styleFrom(
+                backgroundColor: Palette.deep,
+                foregroundColor: Palette.cream,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.arrow_back_rounded, size: 22),
+                SizedBox(width: 4),
+                Icon(Icons.home_rounded, size: 24),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: narrow && game.racing
                 ? const SizedBox()
@@ -470,28 +479,19 @@ class _GameScreenState extends State<GameScreen>
                     style: TextStyle(
                         fontFamily: 'Lilita',
                         fontSize: narrow ? 28 : 42,
-                        color: Palette.deep)),
+                        color: _skyInk)),
           ),
-          if (road != null) ...[
-            _button(t('leave'), _leaveOnline, color: Palette.deep),
-            const SizedBox(width: 8),
-          ] else if (game.mode == Mode.running || game.mode == Mode.paused) ...[
+          if (road == null &&
+              (game.mode == Mode.running || game.mode == Mode.paused))
             _button(t(game.mode == Mode.paused ? 'play' : 'pause'),
                 game.mode == Mode.paused ? game.resume : game.pause,
                 color: Palette.deep),
-            const SizedBox(width: 8),
-          ],
-          // Shows the language the next tap switches to.
-          _button(langNames[_nextLang]!, () {
-            settings.uiLang = _nextLang;
-            game.settingsChanged();
-          }, color: Palette.deep),
         ]),
       );
 
   Widget _hud(bool narrow) {
-    const small = TextStyle(
-        fontSize: 16, fontWeight: FontWeight.w600, color: Palette.deep);
+    final small =
+        TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _skyInk);
     double at(double x) => (x / game.length).clamp(0.0, 1.0).toDouble() * 2 - 1;
     Widget dot(double x, Color color) => Align(
           alignment: Alignment(at(x), 0),
@@ -515,7 +515,7 @@ class _GameScreenState extends State<GameScreen>
             child: Container(
               height: 12,
               decoration: BoxDecoration(
-                color: const Color(0x552B071C),
+                color: _skyInk.withValues(alpha: .33),
                 borderRadius: BorderRadius.circular(9),
               ),
             ),
@@ -584,7 +584,7 @@ class _GameScreenState extends State<GameScreen>
               child: Container(
                 height: 12,
                 decoration: BoxDecoration(
-                  color: const Color(0x552B071C),
+                  color: _skyInk.withValues(alpha: .33),
                   borderRadius: BorderRadius.circular(9),
                 ),
               ),
@@ -608,8 +608,8 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _big(String text) => Text(text,
-      style: const TextStyle(
-          fontFamily: 'Lilita', fontSize: 96, height: 1, color: Palette.deep));
+      style: TextStyle(
+          fontFamily: 'Lilita', fontSize: 96, height: 1, color: _skyInk));
 
   Widget _word(bool narrow) {
     final w = game.word;
@@ -657,10 +657,8 @@ class _GameScreenState extends State<GameScreen>
         ),
         const SizedBox(height: 4),
         Text('${t('next')}${game.maths ? game.nextQuestion : game.nextWord}',
-            style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: Palette.deep)),
+            style: TextStyle(
+                fontSize: 17, fontWeight: FontWeight.w600, color: _skyInk)),
         if (game.flashTime > 0)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -824,93 +822,313 @@ class _GameScreenState extends State<GameScreen>
 
   // ---------------------------------------------------------------- the menu
 
+  /// A slim header, then two cards: who you are (light) and what you race
+  /// (dark). Side by side on a wide screen, stacked on a phone.
   Widget _menu(double width) {
-    final wide = width >= 640;
-    final record = game.record;
-    final length = _group(
-      'len',
-      _choices<int>([3, 4, 5, 6, 7, 8, 0], settings.wordLength,
-          (v) => settings.wordLength = v, (v) => v == 0 ? t('mix') : '$v'),
+    if (width >= 900) {
+      return SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(children: [
+                _menuHeader(false),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: _card(
+                              title: 'pilot', scroll: true, child: _pilot()),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          flex: 6,
+                          child: _card(
+                              dark: true,
+                              title: 'race',
+                              scroll: true,
+                              footer: _startButtons(),
+                              child: _raceOptions(false)),
+                        ),
+                      ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+    // On a phone the start buttons stay in reach below the scrolling cards.
+    return Column(children: [
+      Expanded(
+        child: SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
+            child: Column(children: [
+              _menuHeader(true),
+              const SizedBox(height: 12),
+              _card(title: 'pilot', child: _pilot()),
+              const SizedBox(height: 14),
+              _card(
+                  dark: true, title: 'race', child: _raceOptions(width >= 640)),
+            ]),
+          ),
+        ),
+      ),
+      Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: Palette.deep,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          // Lifts the bar off the dark card scrolling under it.
+          boxShadow: [
+            BoxShadow(
+                color: Color(0x73000000),
+                blurRadius: 16,
+                offset: Offset(0, -4)),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: _startButtons(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _menuHeader(bool narrow) => Row(children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: 'Joc Rally',
+                  style: TextStyle(
+                      fontFamily: 'Lilita',
+                      fontSize: narrow ? 26 : 32,
+                      color: Palette.wine)),
+              if (settings.name.isNotEmpty)
+                TextSpan(
+                    text: '   ${t('hello').replaceFirst('{}', settings.name)}'),
+            ]),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Palette.inkSoft),
+          ),
+        ),
+        const SizedBox(width: 8),
+        for (final lang in langNames.keys) _flag(lang),
+      ]);
+
+  /// One language of the game, as its flag; the current one is framed.
+  Widget _flag(String lang) {
+    final selected = lang == settings.uiLang;
+    return Tooltip(
+      message: langNames[lang]!,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: langNames[lang]!,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            settings.uiLang = lang;
+            game.settingsChanged();
+          },
+          child: Container(
+            margin: const EdgeInsets.only(left: 4),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                  color: selected ? Palette.wine : Colors.transparent,
+                  width: 3),
+            ),
+            child: Opacity(
+              opacity: selected ? 1 : .55,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: CustomPaint(
+                    size: const Size(39, 26), painter: FlagPainter(lang)),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
+  }
+
+  /// A titled card. With [scroll] it fills its height and scrolls inside,
+  /// keeping [footer] in view.
+  Widget _card(
+      {required String title,
+      required Widget child,
+      Widget? footer,
+      bool dark = false,
+      bool scroll = false}) {
+    const pad = EdgeInsets.fromLTRB(18, 16, 18, 6);
+    final body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(t(title),
+              style: TextStyle(
+                  fontFamily: 'Lilita',
+                  fontSize: 24,
+                  color: dark ? Palette.sun : Palette.wine)),
+          const SizedBox(height: 12),
+          child,
+        ]);
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: dark ? Palette.deep : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x1F2B071C), blurRadius: 18, offset: Offset(0, 6)),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+            mainAxisSize: scroll ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (scroll)
+                Expanded(
+                    child: SingleChildScrollView(padding: pad, child: body))
+              else
+                Padding(padding: pad, child: body),
+              if (footer != null)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                        top: BorderSide(color: Palette.wineLight, width: 2)),
+                  ),
+                  child: footer,
+                ),
+            ]),
+      ),
+    );
+  }
+
+  /// The solo race first, the two online ones below it.
+  Widget _startButtons() => Column(mainAxisSize: MainAxisSize.min, children: [
+        _bigButton(t('go'), _start, width: double.infinity),
+        const SizedBox(height: 8),
+        if (canGoOnline)
+          Row(children: [
+            Expanded(child: _onlineButton(t('online'), _goOnline)),
+            const SizedBox(width: 8),
+            Expanded(
+                child: _onlineButton(
+                    t('circuit'), () => _goOnline(circuit: true))),
+          ])
+        else
+          Text(t('noserver'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Palette.soft, fontSize: 14)),
+      ]);
+
+  Widget _onlineButton(String label, VoidCallback onTap) => SizedBox(
+        height: 48,
+        child: TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            backgroundColor: Palette.wineLight,
+            foregroundColor: Palette.cream,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: const TextStyle(fontFamily: 'Lilita', fontSize: 19),
+          ),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        ),
+      );
+
+  /// Everything about the race itself; [split] puts short groups in pairs.
+  Widget _raceOptions(bool split) {
+    final record = game.record;
     final language = _group(
       'words',
       _choices<String>(langNames.keys.toList(), settings.wordLang,
-          (v) => settings.wordLang = v, (v) => langNames[v]!),
+          (v) => settings.wordLang = v, (v) => langNames[v]!,
+          dark: true),
+      dark: true,
     );
     final distance = _group(
       'dist',
       _choices<int>([0, 1, 2], settings.distance, (v) => settings.distance = v,
-          (v) => t('d$v')),
+          (v) => t('d$v'),
+          dark: true),
+      dark: true,
     );
     final best = _group(
       'best',
       Text(record == null ? t('none') : '$record ${t('ppm')}',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          style: const TextStyle(
+              fontSize: 22, fontWeight: FontWeight.w800, color: Palette.sun)),
+      dark: true,
     );
-    Widget pair(Widget a, Widget b) => wide
-        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: a),
-            const SizedBox(width: 26),
-            Expanded(child: b),
-          ])
-        : Column(children: [a, b]);
-
     return Column(children: [
-      Expanded(
-        child: SingleChildScrollView(
-          child: Column(children: [
-            _pilot(wide),
-            _group(
-                'practice',
-                _choices<String>(
-                    ['words', 'math', 'lessons'],
-                    settings.practice,
-                    (v) => settings.practice = v,
-                    (v) => t('p$v'))),
-            if (settings.practice == 'words') pair(length, language),
-            if (settings.practice == 'math')
-              _group(
-                  'ops',
-                  _choices<int>([0, 1, 2, 3], settings.mathLevel,
-                      (v) => settings.mathLevel = v, (v) => t('m$v'))),
-            if (settings.practice == 'lessons') ...[
-              _lessons(),
-              language,
-            ],
-            _group('rival', _rivalCards()),
-            pair(distance, best),
-            if (!game.maths)
-              Material(
-                type: MaterialType.transparency,
-                child: CheckboxListTile(
-                  value: settings.strict,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(t('strict')),
-                  onChanged: (v) {
-                    settings.strict = v ?? false;
-                    game.settingsChanged();
-                  },
-                ),
-              ),
-          ]),
+      _group(
+          'practice',
+          _choices<String>(['words', 'math', 'lessons'], settings.practice,
+              (v) => settings.practice = v, (v) => t('p$v'),
+              dark: true),
+          dark: true),
+      if (settings.practice == 'words') ...[
+        _group(
+          'len',
+          _choices<int>([3, 4, 5, 6, 7, 8, 0], settings.wordLength,
+              (v) => settings.wordLength = v, (v) => v == 0 ? t('mix') : '$v',
+              dark: true),
+          dark: true,
         ),
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            _bigButton(t('go'), _start),
-            if (canGoOnline) ...[
-              _bigButton(t('online'), _goOnline),
-              _bigButton(t('circuit'), () => _goOnline(circuit: true)),
-            ] else
-              Text(t('noserver'),
-                  style: const TextStyle(color: Palette.inkSoft, fontSize: 14)),
-          ]),
+        language,
+      ],
+      if (settings.practice == 'math')
+        _group(
+            'ops',
+            _choices<int>([0, 1, 2, 3], settings.mathLevel,
+                (v) => settings.mathLevel = v, (v) => t('m$v'),
+                dark: true),
+            dark: true),
+      if (settings.practice == 'lessons') ...[
+        _lessons(),
+        language,
+      ],
+      _group('rival', _rivalCards(), dark: true),
+      if (split)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: distance),
+          const SizedBox(width: 26),
+          Expanded(child: best),
+        ])
+      else ...[
+        distance,
+        best,
+      ],
+      if (!game.maths)
+        _toggle(t('strict'), settings.strict, (v) => settings.strict = v),
     ]);
   }
 
@@ -920,6 +1138,7 @@ class _GameScreenState extends State<GameScreen>
     final keys = newKeys(n, settings.wordLang).toUpperCase().split('');
     return _group(
       'lesson',
+      dark: true,
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 0, runSpacing: 6, children: [
           for (var i = 0; i < lessons.length; i++)
@@ -927,6 +1146,7 @@ class _GameScreenState extends State<GameScreen>
               width: 52,
               height: 44,
               child: _choice(
+                dark: true,
                 selected: i == n,
                 onTap: () {
                   settings.lesson = i;
@@ -934,16 +1154,17 @@ class _GameScreenState extends State<GameScreen>
                 },
                 child: Center(
                     child: Text('${i + 1}',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: Palette.ink))),
+                            color: _ink(i == n, true)))),
               ),
             ),
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          Text(t('newkeys'), style: const TextStyle(fontSize: 16)),
+          Text(t('newkeys'),
+              style: const TextStyle(fontSize: 16, color: Palette.cream)),
           for (final k in keys)
             Container(
               width: 34,
@@ -953,9 +1174,6 @@ class _GameScreenState extends State<GameScreen>
               decoration: BoxDecoration(
                 color: keyTint(k.toLowerCase()),
                 borderRadius: BorderRadius.circular(8),
-                boxShadow: const [
-                  BoxShadow(color: Palette.shadow, offset: Offset(0, 3)),
-                ],
               ),
               child: Text(k,
                   style: const TextStyle(
@@ -966,7 +1184,7 @@ class _GameScreenState extends State<GameScreen>
           const SizedBox(width: 6),
           Flexible(
             child: Text(t(lessons[n].fingers),
-                style: const TextStyle(color: Palette.inkSoft, fontSize: 15)),
+                style: const TextStyle(color: Palette.soft, fontSize: 15)),
           ),
         ]),
         const SizedBox(height: 10),
@@ -1000,105 +1218,147 @@ class _GameScreenState extends State<GameScreen>
         },
       );
 
-  /// Name, animal and scooter colour.
-  Widget _pilot(bool wide) {
+  /// Your rider as it will look on the road, then name, animal, vehicle
+  /// and colour. Every choice is in view: nothing scrolls sideways.
+  Widget _pilot() {
     final current = playerLook(settings);
-    return _group(
-      'pilot',
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _nameField(),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 92,
-          child: ListView(scrollDirection: Axis.horizontal, children: [
+    void pick(VoidCallback change) {
+      change();
+      game.settingsChanged();
+    }
+
+    Widget tile(String id, Look look, bool selected, VoidCallback change) =>
+        _choice(
+          selected: selected,
+          onTap: () => pick(change),
+          child: Column(children: [
+            Expanded(
+              child: CustomPaint(size: Size.infinite, painter: RiderIcon(look)),
+            ),
+            Text(t(id),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Palette.ink)),
+            const SizedBox(height: 4),
+          ]),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(
+          width: 108,
+          height: 108,
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+          decoration: BoxDecoration(
+            color: Palette.panel,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: CustomPaint(painter: RiderIcon(current)),
+        ),
+        const SizedBox(width: 14),
+        Expanded(child: _nameField()),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: t('dice'),
+          onPressed: () {
+            _name.text = _randomName();
+            _saveName();
+          },
+          style: IconButton.styleFrom(
+            backgroundColor: Palette.button,
+            foregroundColor: Palette.wine,
+            minimumSize: const Size(44, 44),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          icon: const Icon(Icons.casino_rounded),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      _group(
+        'animal',
+        LayoutBuilder(builder: (context, box) {
+          // One row when they all fit, otherwise two.
+          final perRow = box.maxWidth >= allLooks.length * 80
+              ? allLooks.length
+              : (allLooks.length / 2).ceil();
+          final w = (box.maxWidth / perRow).floorToDouble();
+          return Wrap(runSpacing: 6, children: [
             for (final a in allLooks.keys)
               SizedBox(
-                width: 84,
-                child: _choice(
-                  selected: a == settings.animal,
-                  onTap: () {
-                    settings.animal = a;
-                    game.settingsChanged();
-                  },
-                  child: Column(children: [
-                    Expanded(
-                      child: CustomPaint(
-                          size: Size.infinite,
-                          painter: RiderIcon(
-                              lookOf(a, settings.color, settings.vehicle))),
-                    ),
-                    Text(t(a),
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Palette.ink)),
-                    const SizedBox(height: 4),
-                  ]),
-                ),
+                width: w,
+                height: 88,
+                child: tile(a, lookOf(a, settings.color, settings.vehicle),
+                    a == settings.animal, () => settings.animal = a),
               ),
-          ]),
-        ),
-        const SizedBox(height: 10),
+          ]);
+        }),
+      ),
+      _group(
+        'ride',
         SizedBox(
-          height: 92,
+          height: 88,
           child: Row(children: [
             for (final v in vehicles)
               Expanded(
-                child: _choice(
-                  selected: v == settings.vehicle,
-                  onTap: () {
-                    settings.vehicle = v;
-                    game.settingsChanged();
-                  },
-                  child: Column(children: [
-                    Expanded(
-                      child: CustomPaint(
-                          size: Size.infinite,
-                          painter: RiderIcon(
-                              lookOf(settings.animal, settings.color, v))),
-                    ),
-                    Text(t(v),
-                        style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Palette.ink)),
-                    const SizedBox(height: 4),
-                  ]),
-                ),
+                child: tile(v, lookOf(settings.animal, settings.color, v),
+                    v == settings.vehicle, () => settings.vehicle = v),
               ),
           ]),
         ),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final col in scooterColors)
-            Semantics(
-              button: true,
-              selected: col == current.scooter,
-              child: GestureDetector(
-                onTap: () {
-                  settings.color = col.toARGB32();
-                  game.settingsChanged();
-                },
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: col,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color:
-                            col == current.scooter ? Palette.ink : Colors.white,
-                        width: col == current.scooter ? 4 : 2),
+      ),
+      _group(
+        'colour',
+        LayoutBuilder(builder: (context, box) {
+          // One row when they all fit, otherwise two even ones.
+          final n = scooterColors.length;
+          final perRow = box.maxWidth >= n * 40 ? n : (n / 2).ceil();
+          final cell = math.min(48.0, (box.maxWidth / perRow).floorToDouble());
+          return Wrap(children: [
+            for (final col in scooterColors)
+              Semantics(
+                button: true,
+                selected: col == current.scooter,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => pick(() => settings.color = col.toARGB32()),
+                  child: Container(
+                    width: cell - 4,
+                    height: cell - 4,
+                    margin: const EdgeInsets.all(2),
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: col == current.scooter
+                              ? Palette.ink
+                              : Colors.transparent,
+                          width: 3),
+                    ),
+                    child: DecoratedBox(
+                      decoration:
+                          BoxDecoration(color: col, shape: BoxShape.circle),
+                      child: col == current.scooter
+                          ? Icon(Icons.check_rounded,
+                              size: 20,
+                              color: col.computeLuminance() > .45
+                                  ? Palette.ink
+                                  : Colors.white)
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
-        ]),
-      ]),
-    );
+          ]);
+        }),
+      ),
+    ]);
   }
 
-  Widget _group(String title, Widget child) => Padding(
+  Widget _group(String title, Widget child, {bool dark = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: SizedBox(
           width: double.infinity,
@@ -1106,7 +1366,10 @@ class _GameScreenState extends State<GameScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(t(title),
-                  style: const TextStyle(color: Palette.inkSoft, fontSize: 16)),
+                  style: TextStyle(
+                      color: dark ? Palette.soft : Palette.inkSoft,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               child,
             ],
@@ -1114,12 +1377,14 @@ class _GameScreenState extends State<GameScreen>
         ),
       );
 
-  Widget _choices<T>(List<T> values, T current, void Function(T) set,
-      String Function(T) label) {
+  Widget _choices<T>(
+      List<T> values, T current, void Function(T) set, String Function(T) label,
+      {bool dark = false}) {
     return Row(children: [
       for (final v in values)
         Expanded(
           child: _choice(
+            dark: dark,
             selected: v == current,
             onTap: () {
               set(v);
@@ -1134,7 +1399,7 @@ class _GameScreenState extends State<GameScreen>
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Palette.ink)),
+                          color: _ink(v == current, dark))),
                 ),
               ),
             ),
@@ -1148,6 +1413,7 @@ class _GameScreenState extends State<GameScreen>
       for (var i = 0; i < rivals.length; i++)
         Expanded(
           child: _choice(
+            dark: true,
             selected: i == settings.rival,
             onTap: () {
               settings.rival = i;
@@ -1157,7 +1423,7 @@ class _GameScreenState extends State<GameScreen>
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: DefaultTextStyle.merge(
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Palette.ink),
+                style: TextStyle(color: _ink(i == settings.rival, true)),
                 child: Column(children: [
                   SizedBox(
                     height: 84,
@@ -1180,18 +1446,64 @@ class _GameScreenState extends State<GameScreen>
     ]);
   }
 
+  /// A checkbox row for the dark card.
+  Widget _toggle(String label, bool value, void Function(bool) set) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Semantics(
+          checked: value,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              set(!value);
+              game.settingsChanged();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+              child: Row(children: [
+                Icon(
+                    value
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                    size: 26,
+                    color: value ? Palette.aqua : Palette.soft),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(label,
+                      style:
+                          const TextStyle(fontSize: 16, color: Palette.cream)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  /// Text colour on a choice: the dark card's idle choices are dark too.
+  Color _ink(bool selected, bool dark) =>
+      dark && !selected ? Palette.cream : Palette.ink;
+
   Widget _choice(
       {required bool selected,
       required VoidCallback onTap,
-      required Widget child}) {
+      required Widget child,
+      bool dark = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Semantics(
         button: true,
         selected: selected,
         child: Material(
-          color: selected ? Palette.sun : Palette.button,
-          borderRadius: BorderRadius.circular(12),
+          color: selected
+              ? Palette.sun
+              : dark
+                  ? Palette.wineLight
+                  : Palette.button,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: selected && !dark
+                ? const BorderSide(color: Palette.ink, width: 2.5)
+                : BorderSide.none,
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(onTap: onTap, child: child),
         ),
@@ -1262,9 +1574,9 @@ class _GameScreenState extends State<GameScreen>
       );
 
   Widget _bigButton(String label, VoidCallback onTap,
-          {bool autofocus = false}) =>
+          {bool autofocus = false, double width = 360}) =>
       SizedBox(
-        width: 360,
+        width: width,
         height: 56,
         child: TextButton(
           autofocus: autofocus,

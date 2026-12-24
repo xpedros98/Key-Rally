@@ -615,11 +615,182 @@ class CircuitMap extends CustomPainter {
 }
 
 /// The whole race scene.
+/// How long a whole day lasts on the road, in seconds: sunrise, day,
+/// sunset and night, each fading slowly into the next.
+const dayLength = 600.0;
+
+/// The colours of one moment of the day.
+class _Light {
+  const _Light(this.top, this.mid, this.low, this.cloud, this.far, this.hill,
+      this.near, this.trunk, this.leaf, this.leafHi, this.edge, this.dark);
+  final Color top, mid, low; // the sky, from the top down to the horizon
+  final Color cloud;
+  final Color far, hill, near; // the three ridges
+  final Color trunk, leaf, leafHi; // the trees
+  final Color edge; // the road's shoulder
+  final double dark; // 0 in daylight, 1 in the middle of the night
+
+  static _Light lerp(_Light a, _Light b, double t) {
+    Color m(Color x, Color y) => Color.lerp(x, y, t)!;
+    return _Light(
+        m(a.top, b.top),
+        m(a.mid, b.mid),
+        m(a.low, b.low),
+        m(a.cloud, b.cloud),
+        m(a.far, b.far),
+        m(a.hill, b.hill),
+        m(a.near, b.near),
+        m(a.trunk, b.trunk),
+        m(a.leaf, b.leaf),
+        m(a.leafHi, b.leafHi),
+        m(a.edge, b.edge),
+        a.dark + (b.dark - a.dark) * t);
+  }
+}
+
+const _sunrise = _Light(
+    Color(0xFF6C8FD9),
+    Color(0xFFFFA9A3),
+    Color(0xFFFFE3A6),
+    Color(0xFFFFD1C2),
+    Color(0xFFF2A0A0),
+    Color(0xFFCF6F8C),
+    Color(0xFF96486F),
+    Color(0xFF5A1F3F),
+    Color(0xFF6F2C55),
+    Color(0xFF8E3F68),
+    Color(0xFFE9966A),
+    0);
+const _noon = _Light(
+    Color(0xFF2F9BEF),
+    Color(0xFF8ED2FF),
+    Color(0xFFE4F7FF),
+    Color(0xFFFFFFFF),
+    Color(0xFFA6DDA0),
+    Color(0xFF63BF78),
+    Color(0xFF2F9762),
+    Color(0xFF6B4630),
+    Color(0xFF1F7D52),
+    Color(0xFF3DA86B),
+    Color(0xFFE2B866),
+    0);
+const _sunset = _Light(
+    Color(0xFFE2566F),
+    Color(0xFFFF8457),
+    Color(0xFFFFD08A),
+    Color(0xFFFFB693),
+    Color(0xFFF0776F),
+    Color(0xFFCC4A68),
+    Color(0xFF97305A),
+    Color(0xFF5A1635),
+    Color(0xFF6D2048),
+    Color(0xFF8A2E55),
+    Color(0xFFE58A5B),
+    0);
+const _dusk = _Light(
+    Color(0xFF4A2A7A),
+    Color(0xFFC2477D),
+    Color(0xFFFF9A6B),
+    Color(0xFFE0728A),
+    Color(0xFF8A3F78),
+    Color(0xFF672C63),
+    Color(0xFF46204F),
+    Color(0xFF2E1238),
+    Color(0xFF3A1845),
+    Color(0xFF4C2258),
+    Color(0xFFB8627A),
+    .7);
+const _night = _Light(
+    Color(0xFF080C2B),
+    Color(0xFF1A1E55),
+    Color(0xFF41306F),
+    Color(0xFF34346E),
+    Color(0xFF2F2B63),
+    Color(0xFF252050),
+    Color(0xFF1A163D),
+    Color(0xFF120F2C),
+    Color(0xFF181436),
+    Color(0xFF221D4A),
+    Color(0xFF5B4276),
+    1);
+const _dawn = _Light(
+    Color(0xFF27306F),
+    Color(0xFF8A5C9E),
+    Color(0xFFFFB199),
+    Color(0xFFC98AA8),
+    Color(0xFF7A5C94),
+    Color(0xFF5A4080),
+    Color(0xFF3D2A63),
+    Color(0xFF241640),
+    Color(0xFF2E1C4E),
+    Color(0xFF3D2862),
+    Color(0xFF9A6A8A),
+    .7);
+const _morning = _Light(
+    Color(0xFF5FA6E8),
+    Color(0xFFBFD9F2),
+    Color(0xFFFFF0C8),
+    Color(0xFFFFF4EA),
+    Color(0xFFE3D59A),
+    Color(0xFFB7C47A),
+    Color(0xFF7FA862),
+    Color(0xFF6B3F36),
+    Color(0xFF4F8A55),
+    Color(0xFF74AD68),
+    Color(0xFFE6A968),
+    0);
+const _golden = _Light(
+    Color(0xFF6FA0DD),
+    Color(0xFFF7C59A),
+    Color(0xFFFFE2A0),
+    Color(0xFFFFE0C4),
+    Color(0xFFE9B98A),
+    Color(0xFFD08C70),
+    Color(0xFFA8605F),
+    Color(0xFF5E2A36),
+    Color(0xFF7A3F4A),
+    Color(0xFF9A5557),
+    Color(0xFFE8A05F),
+    0);
+
+/// The day, as moments and when they come (0 to 1). It opens at sunrise.
+const _day = [
+  (0.0, _sunrise),
+  (.07, _morning),
+  (.14, _noon),
+  (.38, _noon),
+  (.45, _golden),
+  (.50, _sunset),
+  (.57, _dusk),
+  (.65, _night),
+  (.86, _night),
+  (.94, _dawn),
+  (1.0, _sunrise),
+];
+
+_Light _lightAt(double clock) {
+  final t = (clock / dayLength) % 1;
+  for (var i = 0; i < _day.length - 1; i++) {
+    final (from, a) = _day[i];
+    final (to, b) = _day[i + 1];
+    if (t <= to) {
+      final u = (t - from) / (to - from);
+      return _Light.lerp(a, b, u * u * (3 - 2 * u));
+    }
+  }
+  return _sunrise;
+}
+
+/// The colour for text drawn straight on the sky: dark by day, light at
+/// night.
+Color skyInk(double clock) =>
+    _lightAt(clock).dark > .35 ? Palette.cream : Palette.deep;
+
 class ScenePainter extends CustomPainter {
   ScenePainter(this.game) : super(repaint: game.frame);
   final Game game;
 
-  static const _unit = 24.0; // pixels per letter of progress
+  static const _unit = 40.0; // pixels per letter of progress
 
   double _hash(num n) {
     final x = math.sin(n * 127.1 + 3) * 43758.5;
@@ -648,30 +819,40 @@ class ScenePainter extends CustomPainter {
     final off = menu ? game.cruise : game.position * _unit;
     final gy = h - 92; // where the ground starts
 
-    // Sky, sun, clouds
-    final sky = Rect.fromLTWH(0, 0, w, h);
+    final light = _lightAt(clock);
+    // How fast it feels: 0 standing still, 1 at a good typing pace.
+    final v = (game.speed / 3.5).clamp(0.0, 2.0).toDouble();
+    final boosted = !menu && (game.turbo > 0 || game.rocket > 0);
+
+    c.save();
+    if (boosted) {
+      // The whole world shakes a little.
+      c.translate(math.sin(clock * 47) * 1.6, math.sin(clock * 61) * 1.6);
+    }
+
+    // Sky, stars, sun or moon, clouds
+    final sky = Rect.fromLTWH(-4, -4, w + 8, h + 8);
     c.drawRect(
         sky,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFFF705C), Color(0xFFFFD08A)],
-            stops: [0, .78],
+            colors: [light.top, light.mid, light.low],
+            stops: const [0, .45, .8],
           ).createShader(sky));
-    _oval(c, const Color(0xFFFFE3A1), w * .76, gy - 88, 92);
-    _oval(c, const Color(0xFFFFF2C9), w * .76, gy - 88, 72);
+    _heavens(c, w, gy, clock, light);
     _each(off * .05 + clock * 3, 330, w, (x, i) {
       final y = 60 + _hash(i + 9) * 90;
-      _rect(c, const Color(0xFFFFB693), x, y, 130, 16, 8);
-      _rect(c, const Color(0xFFFFB693), x + 28, y - 13, 70, 20, 10);
+      _rect(c, light.cloud, x, y, 130, 16, 8);
+      _rect(c, light.cloud, x + 28, y - 13, 70, 20, 10);
     });
 
     // Hills and windmills
-    _ridge(c, const Color(0xFFF0776F), gy - 34, 95, .006, off * .08, w, h);
-    _ridge(c, const Color(0xFFCC4A68), gy - 10, 74, .009, off * .18, w, h);
+    _ridge(c, light.far, gy - 34, 95, .006, off * .08, w, h);
+    _ridge(c, light.hill, gy - 10, 74, .009, off * .18, w, h);
     final mo = off * .3;
-    _ridge(c, const Color(0xFF97305A), gy + 8, 58, .011, mo, w, h);
+    _ridge(c, light.near, gy + 8, 58, .011, mo, w, h);
     _each(mo, 390, w, (x, i) {
       final y = gy + 12 - 58 * _wave((x + mo) * .011);
       _windmill(c, x, y, .95 + _hash(i + 4) * .3, clock * .8 + i);
@@ -680,18 +861,32 @@ class ScenePainter extends CustomPainter {
     // Trees
     _each(off * .6, 170, w, (x, i) {
       final s = .7 + _hash(i + 2) * .6;
-      _rect(c, const Color(0xFF5A1635), x - 4 * s, gy - 30 * s, 8 * s, 36 * s);
-      _oval(c, const Color(0xFF6D2048), x, gy - 46 * s, 30 * s, 24 * s);
-      _oval(c, const Color(0xFF8A2E55), x + 9 * s, gy - 52 * s, 17 * s, 13 * s);
+      _rect(c, light.trunk, x - 4 * s, gy - 30 * s, 8 * s, 36 * s);
+      _oval(c, light.leaf, x, gy - 46 * s, 30 * s, 24 * s);
+      _oval(c, light.leafHi, x + 9 * s, gy - 52 * s, 17 * s, 13 * s);
     });
 
-    // Road
-    _rect(c, const Color(0xFFE58A5B), 0, gy - 3, w, h - gy + 3);
-    _rect(c, const Color(0xFF4B1C3C), 0, gy + 7, w, h - gy);
-    _rect(c, Palette.cream, 0, gy + 7, w, 3);
-    for (var x = -(off % 90); x < w; x += 90) {
-      _rect(c, Palette.sun, x, gy + 38, 44, 4);
+    // Wind in the air: the faster you go, the more of it.
+    if (!menu) _wind(c, w, 40, gy - 20, v, clock, 0);
+
+    // Road, with posts flying by and lines that stretch with speed
+    _rect(c, light.edge, -4, gy - 3, w + 8, h - gy + 7);
+    for (var x = -(off % 160); x < w; x += 160) {
+      _rect(c, Palette.cream, x, gy - 20, 6, 20, 2);
+      _rect(c, const Color(0xFFE0483A), x, gy - 20, 6, 6, 2);
     }
+    _rect(c, const Color(0xFF4B1C3C), -4, gy + 7, w + 8, h - gy + 4);
+    _rect(c, Palette.cream, -4, gy + 7, w + 8, 3);
+    final dash = 44.0 + 26 * math.min<double>(v, 1.5);
+    for (var x = -(off % 90); x < w; x += 90) {
+      _rect(c, Palette.sun, x, gy + 38, dash, 4);
+    }
+    // Night falls on everything but the riders.
+    if (light.dark > 0) {
+      _rect(
+          c, Color.fromRGBO(8, 12, 43, light.dark * .32), -4, -4, w + 8, h + 8);
+    }
+    if (!menu) _wind(c, w, gy + 14, h - 20, v, clock, 40);
 
     // Riders
     final px = math.min(w * .34, 300.0);
@@ -728,6 +923,19 @@ class ScenePainter extends CustomPainter {
             : game.skid > 0
                 ? RideMood.skid
                 : RideMood.normal;
+    if (!menu && mood != RideMood.skid) {
+      // Dust kicked up by the back wheel.
+      for (var n = 0; n < 5; n++) {
+        final p = (clock * 2.4 + n / 5) % 1;
+        _oval(
+            c,
+            Color.fromRGBO(
+                255, 243, 228, (1 - p) * .5 * math.min(1.0, v * 1.4)),
+            px - 58 * s - p * 60 * (.5 + v) * s,
+            gy + 66 - p * 16 * s,
+            (5 + p * 13) * s);
+      }
+    }
     drawRider(
         c, playerLook(game.settings), px, gy + 72, s, off / 16, clock, mood);
     if (game.shield > 0 && !menu) {
@@ -746,8 +954,8 @@ class ScenePainter extends CustomPainter {
             ..strokeWidth = 4);
     }
 
-    // Grass in front
-    _each(off * 1.35, 260, w, (x, i) {
+    // Grass in front, rushing past
+    _each(off * 2, 260, w, (x, i) {
       for (var n = 0; n < 5; n++) {
         final a = x + n * 9;
         _fill(
@@ -761,6 +969,83 @@ class ScenePainter extends CustomPainter {
               ..close());
       }
     });
+    c.restore();
+  }
+
+  /// Stars, the glow on the horizon, and the sun or the moon on its arc.
+  void _heavens(Canvas c, double w, double gy, double clock, _Light light) {
+    final t = (clock / dayLength) % 1;
+    final stars = ((light.dark - .5) * 2).clamp(0.0, 1.0);
+    if (stars > 0) {
+      for (var i = 0; i < 70; i++) {
+        final twinkle =
+            .55 + .45 * math.sin(clock * (1 + _hash(i + 5) * 2) + i);
+        _oval(
+            c,
+            Color.fromRGBO(255, 243, 228, stars * twinkle),
+            _hash(i + 300) * w,
+            _hash(i + 400) * (gy - 110),
+            .8 + _hash(i + 500) * 1.4);
+      }
+    }
+    // Where a body is on its arc, from one horizon (0) to the other (1).
+    Offset at(double a) => Offset(
+        w * (.16 + .68 * a), gy - 24 - math.sin(a * math.pi) * (gy - 110));
+    final sun = ((t > .9 ? t - 1 : t) + .05) / .6;
+    if (sun >= 0 && sun <= 1) {
+      final p = at(sun);
+      final low = 1 - math.sin(sun * math.pi); // 1 on the horizon
+      // The glow that makes a sunrise and a sunset.
+      final glow = Rect.fromCircle(center: p, radius: 240 + 200 * low);
+      c.drawRect(
+          glow,
+          Paint()
+            ..shader = RadialGradient(colors: [
+              Color.lerp(
+                  const Color(0x66FFFFFF), const Color(0xE6FFC46B), low)!,
+              Color.lerp(
+                  const Color(0x22FFFFFF), const Color(0x66FF8A5C), low)!,
+              const Color(0x00FFB36B),
+            ], stops: const [
+              0,
+              .4,
+              1
+            ]).createShader(glow));
+      final core =
+          Color.lerp(const Color(0xFFFFFBE6), const Color(0xFFFFE9A8), low)!;
+      _oval(c, core.withValues(alpha: .45), p.dx, p.dy, 76 + 16 * low);
+      _oval(c, core, p.dx, p.dy, 58 + 14 * low);
+    }
+    final moon = (t - .58) / .36;
+    if (moon >= 0 && moon <= 1) {
+      final p = at(moon);
+      _oval(c, const Color(0x22FFF3E4), p.dx, p.dy, 62);
+      _fill(
+          c,
+          const Color(0xFFFFF3E4),
+          Path.combine(
+              PathOperation.difference,
+              Path()..addOval(Rect.fromCircle(center: p, radius: 34)),
+              Path()
+                ..addOval(Rect.fromCircle(
+                    center: p + const Offset(15, -9), radius: 30))));
+    }
+  }
+
+  /// Streaks of wind between [top] and [bottom], stronger with speed [v].
+  void _wind(Canvas c, double w, double top, double bottom, double v,
+      double clock, int seed) {
+    if (v < .04) return;
+    final span = w + 500;
+    for (var i = seed; i < seed + 9; i++) {
+      final a = (v * .5).clamp(0.0, .6) * (.35 + .65 * _hash(i + 70));
+      final len = 40 + 190 * math.min(v, 1.6) * (.4 + .6 * _hash(i + 20));
+      final x = w +
+          250 -
+          (clock * (650 + 850 * _hash(i + 31)) + _hash(i + 90) * span) % span;
+      _rect(c, Color.fromRGBO(255, 243, 228, a), x,
+          top + _hash(i + 12) * (bottom - top), len, 3, 1.5);
+    }
   }
 
   /// The other players on the online road, in three lanes behind the fox.
@@ -949,4 +1234,52 @@ class ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ScenePainter oldDelegate) => oldDelegate.game != game;
+}
+
+/// The flag of a language of the game: the senyera for Catalan, Spain's
+/// for Spanish and the Union Jack for English. Drawn, because flag emoji
+/// are missing on Windows.
+class FlagPainter extends CustomPainter {
+  const FlagPainter(this.lang);
+  final String lang;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final w = size.width, h = size.height;
+    final all = Offset.zero & size;
+    Paint fill(int color) => Paint()..color = Color(color);
+    Paint line(int color, double width) => Paint()
+      ..color = Color(color)
+      ..strokeWidth = width;
+    c.clipRect(all);
+    switch (lang) {
+      case 'ca':
+        c.drawRect(all, fill(0xFFFCDD09));
+        for (var i = 1; i < 9; i += 2) {
+          c.drawRect(Rect.fromLTWH(0, h * i / 9, w, h / 9), fill(0xFFDA121A));
+        }
+      case 'es':
+        c.drawRect(all, fill(0xFFAA151B));
+        c.drawRect(Rect.fromLTWH(0, h / 4, w, h / 2), fill(0xFFF1BF00));
+      default:
+        c.drawRect(all, fill(0xFF012169));
+        for (final (color, width) in [
+          (0xFFFFFFFF, h * .2),
+          (0xFFC8102E, h * .07)
+        ]) {
+          c.drawLine(Offset.zero, Offset(w, h), line(color, width));
+          c.drawLine(Offset(0, h), Offset(w, 0), line(color, width));
+        }
+        for (final (color, width) in [
+          (0xFFFFFFFF, h / 3),
+          (0xFFC8102E, h / 5)
+        ]) {
+          c.drawLine(Offset(w / 2, 0), Offset(w / 2, h), line(color, width));
+          c.drawLine(Offset(0, h / 2), Offset(w, h / 2), line(color, width));
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(FlagPainter oldDelegate) => oldDelegate.lang != lang;
 }

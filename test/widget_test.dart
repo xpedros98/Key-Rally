@@ -303,7 +303,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50)); // the countdown
       }
       expect(find.text('0 voltes'), findsOneWidget); // in the ranking
-      expect(find.text('Surt'), findsOneWidget);
+      expect(find.byTooltip('Torna al menú inicial'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }
     tester.view.reset();
