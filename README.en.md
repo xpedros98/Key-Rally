@@ -111,13 +111,28 @@ keyboard and a few with the mouse. They have two levels: age 9 and age 13.
 | Arrow memory | Repeat the sequence with the arrow keys |
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |
 | Jumbled letters | Type the hidden word |
-| Quick question | Pick the answer with 1, 2, 3 or 4; the faster, the more points |
+| Quick question | Questions on nine topics with four answers: pick with 1, 2, 3 or 4. The faster, the more points, and streaks of right answers give more |
 
 | Find your friend | Somebody from the class hides in the crowd: find them and click on them |
 | Stop the clock | The clock hides: count in your head and press Space on the second you are asked for |
 
 There are eight more in `lib/minigames_extra.dart`. Everyone gets exactly
 the same game (the same sums, words and obstacles), so the game is fair.
+
+### The questions
+
+"Quick question" mixes nine topics and changes topic with every question:
+maths, time (with clocks to read), shapes (with drawings), maps (continents
+on a world map, the compass, a plan in squares), flags, geography
+(capitals, rivers, mountains, Catalonia), nature and science, language and
+English. Many are made on the spot (sums, clocks, the flags of 33
+countries...) and the rest come from a bank of over a hundred facts, each
+marked for age 9, for age 13 or for everyone. No question repeats while
+there are new ones.
+
+To add more, edit the lists at the end of `lib/quiz_bank.dart`: each fact
+is one line per language, with the question, the right answer and the
+wrong ones separated by `|`.
 
 ### The whole class at once
 
@@ -192,6 +207,7 @@ serious competition.
 | Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
 | Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
 | Seconds of instructions before each minigame | `introSeconds` in `lib/party.dart` |
+| Add questions, countries, flags or English words | the lists at the end of `lib/quiz_bank.dart` |
 | Add a minigame | a class that extends `MiniGame` and a line in `minis`, in `lib/minigames.dart`, plus the texts `m_name` and `h_name` |
 | Board game texts | `lib/party_strings.dart`, in every language |
 | Words | `lib/words.dart` |
@@ -208,6 +224,8 @@ serious competition.
 | `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the pieces, and the meadow with its wooden wheels |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
+| `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
+| `lib/group_art.dart` | The backgrounds of the whole-class minigames |
 | `lib/party_strings.dart` | The board game's texts |
 | `lib/game.dart`, `lib/painter.dart` | The typing race (now a minigame) and the animals |
 | `lib/characters.dart` | The characters that are things (hat, boot, teapot, robot, cactus, train) and the drawing styles |

@@ -51,12 +51,41 @@ abstract class GroupRules {
     dirty = true;
   }
 
+  /// Seconds this game has been running, on the teacher's page.
+  double clock = 0;
+  final _saved = <String, (double, double)>{}; // when, and how many left
+
+  /// The teacher's page calls this every frame.
+  void run(double dt) {
+    clock += dt;
+    tick(dt);
+  }
+
+  /// How many of the [want] things [m] asks for it may do now. Each player
+  /// earns [rate] of them a second and can save up to [most], enough for a
+  /// batch of moves that arrives late. The pupils' pages keep the pace
+  /// themselves; this is for whoever sends more than a page ever would.
+  int allow(Member m, double rate, double most, [int want = 1]) {
+    final was = _saved[m.id];
+    final have =
+        was == null ? most : math.min(most, was.$2 + (clock - was.$1) * rate);
+    final got = math.max(0, math.min(want, have.floor()));
+    _saved[m.id] = (clock, have - got);
+    return got;
+  }
+
   void tick(double dt);
+
+  /// A move from [who]. Whatever is in [m] came over the network: it may be
+  /// anything.
   void move(Member who, Map<String, dynamic> m);
 
   /// What everyone sees. It travels as JSON.
   Map<String, dynamic> view();
 }
+
+/// A whole number out of something that came over the network, or null.
+int? intOf(Object? x) => x is num && x.isFinite ? x.toInt() : null;
 
 double _tenths(double x) => (math.max(0.0, x) * 10).round() / 10;
 
@@ -117,7 +146,8 @@ class BombRules extends GroupRules {
 
   @override
   void move(Member who, Map<String, dynamic> m) {
-    if (m['w'] == null) return;
+    // Nobody types a word much faster than this.
+    if (m['w'] == null || allow(who, 1.5, 8) == 0) return;
     final hot = pause <= 0 && who.team == holder;
     add(who, hot ? 35 : 20);
     if (!hot) return;
@@ -179,7 +209,8 @@ class TugRules extends GroupRules {
 
   @override
   void move(Member who, Map<String, dynamic> m) {
-    final p = ((m['p'] as num?)?.toInt() ?? 0).clamp(0, 8);
+    // The beat allows two pulls every .38 seconds at the very most.
+    final p = allow(who, 5.5, 28, (intOf(m['p']) ?? 0).clamp(0, 8));
     if (p == 0) return;
     add(who, p * 4);
     if (pause > 0) return;
@@ -236,7 +267,7 @@ abstract class ChoiceRules extends GroupRules {
 
   @override
   void move(Member who, Map<String, dynamic> m) {
-    final v = (m['v'] as num?)?.toInt();
+    final v = intOf(m['v']);
     if (shown || m['n'] != turn || v == null || v < 0 || v >= options) return;
     votes[who.id] = v;
     dirty = true;
@@ -415,6 +446,9 @@ class SeaRules extends GroupRules {
       older ? const [5, 4, 3, 3, 2, 2] : const [4, 3, 3, 2, 2];
   Sea _new() => Sea(size, _sizes, rnd);
 
+  /// What a team shares out for a ship sunk and for a whole fleet.
+  static const shipPrize = 100, fleetPrize = 400;
+
   /// The sea each team defends.
   late final List<Sea> seas;
   final beaten = [0, 0]; // fleets each team has sunk
@@ -431,13 +465,17 @@ class SeaRules extends GroupRules {
 
   @override
   void move(Member who, Map<String, dynamic> m) {
-    final cell = (m['c'] as num?)?.toInt();
+    final cell = intOf(m['c']);
     if (cell == null || cell < 0 || cell >= size * size) return;
     final t = who.team;
     // Aimed at a fleet that a teammate has just finished off.
     if (m['k'] != beaten[t]) return;
     final sea = seas[1 - t];
-    if (!sea.shots.add(cell)) return;
+    if (sea.shots.contains(cell)) return;
+    // The cannon takes its time to load, here as on the pupil's page.
+    final rate = older ? 1.2 : .7;
+    if (allow(who, rate, rate * 5) == 0) return;
+    sea.shots.add(cell);
     dirty = true;
     var did = 0;
     final hit = sea.ships.where((s) => s.contains(cell));
@@ -449,13 +487,16 @@ class SeaRules extends GroupRules {
     } else {
       did = 2;
       add(who, 45);
-      for (final mate in team(t)) {
-        add(mate, 25);
+      // What the team wins together is shared out, so a bigger team, which
+      // sinks more ships, does not get more for each player.
+      final mates = team(t);
+      for (final mate in mates) {
+        add(mate, (shipPrize / mates.length).round());
       }
       if (sea.beaten) {
         did = 3;
-        for (final mate in team(t)) {
-          add(mate, 100);
+        for (final mate in mates) {
+          add(mate, (fleetPrize / mates.length).round());
         }
         beaten[t]++;
         seas[1 - t] = _new();
@@ -511,17 +552,38 @@ class DrawRules extends GroupRules {
   }
 
   static const showSeconds = 4.0;
-  static const mostInk = 9000; // letters of drawing that one turn may send
+  static const mostInk = 6000; // letters of drawing that one turn may send
+
+  /// Seconds between two sendings of a whole drawing. In between only what
+  /// is new travels: a drawing is far bigger than everything else.
+  static const wholeEvery = 4.0;
+
+  /// Seconds a drawer may be away before a teammate takes the pen.
+  static const penWait = 3.0;
 
   late final List<int> _order;
   int turn = 0;
   bool shown = false; // between turns, with the word on show
   double left = 0, length = 30;
-  final drawer = ['', ''];
+  final drawer = ['', '']; // '' for a team too small to draw for itself
   final strokes = [<String>[], <String>[]];
   final got = [<String>[], <String>[]]; // who has guessed it
 
+  // What each team has been sent of its drawing: which sheet (a new number
+  // every time one is wiped), how many lines and how long the last one was.
+  var _sheets = 0;
+  final _sheet = [0, 0];
+  final _sentLines = [0, 0], _sentLast = [0, 0], _sentSheet = [-1, -1];
+  double _whole = 0;
+  final _away = [0.0, 0.0];
+
   int get word => _order[turn % _order.length];
+
+  void _wipe(int t) {
+    strokes[t].clear();
+    _sheet[t] = ++_sheets;
+    dirty = true;
+  }
 
   void _start() {
     // Long enough to draw, and short enough for everyone to have a go.
@@ -533,28 +595,68 @@ class DrawRules extends GroupRules {
     shown = false;
     for (var t = 0; t < 2; t++) {
       final ms = team(t);
-      drawer[t] = ms.isEmpty ? '' : ms[turn % ms.length].id;
-      strokes[t].clear();
+      // One player alone cannot draw and guess: they guess the other
+      // team's drawing instead.
+      drawer[t] = ms.length < 2 ? '' : ms[turn % ms.length].id;
       got[t].clear();
+      _away[t] = 0;
+      _wipe(t);
     }
-    dirty = true;
+    _whole = 0;
   }
+
+  /// The team draws for itself: it has someone to draw and someone to guess.
+  bool playing(int t) => drawer[t].isNotEmpty;
 
   List<Member> _guessers(int t) =>
       team(t).where((m) => m.id != drawer[t]).toList();
 
-  bool _done(int t) =>
-      party.members[drawer[t]]?.on != true ||
-      _guessers(t).every((m) => got[t].contains(m.id));
+  bool _done(int t) => _guessers(t).every((m) => got[t].contains(m.id));
+
+  /// Keeps a pen in a hand: if a drawer leaves, a teammate who has not
+  /// guessed yet takes over, and a team left with one player stops drawing.
+  void _pens(double dt) {
+    for (var t = 0; t < 2; t++) {
+      final ms = team(t);
+      if (ms.length < 2) {
+        if (drawer[t].isNotEmpty) {
+          drawer[t] = '';
+          _wipe(t);
+          _whole = 0;
+        }
+        continue;
+      }
+      if (party.members[drawer[t]]?.on == true) {
+        _away[t] = 0;
+        continue;
+      }
+      // A moment of patience: connections blink.
+      _away[t] += dt;
+      if (drawer[t].isNotEmpty && _away[t] < penWait) continue;
+      final free = ms.where((m) => !got[t].contains(m.id)).toList();
+      if (free.isEmpty) continue; // everyone here has guessed: nothing to do
+      drawer[t] = free[turn % free.length].id;
+      _away[t] = 0;
+      _wipe(t);
+      _whole = 0;
+    }
+  }
 
   @override
   void tick(double dt) {
     left -= dt;
+    _whole -= dt;
     if (shown) {
       if (left > 0) return;
       turn++;
       _start();
-    } else if (left <= 0 || (_done(0) && _done(1))) {
+      return;
+    }
+    _pens(dt);
+    // Early only if somebody could guess and all of them have.
+    final anyone = _guessers(0).isNotEmpty || _guessers(1).isNotEmpty;
+    final drawn = playing(0) || playing(1);
+    if (left <= 0 || (anyone && drawn && _done(0) && _done(1))) {
       shown = true;
       left = showSeconds;
       dirty = true;
@@ -566,10 +668,7 @@ class DrawRules extends GroupRules {
     if (shown || m['n'] != turn) return;
     final t = who.team;
     if (who.id == drawer[t]) {
-      if (m['c'] != null) {
-        strokes[t].clear();
-        dirty = true;
-      }
+      if (m['c'] != null) _wipe(t);
       final s = m['s'];
       if (s is! String || s.length < 5) return;
       final ink = strokes[t].fold<int>(0, (a, x) => a + x.length);
@@ -593,15 +692,51 @@ class DrawRules extends GroupRules {
     }
   }
 
-  @override
-  Map<String, dynamic> view() => {
-        'n': turn,
-        'l': _tenths(left),
-        't': _tenths(length),
-        's': shown,
-        'w': word,
-        'd': drawer,
-        'i': strokes,
-        'g': got,
+  /// What team [t] must hear about the drawing it looks at, which is the
+  /// other team's if it does not draw. Either all of it ('f'), or what is
+  /// new since the last time: from line 'a', which already had 'o' letters.
+  Map<String, dynamic> _ink(int t, bool whole) {
+    final from = playing(t) || !playing(1 - t) ? t : 1 - t;
+    final all = strokes[from];
+    final sheet = _sheet[from];
+    final Map<String, dynamic> out;
+    if (whole || _sentSheet[t] != sheet) {
+      out = {'r': sheet, 'f': 1, 's': List.of(all)};
+    } else {
+      final a = math.max(0, _sentLines[t] - 1);
+      final o = _sentLines[t] == 0 ? 0 : _sentLast[t];
+      out = {
+        'r': sheet,
+        'a': a,
+        'o': o,
+        's': [
+          for (var i = a; i < all.length; i++)
+            i == a ? all[i].substring(math.min(o, all[i].length)) : all[i]
+        ],
       };
+    }
+    _sentSheet[t] = sheet;
+    _sentLines[t] = all.length;
+    _sentLast[t] = all.isEmpty ? 0 : all.last.length;
+    return out;
+  }
+
+  /// Each call says what is new in the drawings since the one before, and
+  /// every [wholeEvery] seconds the whole of them, for whoever has just
+  /// arrived or has missed a message.
+  @override
+  Map<String, dynamic> view() {
+    final whole = _whole <= 0;
+    if (whole) _whole = wholeEvery;
+    return {
+      'n': turn,
+      'l': _tenths(left),
+      't': _tenths(length),
+      's': shown,
+      'w': word,
+      'd': drawer,
+      'i': [_ink(0, whole), _ink(1, whole)],
+      'g': got,
+    };
+  }
 }

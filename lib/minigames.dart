@@ -7,6 +7,7 @@ import 'lessons.dart';
 import 'minigames_extra.dart';
 import 'minigames_group.dart';
 import 'painter.dart';
+import 'quiz_bank.dart';
 import 'settings.dart';
 import 'strings.dart';
 import 'words.dart';
@@ -440,8 +441,7 @@ class RainMini extends MiniGame {
             ..color = Art.ink
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.5);
-      label(
-          c, d.ch.toUpperCase(), at + const Offset(0, 4), 28, Art.indigo);
+      label(c, d.ch.toUpperCase(), at + const Offset(0, 4), 28, Art.indigo);
     }
     for (final p in pops) {
       final f = (clock - p.t) / .5;
@@ -835,60 +835,28 @@ class AnagramMini extends MiniGame {
 /// the more points.
 class QuizMini extends MiniGame {
   QuizMini(super.seed, super.ctx) {
+    bank = QuizBank(rnd, lang: ctx.lang, older: ctx.older);
     _next();
   }
 
   static const _time = 12.0;
+  late final QuizBank bank;
+  late QuizItem item;
   String question = '';
   List<String> options = [];
   int right = 0, chosen = -1;
   double left = _time, reveal = 0;
+  int asked = 0; // questions so far
+  int streak = 0; // right answers in a row
 
   void _next() {
     chosen = -1;
     left = _time;
-    final wrong = <String>{};
-    late String good;
-    switch (rnd.nextInt(4)) {
-      case 0:
-        final p = sumFor(rnd, ctx.older);
-        final a = int.parse(p.$1);
-        question = '${p.$2} = ?';
-        good = '$a';
-        for (final d in [1, -1, 2, -2, 10, -10]..shuffle(rnd)) {
-          if (a + d >= 0 && wrong.length < 3) wrong.add('${a + d}');
-        }
-      case 1:
-        question = ctx.t('q_big');
-        final ns = <int>{};
-        while (ns.length < 4) {
-          ns.add(ctx.older ? 1000 + rnd.nextInt(99000) : 10 + rnd.nextInt(990));
-        }
-        final sorted = ns.toList()..sort();
-        good = '${sorted.last}';
-        wrong.addAll(sorted.take(3).map((n) => '$n'));
-      case 2:
-        final i = rnd.nextInt(25);
-        String ch(int n) => String.fromCharCode(65 + n);
-        question = ctx.t('q_after').replaceAll('{}', ch(i));
-        good = ch(i + 1);
-        while (wrong.length < 3) {
-          final o = ch(rnd.nextInt(26));
-          if (o != good && o != ch(i)) wrong.add(o);
-        }
-      default:
-        final start = 1 + rnd.nextInt(20),
-            step = ctx.older ? 6 + rnd.nextInt(20) : 2 + rnd.nextInt(8);
-        question = '$start, ${start + step}, ?, ${start + 3 * step}';
-        final a = start + 2 * step;
-        good = '$a';
-        for (final d in [1, -1, step, -step, 2]..shuffle(rnd)) {
-          if (a + d > 0 && wrong.length < 3) wrong.add('${a + d}');
-        }
-    }
-    wrong.remove(good);
-    options = [good, ...wrong.take(3)]..shuffle(rnd);
-    right = options.indexOf(good);
+    asked++;
+    item = bank.next();
+    question = item.question;
+    options = item.options;
+    right = item.right;
   }
 
   @override
@@ -899,7 +867,10 @@ class QuizMini extends MiniGame {
       return;
     }
     left -= dt;
-    if (left <= 0) reveal = 1.1;
+    if (left <= 0) {
+      streak = 0;
+      reveal = 1.4;
+    }
   }
 
   @override
@@ -908,54 +879,102 @@ class QuizMini extends MiniGame {
     final i = ['1', '2', '3', '4'].indexOf(k);
     if (i < 0 || i >= options.length) return;
     chosen = i;
-    reveal = 1.0;
-    if (i == right) add(40 + (60 * left / _time).round());
+    reveal = i == right ? 1.0 : 1.5; // a moment longer to see the right one
+    if (i != right) {
+      streak = 0;
+      return;
+    }
+    // The faster, the more points; and a little more for each one in a row.
+    streak++;
+    add(40 + (60 * left / _time).round() + 10 * math.min(streak - 1, 5));
+  }
+
+  /// Text as big as [size] that still fits in [wide] on [lines] lines.
+  void _fit(Canvas c, String text, Offset at, double size, Color color,
+      double wide, int lines) {
+    wide = math.max(24.0, wide); // on a very narrow screen
+    var s = size;
+    final room = wide * lines * .92;
+    final need = text.length * size * .56;
+    if (need > room) s = math.max(18.0, size * room / need);
+    label(c, text, at, s, color, maxWidth: wide);
   }
 
   @override
   void draw(Canvas c, double w) {
     paintArt('quiz', c, w);
-    final wide = math.min(w - 40, 720.0);
-    final q =
-        Rect.fromCenter(center: Offset(w / 2, 120), width: wide, height: 120);
+    final wide = math.min(w - 40, 760.0);
+    final picture = item.picture;
+    // A question with a drawing gets a taller card, and slimmer answers.
+    final tall = picture != null;
+    final q = Rect.fromLTWH((w - wide) / 2, 60, wide, tall ? 168 : 136);
+    // The topic, on a little flag above the card, and the streak.
+    final topic = quizTopic(item.topic, ctx.lang);
+    final tag =
+        Rect.fromLTWH(q.left + 18, q.top - 26, topic.length * 11.5 + 34, 34);
+    card(c, tag, Art.dusk, radius: 17, edge: 0, drop: 3);
+    label(c, topic, tag.center, 18, Art.cloud,
+        font: 'Rubik', weight: FontWeight.w800);
+    if (streak > 1) {
+      final hot = Rect.fromLTWH(q.right - 118, q.top - 26, 100, 34);
+      card(c, hot, Art.red, radius: 17, edge: 0, drop: 3);
+      label(c, '${ctx.t('streak')} ×$streak', hot.center, 16, Colors.white,
+          font: 'Rubik', weight: FontWeight.w800);
+    }
     card(c, q, Art.cloud, radius: 26);
-    label(c, question, q.center, 46, Art.dusk, maxWidth: wide - 30);
+    if (picture == null) {
+      _fit(c, question, q.center, 44, Art.dusk, wide - 40, 2);
+    } else {
+      final box = Rect.fromLTWH(q.left + 16, q.top + 10,
+          math.min(wide * .42, item.wide ? 290 : 148), q.height - 22);
+      picture(c, box);
+      final room = q.right - box.right - 28;
+      _fit(c, question, Offset(box.right + 14 + room / 2, q.center.dy), 36,
+          Art.dusk, room, 3);
+    }
     // The time left, as a ribbon that shortens.
     final f = (left / _time).clamp(0.0, 1.0);
     c.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(q.left, q.bottom + 12, wide, 10),
+            const Radius.circular(5)),
+        Paint()..color = const Color(0x33201A44));
+    c.drawRRect(
         RRect.fromRectAndRadius(
-            Rect.fromLTWH(q.left, q.bottom + 14, wide * f, 10),
+            Rect.fromLTWH(q.left, q.bottom + 12, wide * f, 10),
             const Radius.circular(5)),
         Paint()..color = f < .3 ? Art.red : Art.dusk);
-    const colours = [
-      Art.red,
-      Color(0xFF2F55A4),
-      Color(0xFFC97F0A),
-      Art.leaf
-    ];
+    const colours = [Art.red, Color(0xFF2F55A4), Color(0xFFC97F0A), Art.leaf];
+    final shown = reveal > 0;
     for (var i = 0; i < options.length; i++) {
       final col = i % 2, row = i ~/ 2;
       final r = Rect.fromLTWH(
-          q.left + col * (wide / 2 + 6), 222.0 + row * 104, wide / 2 - 6, 88);
-      final shown = reveal > 0;
-      final fill = !shown || i == right
-          ? colours[i]
-          : Color.lerp(colours[i], Art.cloud, .75)!;
-      card(c, r, fill, radius: 24, drop: shown && i != right ? 1 : 5);
+          q.left + col * (wide / 2 + 6),
+          q.bottom + 36 + row * (tall ? 88 : 102),
+          wide / 2 - 6,
+          tall ? 74 : 86);
+      final good = shown && i == right;
+      final fill =
+          !shown || good ? colours[i] : Color.lerp(colours[i], Art.cloud, .75)!;
+      // The right one hops when it shows.
+      final lift = good ? math.sin(clock * 14).abs() * 5 : 0.0;
+      card(c, r.shift(Offset(0, -lift)), fill,
+          radius: 24, drop: shown && !good ? 1 : 5 + lift);
       final key = Rect.fromCenter(
-          center: r.centerLeft + const Offset(46, 0), width: 50, height: 50);
-      card(c, key, Art.cloud, radius: 25, edge: 2.5, drop: 3);
-      label(c, '${i + 1}', key.center, 30, Art.dusk);
-      label(c, options[i], r.center + const Offset(30, 0), 40, Colors.white);
+          center: r.centerLeft + Offset(42, -lift), width: 48, height: 48);
+      card(c, key, Art.cloud, radius: 24, edge: 2.5, drop: 3);
+      label(c, '${i + 1}', key.center, 28, Art.dusk);
+      final room = r.width - 96;
+      _fit(c, options[i], Offset(r.left + 78 + room / 2, r.center.dy - lift),
+          34, shown && !good ? Art.dusk.withAlpha(150) : Colors.white, room, 2);
       if (shown && i == chosen && i != right) {
         final p = Paint()
-          ..color = Vint.ink
+          ..color = Art.red
           ..strokeWidth = 7
           ..strokeCap = StrokeCap.round;
-        c.drawLine(r.centerRight + const Offset(-56, -18),
-            r.centerRight + const Offset(-20, 18), p);
-        c.drawLine(r.centerRight + const Offset(-20, -18),
-            r.centerRight + const Offset(-56, 18), p);
+        c.drawLine(r.topRight + const Offset(-34, 12),
+            r.topRight + const Offset(-12, 34), p);
+        c.drawLine(r.topRight + const Offset(-12, 12),
+            r.topRight + const Offset(-34, 34), p);
       }
     }
   }

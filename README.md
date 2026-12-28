@@ -113,7 +113,7 @@ juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
 | Memòria de fletxes | Repeteix la seqüència amb les fletxes |
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |
 | Lletres barrejades | Escriu la paraula amagada |
-| Pregunta ràpida | Tria la resposta amb 1, 2, 3 o 4; com més ràpid, més punts |
+| Pregunta ràpida | Preguntes de nou temes amb quatre respostes: tria amb 1, 2, 3 o 4. Com més ràpid, més punts, i les ratxes d'encerts en donen més |
 
 | Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi |
 | Para el rellotge | El rellotge s'amaga: compta mentalment i prem Espai al segon que et demanen |
@@ -121,6 +121,21 @@ juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
 N'hi ha vuit més a `lib/minigames_extra.dart`. Tothom rep exactament el
 mateix joc (les mateixes operacions, paraules i obstacles), perquè la
 partida sigui justa.
+
+### Les preguntes
+
+«Pregunta ràpida» barreja nou temes i canvia de tema a cada pregunta:
+matemàtiques, el temps (amb rellotges per llegir), geometria (amb figures),
+mapes (continents en un mapamundi, la brúixola, un plànol amb caselles),
+banderes, geografia (capitals, rius, muntanyes, Catalunya), natura i
+ciència, llengua i anglès. Moltes es generen a l'atzar (operacions,
+rellotges, banderes de 33 països...) i la resta surten d'un banc de més de
+cent fets, cadascun marcat per a 9 anys, per a 13 o per a tothom. No es
+repeteix cap pregunta mentre n'hi hagi de noves.
+
+Per afegir-ne, edita les llistes del final de `lib/quiz_bank.dart`: cada
+fet és una línia per idioma, amb la pregunta, la resposta bona i les
+dolentes separades per `|`.
 
 ### Tota la classe alhora
 
@@ -196,6 +211,7 @@ bé per a una classe, no per a una competició seriosa.
 | Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
 | Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
 | Segons d'instruccions abans de cada minijoc | `introSeconds` a `lib/party.dart` |
+| Afegir preguntes, països, banderes o paraules en anglès | les llistes del final de `lib/quiz_bank.dart` |
 | Afegir un minijoc | una classe que estén `MiniGame` i una línia a `minis`, a `lib/minigames.dart`, més els textos `m_nom` i `h_nom` |
 | Textos del joc de taulell | `lib/party_strings.dart`, en tots els idiomes |
 | Paraules | `lib/words.dart` |
@@ -212,6 +228,8 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i les peces, i el prat amb les rodes de fusta |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
+| `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
+| `lib/group_art.dart` | Els fons dels minijocs de tota la classe |
 | `lib/party_strings.dart` | Els textos del joc de taulell |
 | `lib/game.dart`, `lib/painter.dart` | La cursa de teclat (ara un minijoc) i els animals |
 | `lib/characters.dart` | Els personatges que són objectes (barret, bota, tetera, robot, cactus, tren) i els estils de dibuix |

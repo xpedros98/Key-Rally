@@ -288,9 +288,12 @@ void main() {
     g.move(red[1], {'c': ship[0], 'k': 0}); // again: nothing
     expect(red[1].pts, 0);
     g.move(red[1], {'c': ship[1], 'k': 0});
-    expect(red[1].pts, 45 + 25);
-    expect(red[2].pts, 25);
+    // What the team wins together is shared out among its players.
+    final each = (SeaRules.shipPrize / red.length).round();
+    expect(red[1].pts, 45 + each);
+    expect(red[2].pts, each);
     for (final c in {for (final s in g.seas[1].ships) ...s}) {
+      g.run(2); // the cannon loads between shots
       g.move(red[3], {'c': c, 'k': 0});
     }
     expect(g.beaten, [1, 0]);

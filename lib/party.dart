@@ -41,6 +41,10 @@ double stateBeat(int players) => math.max(groupBeat, players / 45);
 /// A batch counts twice: once going up and once reaching the teacher.
 double moveBeat(int players) => math.max(groupBeat, players / 15);
 
+/// The most moves of a game played together that are read from one message.
+/// A drawer in a big class sends about ten pieces of line at a time.
+const mostMoves = 60;
+
 /// The die: seconds a player has to roll it before it rolls by itself, the
 /// same if that player is not connected, and the seconds the die and the
 /// pawn take on the screen, when nobody else can roll.
@@ -466,15 +470,24 @@ class PartyHost extends ChangeNotifier {
         (state.phase == Phase.results && _grace > 0);
     if (!open || m['round'] != state.round) return;
     final who = state.members[m['id']];
-    final p = (m['p'] as num?)?.toInt();
     final rules = _rules, moves = m['m'];
-    if (rules != null) {
-      if (who == null || moves is! List) return;
-      for (final x in moves) {
-        if (x is Map) rules.move(who, Map<String, dynamic>.from(x));
+    // In a game played together the points come from the rules here, never
+    // from a pupil's page: not during the game and not just after it.
+    if (rules != null || groupRules.containsKey(state.game)) {
+      if (rules == null || who == null || moves is! List) return;
+      // More moves than a page would ever send at once are not read.
+      for (final x in moves.take(mostMoves)) {
+        if (x is! Map) continue;
+        try {
+          rules.move(who, Map<String, dynamic>.from(x));
+        } catch (_) {
+          // A move that makes no sense: the others still count.
+        }
       }
+      if (rules.dirty) _dirty = true;
       return;
     }
+    final p = intOf(m['p']);
     if (who == null || p == null || who.pts == p) return;
     who.pts = math.max(0, p);
     _dirty = true;
@@ -597,6 +610,7 @@ class PartyHost extends ChangeNotifier {
         _toResults();
         return;
       case Phase.results:
+        _rules = null;
         _settle();
         s.phase = Phase.board;
         _openTurn();
@@ -618,7 +632,7 @@ class PartyHost extends ChangeNotifier {
   }
 
   void _toResults() {
-    _rules = null;
+    // The rules stay a moment longer, for the moves already on their way.
     state
       ..group = null
       ..left = 0
@@ -723,7 +737,7 @@ class PartyHost extends ChangeNotifier {
       if (s.phase == Phase.play) {
         // Missing after a reload of this page: it starts again.
         _rules ??= groupRules[s.game]?.call(s.seed, s);
-        _rules?.tick(dt);
+        _rules?.run(dt);
       }
       if (s.left <= 0) {
         s.phase == Phase.intro ? _toPlay() : _toResults();
@@ -752,6 +766,7 @@ class PartyHost extends ChangeNotifier {
       }
     } else if (s.phase == Phase.results && _grace > 0) {
       _grace -= dt;
+      if (_grace <= 0) _rules = null; // too late for any more moves
       if (_dirty && _beat >= 1) _push();
     }
   }
@@ -762,7 +777,7 @@ class PartyHost extends ChangeNotifier {
     final rules = _rules;
     if (rules != null) {
       rules.dirty = false;
-      state.group = rules.view();
+      if (state.phase == Phase.play) state.group = rules.view();
     }
     final j = state.toJson();
     link.sendState(j);
@@ -966,9 +981,9 @@ class PartyClient extends ChangeNotifier {
         _send();
       }
     } else if (!_last) {
-      // Time is up here: the final score goes out once.
+      // Time is up here: the final score, or the last moves, go out once.
       _last = true;
-      _send();
+      m is GroupMini ? _sendMoves(m) : _send();
     }
   }
 

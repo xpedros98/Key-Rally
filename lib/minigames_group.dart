@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'group.dart';
+import 'group_art.dart';
 import 'group_strings.dart';
 import 'lessons.dart';
 import 'minigames.dart';
@@ -193,10 +194,7 @@ class FriendMini extends MiniGame {
   @override
   void draw(Canvas c, double w) {
     _w = w;
-    paintPaper(c, Size(w, MiniGame.high));
-    c.drawRect(Rect.fromLTWH(0, 122, w, MiniGame.high - 122),
-        Paint()..color = const Color(0xFFBFCB93));
-    c.drawLine(const Offset(0, 122), Offset(w, 122), _ink());
+    paintGroupArt('friend', c, w);
     final order = List.generate(crowd.length, (i) => i)
       ..sort((a, b) => crowd[a].y.compareTo(crowd[b].y));
     for (final i in order) {
@@ -275,7 +273,7 @@ class StopMini extends MiniGame {
 
   @override
   void draw(Canvas c, double w) {
-    paintPaper(c, Size(w, MiniGame.high));
+    paintGroupArt('stop', c, w);
     _fit(c, _say(ctx, 'stopat', target), Offset(w / 2, 46), 40, Vint.red,
         w - 30);
     final at = Offset(w / 2, 232);
@@ -356,7 +354,18 @@ abstract class GroupMini extends MiniGame {
   void scene(Canvas c, double w);
 
   /// The sheet of paper is painted once and kept.
-  void backdrop(Canvas c, double w) => paintPaper(c, Size(w, MiniGame.high));
+  void backdrop(Canvas c, double w) => paintGroupArt(
+      switch (this) {
+        BombMini() => 'bomb',
+        TugMini() => 'tug',
+        AlikeMini() => 'alike',
+        ThievesMini() => 'thieves',
+        SeaMini() => 'sea',
+        DrawMini() => 'draw',
+        _ => '',
+      },
+      c,
+      w);
 
   @override
   void update(double dt) {
@@ -585,8 +594,6 @@ class TugMini extends GroupMini {
     const y = 190.0;
     // The red team is on the left, so a red pull moves the rope to the left.
     final mid = w / 2 - _x * w * .2;
-    c.drawRect(Rect.fromLTWH(0, 238, w, 212), Paint()..color = Vint.green);
-    c.drawLine(const Offset(0, 238), Offset(w, 238), _ink());
     for (final s in [-1, 1]) {
       c.drawLine(
           Offset(w / 2 + s * w * .2, 130),
@@ -1152,6 +1159,8 @@ class DrawMini extends GroupMini {
   Rect _board = Rect.zero;
   final mine = <PenLine>[]; // the drawer sees their own lines at once
   List<List<PenLine>> lines = [[], []];
+  final _raw = [<String>[], <String>[]]; // the lines as they travel
+  final _sheet = [-1, -1]; // which sheet of paper each team's lines are on
 
   bool get shown => v['s'] == true;
   String drawerOf(int t) {
@@ -1183,18 +1192,51 @@ class DrawMini extends GroupMini {
     }
     final all = v['i'];
     if (all is! List || all.length != 2) return;
+    for (var t = 0; t < 2; t++) {
+      if (all[t] is Map) _take(t, Map<String, dynamic>.from(all[t] as Map));
+    }
     lines = [
-      for (final team in all)
+      for (final team in _raw)
         [
-          for (final s in team as List)
-            if ('$s'.isNotEmpty)
+          for (final s in team)
+            if (s.isNotEmpty)
               (
-                color: _pens[
-                    (int.tryParse('$s'[0]) ?? 0).clamp(0, _pens.length - 1)],
-                points: unpackPoints('$s')
+                color:
+                    _pens[(int.tryParse(s[0]) ?? 0).clamp(0, _pens.length - 1)],
+                points: unpackPoints(s)
               )
         ]
     ];
+  }
+
+  /// A team's drawing as it arrives: all of it now and then ('f'), and in
+  /// between only what is new, from line 'a', which already had 'o'
+  /// letters. A piece that does not fit what is here (a message was lost)
+  /// is left out: the next whole drawing puts it right.
+  void _take(int t, Map<String, dynamic> piece) {
+    final sheet = intOf(piece['r']) ?? 0;
+    final s = [for (final x in piece['s'] as List? ?? const []) '$x'];
+    if (piece['f'] != null) {
+      _raw[t] = s;
+      _sheet[t] = sheet;
+      return;
+    }
+    if (sheet != _sheet[t]) {
+      // The sheet was wiped: a clean one, and the news may start on it.
+      _raw[t] = [];
+      _sheet[t] = sheet;
+    }
+    final raw = _raw[t];
+    final a = intOf(piece['a']) ?? 0, o = intOf(piece['o']) ?? 0;
+    final fits =
+        a == raw.length ? o == 0 : a == raw.length - 1 && raw[a].length == o;
+    if (!fits || s.isEmpty) return;
+    if (a < raw.length) {
+      raw[a] += s.first;
+    } else {
+      raw.add(s.first);
+    }
+    raw.addAll(s.skip(1));
   }
 
   void _flush() {
