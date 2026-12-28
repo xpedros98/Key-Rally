@@ -6,6 +6,7 @@ import 'game.dart';
 import 'lessons.dart';
 import 'minigames_extra.dart';
 import 'minigames_group.dart';
+import 'minigames_live.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
 import 'settings.dart';
@@ -210,6 +211,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'quiz': QuizMini.new,
   ...extraMinis,
   ...groupMinis,
+  ...liveMinis,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'group_strings.dart';
+import 'minigames_live.dart';
 import 'party.dart';
 
 /// The rules of the minigames that the whole class plays together. They run
@@ -15,6 +16,7 @@ final Map<String, GroupRules Function(int seed, PartyState party)> groupRules =
   'thieves': ThievesRules.new,
   'sea': SeaRules.new,
   'draw': DrawRules.new,
+  ...liveRules,
 };
 
 /// How many players a minigame needs to make sense. The rest need none.
@@ -25,6 +27,7 @@ const minPlayers = {
   'thieves': 3,
   'sea': 2,
   'draw': 4,
+  'race': 2,
 };
 
 /// Seconds between the teacher's messages while a group game has news.

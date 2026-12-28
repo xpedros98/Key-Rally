@@ -2,6 +2,14 @@
 /// strings.dart. To add a language, copy one block.
 const Map<String, Map<String, String>> partyStrings = {
   'ca': {
+    'm_race': 'Cursa en directe',
+    'h_race':
+        'Tots a la mateixa carretera! Escriu les paraules per avançar i mira qui va primer.',
+    'm_course': 'Cursa d\'obstacles',
+    'h_course':
+        'Corre cap al fons! ← → canvia de carril, ESPAI salta, ↓ ajup-te. Vigila els pèndols!',
+    'coursekeys': '← → carril · ESPAI salta · ↓ ajup-te',
+    'rocketkey': 'ENTER = COET!',
     'toofar': '{} es passa de la meta: cal el número exacte!',
     'goesto': '{} va a la casella {}',
     'keeps': '{} es queda la casella {}',
@@ -102,6 +110,14 @@ const Map<String, Map<String, String>> partyStrings = {
         'Tria la resposta amb les tecles 1, 2, 3 o 4. Com més ràpid, més punts!',
   },
   'es': {
+    'm_race': 'Carrera en directo',
+    'h_race':
+        '¡Todos en la misma carretera! Escribe las palabras para avanzar y mira quién va primero.',
+    'm_course': 'Carrera de obstáculos',
+    'h_course':
+        '¡Corre hacia el fondo! ← → cambia de carril, ESPACIO salta, ↓ agáchate. ¡Cuidado con los péndulos!',
+    'coursekeys': '← → carril · ESPACIO salta · ↓ agáchate',
+    'rocketkey': '¡ENTER = COHETE!',
     'toofar': '{} se pasa de la meta: ¡hace falta el número exacto!',
     'goesto': '{} va a la casilla {}',
     'keeps': '{} se queda la casilla {}',
@@ -201,6 +217,14 @@ const Map<String, Map<String, String>> partyStrings = {
         'Elige la respuesta con las teclas 1, 2, 3 o 4. ¡Cuanto más rápido, más puntos!',
   },
   'en': {
+    'm_race': 'Live race',
+    'h_race':
+        'Everyone on the same road! Type the words to ride and see who is ahead.',
+    'm_course': 'Obstacle course',
+    'h_course':
+        'Run into the screen! ← → change lane, SPACE jumps, ↓ ducks. Mind the swinging balls!',
+    'coursekeys': '← → lane · SPACE jump · ↓ duck',
+    'rocketkey': 'ENTER = ROCKET!',
     'toofar': '{} goes past the end: only the exact number will do!',
     'goesto': '{} goes to square {}',
     'keeps': '{} keeps square {}',

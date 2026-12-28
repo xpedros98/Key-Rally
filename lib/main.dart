@@ -80,8 +80,9 @@ Future<void> main() async {
   var secret = prefs?.getString('secret');
   if (secret == null) {
     final r = math.Random.secure();
-    secret = [for (var i = 0; i < 4; i++) r.nextInt(1 << 32).toRadixString(36)]
-        .join();
+    secret = [
+      for (var i = 0; i < 4; i++) r.nextInt(0x7fffffff).toRadixString(36)
+    ].join();
     prefs?.setString('secret', secret);
   }
   runApp(PartyApp(

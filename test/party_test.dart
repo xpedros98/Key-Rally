@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -164,6 +165,17 @@ void main() {
     expect(host.state.members.length, 4);
     expect(host.state.members['p2']!.on, isFalse);
     expect(host.connected, 3);
+  });
+
+  test('no number in the code is too big for a browser', () {
+    // In a browser 1 << 32 is 0, and Random.nextInt(0) stops the page
+    // before it starts. The tests here would never notice.
+    final shift = RegExp(r'<<\s*(\d+)');
+    for (final f in Directory('lib').listSync().whereType<File>()) {
+      for (final m in shift.allMatches(f.readAsStringSync())) {
+        expect(int.parse(m[1]!), lessThan(32), reason: '${f.path}: ${m[0]}');
+      }
+    }
   });
 
   test('every square of the board holds a minigame', () async {

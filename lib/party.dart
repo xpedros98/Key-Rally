@@ -967,8 +967,8 @@ class _Seat extends PartyLink {
 class PartyClient extends ChangeNotifier {
   PartyClient(this.link, {required this.id, String? secret})
       : secret = secret ??
-            math.Random().nextInt(1 << 32).toRadixString(36) +
-                math.Random().nextInt(1 << 32).toRadixString(36);
+            math.Random().nextInt(0x7fffffff).toRadixString(36) +
+                math.Random().nextInt(0x7fffffff).toRadixString(36);
 
   final PartyLink link;
   final String id;

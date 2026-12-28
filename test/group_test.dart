@@ -9,6 +9,7 @@ import 'package:joc_rally/group.dart';
 import 'package:joc_rally/group_strings.dart';
 import 'package:joc_rally/minigames.dart';
 import 'package:joc_rally/minigames_group.dart';
+import 'package:joc_rally/minigames_live.dart';
 import 'package:joc_rally/painter.dart';
 import 'package:joc_rally/party.dart';
 
@@ -57,6 +58,42 @@ Future<void> pass(PartyHost host, List<PartyClient> pupils, double seconds,
   }
 }
 
+/// Someone who plays the obstacle course well: looks at what comes next
+/// and does the right thing in time.
+void courseBot(CourseMini m) {
+  final next = m.things
+      .where((t) => !t.done && t.kind != Hurdle.star)
+      .fold<Thing?>(null, (a, t) => a == null || t.z < a.z ? t : a);
+  if (next == null) return;
+  final away = next.z - m.dist, time = away / m.speed;
+  switch (next.kind) {
+    case Hurdle.block:
+      if (time < 1.2 && next.lanes & (1 << m.lane) != 0) {
+        final free = [0, 1, 2].firstWhere((l) => next.lanes & (1 << l) == 0);
+        m.key(free < m.lane ? 'left' : 'right');
+      }
+    case Hurdle.wall:
+    case Hurdle.hole:
+      if (time < .2) m.key(' ');
+    case Hurdle.bar:
+      if (time < .3) m.key('down');
+    case Hurdle.swing:
+      if (time < .9) {
+        final ball = m.swingX(next, time);
+        var best = m.lane;
+        for (var l = 0; l < 3; l++) {
+          if ((CourseMini.lanes[l] - ball).abs() >
+              (CourseMini.lanes[best] - ball).abs() + .2) {
+            best = l;
+          }
+        }
+        if (best != m.lane) m.key(best < m.lane ? 'left' : 'right');
+      }
+    case Hurdle.star:
+      break;
+  }
+}
+
 void paint(MiniGame g, Size size) {
   final rec = ui.PictureRecorder();
   g.paint(Canvas(rec), size);
@@ -84,6 +121,10 @@ void bot(PartyClient p, math.Random r) {
       m.key(String.fromCharCode(97 + r.nextInt(m.size)));
       m.key('${r.nextInt(10)}');
     }
+  } else if (m is RaceMini) {
+    if (r.nextDouble() < .1) m.key(m.game.currentLetter);
+  } else if (m is CourseMini) {
+    courseBot(m);
   } else if (m is DrawMini) {
     if (m.drawing) {
       m.touch('down', Offset(300 + r.nextDouble() * 200, 200));
@@ -386,7 +427,7 @@ void main() {
             ..addFont(Future.value(ByteData.sublistView(bytes))))
           .load();
     }
-    for (final id in groupMinis.keys) {
+    for (final id in [...groupMinis.keys, ...liveMinis.keys]) {
       final age = id == 'sea' ? 13 : 9;
       final (host, pupils) = await playing(id, age: age);
       final r = math.Random(2);

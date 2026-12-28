@@ -157,6 +157,8 @@ number of players.
 | Treasure thieves | Pick a chest in secret; if two or more pick the same one, you share the treasure | 3 |
 | Think alike | Pick what you think most of your team will pick, no talking | 4 |
 | Draw it! | One player of each team draws with the mouse and the others type what it is | 4 |
+| Live race | Everyone on the same road: type the words to ride and see who is ahead | 2 |
+| Obstacle course | You run into the screen along a track in the sky: ← → change lane, Space jumps, ↓ ducks. There are blocks, walls, bars, holes and swinging balls, and the others run there as ghosts | 1 |
 
 ## Running and publishing
 
@@ -235,6 +237,7 @@ serious competition.
 | `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the pieces, and the meadow with its wooden wheels |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
+| `lib/minigames_live.dart` | The live race and the obstacle course, where everyone sees the others run |
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |
 | `lib/party_strings.dart` | The board game's texts |
