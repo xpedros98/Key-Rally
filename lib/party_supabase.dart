@@ -73,12 +73,22 @@ class SupabaseParty extends PartyLink {
     await _channel?.sendBroadcastMessage(event: 'state', payload: state);
   }
 
+  bool _httpWorks = false;
+
   @override
   Future<void> sendUp(Map<String, dynamic> msg) async {
     try {
-      await _up!.httpSend(event: 'up', payload: msg);
+      // Never wait for ever: the next scores must be able to go out.
+      await _up!
+          .httpSend(event: 'up', payload: msg)
+          .timeout(const Duration(seconds: 3));
+      _httpWorks = true;
     } catch (_) {
-      // No HTTP door: send it to the room, where only the teacher listens.
+      // A server with no HTTP door: send it to the room, where only the
+      // teacher listens. But once that door has worked, a failure means the
+      // server is busy, and a message to the whole room would make it worse:
+      // this one is dropped and the next one carries the newer score.
+      if (_httpWorks) return;
       try {
         await _channel?.sendBroadcastMessage(event: 'up', payload: msg);
       } catch (_) {}

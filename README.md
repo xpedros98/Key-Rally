@@ -7,7 +7,8 @@ obre una sala, els alumnes hi entren des del seu ordinador i trien
 personatge, i quan el mestre dona la sortida es formen dos equips a l'atzar.
 Cada ronda és un minijoc (mecanografia, càlcul, memòria, reflexos...) que
 cadascú juga a la seva pantalla; l'equip que treu més bona mitjana avança
-més caselles al taulell. Una partida de 8 rondes dura prop d'una hora.
+més caselles al taulell. Guanya el primer equip que arriba a la meta; una
+partida sol tenir uns 11 minijocs i durar prop d'una hora.
 
 El joc s'obre en català. El botó de la bandera canvia l'idioma:
 Català → Español → English.
@@ -29,16 +30,22 @@ Català → Español → English.
    posa la clau i veu l'adreça que han d'obrir els alumnes.
 2. **Els alumnes** obren `https://<usuari>.github.io/<repositori>/`,
    escriuen el nom, trien personatge, vehicle i color i premen **Entra!**.
-   Es queden a la sala d'espera, on veuen qui més hi ha.
-3. El mestre tria les rondes, els minuts per minijoc i el nivell (9 o
-   13 anys) i prem **Comença la partida**.
+   Es queden a la sala d'espera, on veuen qui més hi ha i, mentrestant,
+   fan saltar un dinosaure astronauta per la lluna amb la barra d'espai.
+3. El mestre tria el màxim de rondes, els minuts per minijoc i el nivell
+   (9 o 13 anys) i prem **Comença la partida**.
 4. Surten **dos equips** fets a l'atzar, tan igualats com es pugui. El
    mestre els pot tornar a barrejar.
-5. A cada ronda: el taulell diu quin minijoc toca, surten les instruccions
-   amb un compte enrere, tothom juga alhora, es veuen els resultats i els
-   peons avancen pel taulell.
-6. Després de l'última ronda guanya l'equip que ha arribat més lluny, i es
-   mostren els millors jugadors.
+5. El taulell dona la benvinguda i mostra la tecla Enter: quan tothom l'ha
+   premuda (o hi ha clicat), comença la partida. El mestre la pot començar
+   igualment.
+6. Un **minijoc d'obertura** curt, d'un minut com a molt, decideix només
+   quin equip tira primer.
+7. A cada ronda: els dos equips **tiren el dau** i avancen, i després es
+   juga un **minijoc**. La casella on s'atura l'últim peó decideix quin.
+8. Guanya el primer equip que arriba a la **META**. Si s'acaben les rondes
+   abans, guanya l'equip que va al davant. Al final es mostren els millors
+   jugadors.
 
 El mestre fa avançar cada pas amb un sol botó gros, i pot acabar un minijoc
 abans d'hora. Qui arriba tard entra a l'equip que té menys jugadors; qui
@@ -61,22 +68,41 @@ vol dirigir, prem **Només dirigir la partida**.
 
 ## El taulell
 
-50 caselles, de la SORTIDA a la META, en un full d'estil antic. Després de
-cada minijoc:
+Un prat amb un camí de 50 pedres, de la SORTIDA a la META, i tres rodes de
+fusta que giren. Les peces són personatges del joc: el barret de copa per a
+l'equip vermell i la tetera per a l'equip blau. A cada ronda:
 
-- l'equip que guanya la ronda avança de 4 a 6 caselles i l'altre de 2 a 4
-  (en cas d'empat, de 3 a 5 tots dos);
-- una casella amb **estrella** (vent a favor) dona 2 caselles més;
-- una casella amb **bassal** en treu 2.
+- un jugador de cada equip tira un **dau** (de l'1 al 6): primer l'equip
+  que ha guanyat l'últim minijoc i després l'altre;
+- l'equip avança el que surt al dau, **més 2** si ha guanyat l'últim
+  minijoc, o més 1 cadascun si han empatat. El minijoc d'obertura no dona
+  caselles: només decideix qui tira primer;
+- una pedra amb una **estrella daurada** (vent a favor) dona 2 caselles més;
+- una pedra amb un **bassal** en treu 2;
+- la casella on s'atura l'últim peó decideix el minijoc que ve. Cada partida
+  reparteix els minijocs pel taulell d'una manera diferent, i no se'n
+  repeteix cap mentre en quedin d'altres.
+
+Les rondes són un **màxim** (12 per defecte, fins a 20): una partida sol
+acabar en uns 11 minijocs, quan un equip arriba a la META.
+
+Els torns del dau roden: tothom d'un equip tira un cop abans que ningú
+repeteixi. El número es decideix a la pàgina del mestre. El mestre pot tirar
+per algú, i el dau es tira sol al cap de 25 segons (4 si aquell jugador s'ha
+desconnectat), perquè la partida no s'encalli.
 
 La puntuació d'un equip a cada ronda és la **mitjana** dels seus jugadors,
 de manera que tenir un jugador més no dona avantatge.
 
 ## Els minijocs
 
-Cada partida en tria uns quants a l'atzar entre tots els que hi ha, sense
-repetir-ne, i procura no repetir els de la partida anterior. Tots es juguen
-amb el teclat i tots tenen dos nivells: 9 anys i 13 anys.
+A cada ronda, la casella on s'atura l'últim peó decideix el minijoc, de
+manera que cada partida en juga uns de diferents i en un ordre diferent,
+sense repetir-ne mentre en quedin d'altres. La majoria es
+juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
+13 anys.
+
+### Cadascú a la seva pantalla
 
 | Minijoc | Com es juga |
 | --- | --- |
@@ -89,9 +115,27 @@ amb el teclat i tots tenen dos nivells: 9 anys i 13 anys.
 | Lletres barrejades | Escriu la paraula amagada |
 | Pregunta ràpida | Tria la resposta amb 1, 2, 3 o 4; com més ràpid, més punts |
 
+| Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi |
+| Para el rellotge | El rellotge s'amaga: compta mentalment i prem Espai al segon que et demanen |
+
 N'hi ha vuit més a `lib/minigames_extra.dart`. Tothom rep exactament el
 mateix joc (les mateixes operacions, paraules i obstacles), perquè la
 partida sigui justa.
+
+### Tota la classe alhora
+
+En aquests, tots els jugadors comparteixen el mateix joc: els alumnes envien
+les seves jugades i les regles s'apliquen a la pàgina del mestre
+(`lib/group.dart`). Cadascun necessita un mínim de jugadors.
+
+| Minijoc | Com es juga | Jugadors |
+| --- | --- | --- |
+| La bomba calenta | Escriviu paraules entre tots per llançar la bomba a l'altre equip abans que exploti | 2 |
+| Estira la corda | Premeu ← i → al ritme, tots alhora | 2 |
+| Tocat i enfonsat | Ataqueu junts el mar de l'altre equip: escriu la casella, com B4, o clica-hi | 2 |
+| Lladres de tresors | Tria un cofre en secret; si dos o més trieu el mateix, us repartiu el tresor | 3 |
+| Pensem igual? | Tria el que creus que triarà la majoria del teu equip, sense parlar | 4 |
+| Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és | 4 |
 
 ## Com s'executa i es publica
 
@@ -148,7 +192,9 @@ bé per a una classe, no per a una competició seriosa.
 | Per canviar | Edita |
 | --- | --- |
 | Caselles del taulell i caselles especials | `boardSquares` i `squareKind` a `lib/party.dart` |
-| Quant avança cada equip | `_settle` a `lib/party.dart` |
+| Quant avança cada equip | `roll` i `extra` a `lib/party.dart` |
+| Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
+| Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
 | Segons d'instruccions abans de cada minijoc | `introSeconds` a `lib/party.dart` |
 | Afegir un minijoc | una classe que estén `MiniGame` i una línia a `minis`, a `lib/minigames.dart`, més els textos `m_nom` i `h_nom` |
 | Textos del joc de taulell | `lib/party_strings.dart`, en tots els idiomes |
@@ -163,10 +209,14 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/main.dart` | Les pantalles: entrada, sala d'espera, equips, taulell, resultats i els controls del mestre |
 | `lib/party.dart` | Les regles de la partida: sala, equips, rondes, taulell, i com es parlen el mestre i els alumnes |
 | `lib/party_supabase.dart` | L'enllaç amb Supabase Realtime |
-| `lib/board.dart` | El dibuix del taulell |
-| `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs |
+| `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i les peces, i el prat amb les rodes de fusta |
+| `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
+| `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
 | `lib/party_strings.dart` | Els textos del joc de taulell |
-| `lib/game.dart`, `lib/painter.dart` | La cursa de teclat (ara un minijoc) i els personatges |
+| `lib/game.dart`, `lib/painter.dart` | La cursa de teclat (ara un minijoc) i els animals |
+| `lib/characters.dart` | Els personatges que són objectes (barret, bota, tetera, robot, cactus, tren) i els estils de dibuix |
+| `lib/welcome.dart` | La benvinguda al taulell i el dibuix de la tecla Enter |
+| `lib/space.dart` | La galàxia de les primeres pantalles i el dinosaure de la sala d'espera |
 | `lib/lessons.dart`, `lib/words.dart` | Operacions de mates i llistes de paraules |
 | `lib/settings.dart` | El que es desa a cada ordinador: nom, personatge, idioma |
 | `tool/preview_party.dart` | Una partida de prova amb robots |

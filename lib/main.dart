@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'board.dart';
+import 'group_strings.dart';
 import 'minigames.dart';
 import 'minigames_extra.dart';
 import 'painter.dart';
@@ -14,7 +15,9 @@ import 'party.dart';
 import 'party_strings.dart';
 import 'party_supabase.dart';
 import 'settings.dart';
+import 'space.dart';
 import 'strings.dart';
+import 'welcome.dart';
 
 /// The teacher's key for the /admin page. Set it when building:
 ///   --dart-define=ADMIN_PIN=1234
@@ -42,6 +45,7 @@ String get joinAddress {
 String tr(String lang, String key) =>
     partyStrings[lang]?[key] ??
     extraStrings[lang]?[key] ??
+    groupStrings[lang]?[key] ??
     strings[lang]?[key] ??
     partyStrings['ca']?[key] ??
     key;
@@ -214,24 +218,51 @@ Widget memberChip(Member m, {String? trailing, bool me = false}) =>
     chip(m.name, lookOf(m.look, m.color, m.ride),
         color: Vint.teams[m.team], trailing: trailing, dim: !m.on, me: me);
 
-Widget sheet(Widget child) => Stack(children: [
+Widget sheet(Widget child) => Stack(fit: StackFit.expand, children: [
       const Positioned.fill(child: CustomPaint(painter: PaperPainter())),
       SafeArea(child: child),
     ]);
+
+/// The first screens float in a galaxy: the way in and the waiting room.
+/// [frame] makes the stars move.
+Widget galaxy(Widget child, [ValueNotifier<int>? frame]) =>
+    Stack(fit: StackFit.expand, children: [
+      Positioned.fill(
+        child:
+            RepaintBoundary(child: CustomPaint(painter: GalaxyPainter(frame))),
+      ),
+      SafeArea(child: child),
+    ]);
+
+/// Titles and texts over the galaxy.
+final _starTitle = _title.copyWith(color: Space.star, shadows: const [
+  Shadow(color: Color(0xAA7B3FD0), blurRadius: 18),
+  Shadow(color: Color(0xFF201A44), offset: Offset(0, 4)),
+]);
+final _starBody = _body.copyWith(color: Space.star);
 
 /// Walks the pawns each time the board comes back with a new move.
 class BoardWalk {
   String _seen = '';
   double t = 1;
 
+  /// Seconds the die still tumbles: the pawn waits for it.
+  double spin = 0;
+  bool get still => t >= 1 && spin <= 0;
+
   void tick(PartyState? s, double dt) {
     if (s == null || s.phase != Phase.board) return;
-    final now = '${s.round}:${s.pos}';
+    final now = '${s.round}:${s.rolled}:${s.pos}';
     if (now != _seen) {
       _seen = now;
-      t = 0;
+      t = s.mover < 0 ? 1 : 0;
+      spin = s.mover < 0 ? 0 : 1.4;
     }
-    t = math.min(1, t + dt / 3.2);
+    if (spin > 0) {
+      spin -= dt;
+    } else {
+      t = math.min(1, t + dt / 2.6);
+    }
   }
 }
 
@@ -246,6 +277,8 @@ class StageView extends StatelessWidget {
       required this.frame,
       required this.walk,
       required this.left,
+      this.onRoll,
+      this.onReady,
       this.myId});
 
   final PartyState s;
@@ -253,6 +286,12 @@ class StageView extends StatelessWidget {
   final ValueNotifier<int> frame;
   final BoardWalk walk;
   final double Function() left;
+
+  /// Rolls the die, when it is this player's turn.
+  final VoidCallback? onRoll;
+
+  /// The same as pressing Enter on the welcome message.
+  final VoidCallback? onReady;
   final String? myId;
 
   String _fill(String key, List<Object> parts) {
@@ -325,39 +364,149 @@ class StageView extends StatelessWidget {
     ]);
   }
 
+  /// The round, or what the opening minigame is for.
+  String get _roundText =>
+      s.round == 0 ? t('opening') : _fill('round', [s.round, s.rounds]);
+
+  /// The welcome: how the game goes, and the key that starts it.
+  Widget _welcome() {
+    final here = s.members.values.where((m) => m.on).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final ready = here.where((m) => s.ready.contains(m.id)).length;
+    final playing = s.members.containsKey(myId);
+    final done = s.ready.contains(myId);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: 820,
+            child: vCard(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 18),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(t('welcome'),
+                    textAlign: TextAlign.center,
+                    style: _title.copyWith(fontSize: 44, color: Vint.red)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 1; i <= 4; i++)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('$i',
+                                        style: _title.copyWith(
+                                            fontSize: 26, color: Vint.blue)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(t('w$i'),
+                                          style: _body.copyWith(fontSize: 18)),
+                                    ),
+                                  ]),
+                            ),
+                        ]),
+                  ),
+                  const SizedBox(width: 20),
+                  GestureDetector(
+                    key: const Key('ready'),
+                    onTap: done ? null : onReady,
+                    child: Column(children: [
+                      ValueListenableBuilder(
+                        valueListenable: frame,
+                        builder: (_, __, ___) => CustomPaint(
+                          size: const Size(330, 210),
+                          painter: EnterKeyPainter(frame.value / 60,
+                              pressed: playing && done),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: 330,
+                        child: Text(t(done ? 'youready' : 'pressenter'),
+                            textAlign: TextAlign.center,
+                            style: _title.copyWith(
+                                fontSize: 25,
+                                color: done ? Vint.green : Vint.red)),
+                      ),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Text(_fill('readycount', [ready, here.length]),
+                    style: _title.copyWith(fontSize: 24)),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in here)
+                      Opacity(
+                        opacity: s.ready.contains(m.id) ? 1 : .4,
+                        child: memberChip(m, me: m.id == myId),
+                      ),
+                  ],
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _board() {
-    final lines = <Widget>[];
-    if (s.win >= 0) {
-      lines.add(Text(s.win == 2 ? t('draw') : _fill('wins', [t('t${s.win}')]),
-          style: _title.copyWith(
-              fontSize: 26, color: s.win == 2 ? Vint.ink : Vint.teams[s.win])));
-      for (var team = 0; team < 2; team++) {
-        final extra = s.bonus[team] > 0
-            ? '  ${t('wind')}'
-            : s.bonus[team] < 0
-                ? '  ${t('puddle')}'
-                : '';
-        lines.add(Text('${_fill('moves', [t('t$team'), s.steps[team]])}$extra',
-            style: _body.copyWith(fontSize: 17, color: Vint.teams[team])));
-      }
+    if (s.welcome) {
+      return Stack(fit: StackFit.expand, children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: ValueListenableBuilder(
+            valueListenable: frame,
+            builder: (_, __, ___) => CustomPaint(
+              size: Size.infinite,
+              painter: BoardPainter(s, 1, frame.value / 60,
+                  start: t('boardstart'), end: t('boardend')),
+            ),
+          ),
+        ),
+        _welcome(),
+      ]);
     }
     return Column(children: [
       const SizedBox(height: 6),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text(
-            s.lastRoundDone
-                ? t('final')
-                : _fill('round', [s.round + 1, s.rounds]),
-            style: _title.copyWith(fontSize: 34)),
-        if (!s.lastRoundDone && s.game.isNotEmpty) ...[
-          const SizedBox(width: 18),
-          Flexible(
-            child: Text('${t('nextgame')}: ${t('m_${s.game}')}',
-                overflow: TextOverflow.ellipsis,
-                style: _body.copyWith(fontSize: 20, color: Vint.red)),
-          ),
-        ],
-      ]),
+      // Not before the pawn stops: the square decides what comes next.
+      ValueListenableBuilder(
+        valueListenable: frame,
+        builder: (_, __, ___) =>
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(
+              !s.rolling && s.lastRoundDone && walk.still
+                  ? t('final')
+                  : _roundText,
+              style: _title.copyWith(fontSize: 34)),
+          if (!s.rolling &&
+              walk.still &&
+              !s.lastRoundDone &&
+              s.game.isNotEmpty) ...[
+            const SizedBox(width: 18),
+            Flexible(
+              child: Text(
+                  '${s.mover < 0 ? '' : '${_fill('square', [
+                          s.pos[s.mover]
+                        ])} · '}'
+                  '${t('nextgame')}: ${t('m_${s.game}')}',
+                  overflow: TextOverflow.ellipsis,
+                  style: _body.copyWith(fontSize: 20, color: Vint.red)),
+            ),
+          ],
+        ]),
+      ),
       Expanded(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -366,21 +515,106 @@ class StageView extends StatelessWidget {
             builder: (_, __, ___) => CustomPaint(
               size: Size.infinite,
               painter: BoardPainter(s, walk.t, frame.value / 60,
-                  start: t('boardstart'), end: t('boardend')),
+                  start: t('boardstart'),
+                  end: t('boardend'),
+                  die: s.win < 0 ? null : _dieNow()),
             ),
           ),
         ),
       ),
-      ...lines,
+      if (s.win >= 0)
+        ValueListenableBuilder(
+            valueListenable: frame, builder: (_, __, ___) => _die()),
       const SizedBox(height: 6),
     ]);
+  }
+
+  /// The turn is open: someone has to roll.
+  bool get _waiting => s.rolling && walk.still;
+
+  /// Who is rolling, or has just rolled.
+  int get _rollTeam => _waiting || s.mover < 0 ? s.rollTeam : s.mover;
+
+  DiePainter _dieNow() => DiePainter(_waiting ? 0 : s.dice[_rollTeam],
+      walk.spin, frame.value / 60, Vint.teams[_rollTeam],
+      calling: _waiting);
+
+  /// Under the board: whose turn it is, and what each team has got with it.
+  Widget _die() {
+    final waiting = _waiting;
+    final team = _rollTeam;
+    final who = s.members[s.rollers[team]];
+    final mine = waiting && who != null && who.id == myId;
+    // Not before the die stops: it would spoil the surprise.
+    bool known(int x) => s.dice[x] > 0 && !(x == s.mover && walk.spin > 0);
+    Widget line(int x) {
+      if (!known(x)) {
+        // After the opening minigame: who goes first.
+        return SizedBox(
+          height: 22,
+          child: s.round == 1 && s.rolled == 0 && x == s.first
+              ? Text(_fill('starts', [t('t$x')]),
+                  style: _title.copyWith(fontSize: 20, color: Vint.teams[x]))
+              : null,
+        );
+      }
+      final plus = s.extra(x) > 0 ? ' + ${s.extra(x)}' : '';
+      final then = s.bonus[x] > 0
+          ? '  ${t('wind')}'
+          : s.bonus[x] < 0
+              ? '  ${t('puddle')}'
+              : '';
+      return SizedBox(
+        height: 22,
+        child: FittedBox(
+          child: Text(
+              '${s.dice[x]}$plus:  '
+              '${_fill('moves', [t('t$x'), s.steps[x]])}$then',
+              style: _body.copyWith(fontSize: 17, color: Vint.teams[x])),
+        ),
+      );
+    }
+
+    final Widget turn;
+    if (mine) {
+      turn = vButton(t('rollit'), onRoll,
+          color: Vint.teams[team], size: 24, key: const Key('roll'));
+    } else if (who != null && (s.rolling || !walk.still)) {
+      turn = Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(t(waiting ? 'turnof' : 'rolls'),
+            style: _title.copyWith(fontSize: 22)),
+        const SizedBox(width: 10),
+        ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: memberChip(who, me: who.id == myId)),
+        if (waiting && left() <= 10)
+          Text('  ${left().ceil()}',
+              style: _title.copyWith(fontSize: 26, color: Vint.red)),
+      ]);
+    } else {
+      turn = Text(s.win == 2 ? t('draw') : _fill('wins', [t('t${s.win}')]),
+          style: _title.copyWith(
+              fontSize: 26, color: s.win == 2 ? Vint.ink : Vint.teams[s.win]));
+    }
+    return SizedBox(
+      height: 116,
+      child: FittedBox(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 60, child: Center(child: turn)),
+            line(s.first),
+            line(1 - s.first),
+          ]),
+        ]),
+      ),
+    );
   }
 
   Widget _intro() => Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(_fill('round', [s.round + 1, s.rounds]),
+            Text(_roundText,
                 style: _body.copyWith(fontSize: 22, color: Vint.inkSoft)),
             const SizedBox(height: 4),
             Text(t('m_${s.game}'),
@@ -631,6 +865,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     with SingleTickerProviderStateMixin {
   late final PartyClient client;
   PartyHost? host; // only on the teacher's page
+  final dino = DinoRun(); // the waiting room's game
   bool _watching = false; // the teacher runs the game without playing
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -659,6 +894,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _last = now;
       host?.tick(dt);
       client.tick(dt);
+      if (_idle) dino.tick(dt);
       walk.tick(host?.state ?? client.state, dt);
       frame.value++;
     })
@@ -676,7 +912,30 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.dispose();
   }
 
+  /// Rolls the die, if it is this player's turn and nothing is moving.
+  void _roll() {
+    if (client.canRoll && walk.still) client.roll();
+  }
+
   bool _onKey(KeyEvent e) {
+    if (_idle) {
+      final jump = e.logicalKey == LogicalKeyboardKey.space ||
+          e.logicalKey == LogicalKeyboardKey.arrowUp;
+      if (jump && e is KeyDownEvent) dino.jump();
+      return jump;
+    }
+    if (client.canReady &&
+        (e.logicalKey == LogicalKeyboardKey.enter ||
+            e.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+      if (e is KeyDownEvent) client.ready();
+      return true;
+    }
+    if (client.canRoll &&
+        (e.logicalKey == LogicalKeyboardKey.space ||
+            e.logicalKey == LogicalKeyboardKey.enter)) {
+      if (e is KeyDownEvent) _roll();
+      return true;
+    }
     if (!client.playing) return false;
     if (e is! KeyDownEvent) return true;
     final k = e.logicalKey;
@@ -742,17 +1001,32 @@ class _PlayerScreenState extends State<PlayerScreen>
           frame: frame,
           walk: walk,
           left: () => h != null ? h.state.left : client.left,
+          onRoll: _roll,
+          onReady: client.ready,
           myId: client.joined ? client.id : null);
     }
-    return Scaffold(
-      body: sheet(Column(children: [
-        if (!widget.online) _note(t('noserver')),
-        if (widget.online && !(h?.live ?? client.live)) _note(t('connecting')),
-        Expanded(child: body),
-        if (h != null && (client.joined || _watching)) _controls(h),
-      ])),
-    );
+    final page = Column(children: [
+      if (!widget.online) _note(t('noserver')),
+      if (widget.online && !(h?.live ?? client.live)) _note(t('connecting')),
+      Expanded(child: body),
+      if (h != null && (client.joined || _watching)) _controls(h),
+    ]);
+    return Scaffold(body: _inSpace ? galaxy(page, frame) : sheet(page));
   }
+
+  /// Before the game starts everything floats in the galaxy.
+  bool get _inSpace {
+    final s = host?.state ?? client.state;
+    return (!client.joined && !_watching) ||
+        s == null ||
+        s.phase == Phase.lobby;
+  }
+
+  /// In the waiting room, with nothing to run yet: time for the dinosaur.
+  bool get _idle =>
+      host == null &&
+      client.joined &&
+      (client.state?.phase ?? Phase.lobby) == Phase.lobby;
 
   Future<void> _newGame() async {
     final sure = await showDialog<bool>(
@@ -777,14 +1051,14 @@ class _PlayerScreenState extends State<PlayerScreen>
   Widget _stepper(
           String title, String value, VoidCallback less, VoidCallback more) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(title, style: _body.copyWith(fontSize: 18)),
+        Text(title, style: _starBody.copyWith(fontSize: 18)),
         const SizedBox(width: 10),
         vButton('−', less, color: Vint.inkSoft, size: 18),
         SizedBox(
           width: 56,
           child: Text(value,
               textAlign: TextAlign.center,
-              style: _title.copyWith(fontSize: 26)),
+              style: _starTitle.copyWith(fontSize: 26)),
         ),
         vButton('+', more, color: Vint.inkSoft, size: 18),
       ]);
@@ -798,8 +1072,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
         child: Row(children: [
-          Text(t('admin'),
-              style: _body.copyWith(fontSize: 16, color: Vint.inkSoft)),
+          Text(t('admin'), style: _starBody.copyWith(fontSize: 16)),
           const Spacer(),
           langButton(settings.uiLang, () {
             setState(() => settings.uiLang = nextLang(settings.uiLang));
@@ -807,7 +1080,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           }),
         ]),
       ),
-      Text(t('joinat'), style: _body.copyWith(fontSize: 22)),
+      Text(t('joinat'), style: _starBody.copyWith(fontSize: 22)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: vCard(
@@ -821,7 +1094,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
       const SizedBox(height: 6),
       Text('${all.length} ${t('players')}',
-          key: const Key('count'), style: _title.copyWith(fontSize: 34)),
+          key: const Key('count'), style: _starTitle.copyWith(fontSize: 34)),
       const SizedBox(height: 8),
       Expanded(
         child: SingleChildScrollView(
@@ -859,7 +1132,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 () => h.setMinutes(minutes - .5),
                 () => h.setMinutes(minutes + .5)),
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(t('level'), style: _body.copyWith(fontSize: 18)),
+              Text(t('level'), style: _starBody.copyWith(fontSize: 18)),
               const SizedBox(width: 10),
               for (final age in const [9, 13])
                 Padding(
@@ -872,7 +1145,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
             ]),
             Text(t('aboutlong').replaceFirst('{}', '$long'),
-                style: _body.copyWith(fontSize: 16, color: Vint.inkSoft)),
+                style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
           ],
         ),
       ),
@@ -884,13 +1157,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     final label = switch (s.phase) {
       Phase.lobby => s.members.isEmpty ? t('needplayers') : t('start'),
       Phase.teams => t('toboard'),
-      Phase.board => s.lastRoundDone ? t('final') : t('playgame'),
+      Phase.board => s.rolling
+          ? t('rollfor').replaceFirst('{}', s.members[s.roller]?.name ?? '?')
+          : s.welcome
+              ? t('skipintro')
+              : s.lastRoundDone
+                  ? t('final')
+                  : t('playgame'),
       Phase.intro => t('skipintro'),
       Phase.play => t('endgame'),
       Phase.results => t('toboard'),
       Phase.end => t('newgame'),
     };
-    final can = s.phase != Phase.lobby || s.members.isNotEmpty;
+    final can = (s.phase != Phase.lobby || s.members.isNotEmpty) && !h.resting;
     return Container(
       color: Vint.ink,
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
@@ -958,12 +1237,13 @@ class _PlayerScreenState extends State<PlayerScreen>
         final wide = box.maxWidth >= 860;
         // Who you are, and the way in: always in sight.
         final me = Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(t('title'), style: _title.copyWith(fontSize: wide ? 68 : 48)),
+          Text(t('title'),
+              style: _starTitle.copyWith(fontSize: wide ? 76 : 52)),
           Text(t('subtitle'),
               textAlign: TextAlign.center,
-              style: _body.copyWith(fontSize: 20, color: Vint.red)),
+              style: _starBody.copyWith(fontSize: 20, color: Space.gold)),
           const SizedBox(height: 14),
-          Text(t('yourname'), style: _title.copyWith(fontSize: 26)),
+          Text(t('yourname'), style: _starTitle.copyWith(fontSize: 26)),
           const SizedBox(height: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 340),
@@ -1092,22 +1372,48 @@ class _PlayerScreenState extends State<PlayerScreen>
     return Column(children: [
       const SizedBox(height: 14),
       Text(t('youarein').replaceFirst('{}', settings.name),
-          textAlign: TextAlign.center, style: _title.copyWith(fontSize: 46)),
+          textAlign: TextAlign.center,
+          style: _starTitle.copyWith(fontSize: 42)),
       const SizedBox(height: 6),
       Text(
           client.hostHere || client.state != null
               ? t('waitteacher')
               : t('nohost'),
           textAlign: TextAlign.center,
-          style: _body.copyWith(fontSize: 20, color: Vint.red)),
-      const SizedBox(height: 10),
-      CustomPaint(
-          size: const Size(190, 150), painter: RiderIcon(playerLook(settings))),
-      const SizedBox(height: 10),
-      Text('${others.length} ${t('players')}',
-          style: _body.copyWith(fontSize: 16, color: Vint.inkSoft)),
+          style: _starBody.copyWith(fontSize: 20, color: Space.gold)),
       const SizedBox(height: 8),
+      // Something to do meanwhile: the dinosaur on the moon.
       Expanded(
+        flex: 3,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: Container(
+              key: const Key('dino'),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0x66100B30),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Space.star.withAlpha(150), width: 2),
+              ),
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: DinoPainter(dino, frame,
+                    hint: t('dinohint'),
+                    again: t('dinoagain'),
+                    record: t('dinobest')),
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text('${others.length} ${t('players')}',
+          style: _starBody.copyWith(fontSize: 16)),
+      const SizedBox(height: 6),
+      Expanded(
+        flex: 2,
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(
@@ -1174,7 +1480,15 @@ class _PlayerScreenState extends State<PlayerScreen>
       Expanded(
         child: Stack(fit: StackFit.expand, children: [
           RepaintBoundary(
-            child: CustomPaint(painter: MiniPainter(mini, frame)),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) => client.touch('down', e.localPosition),
+              onPointerMove: (e) => client.touch('move', e.localPosition),
+              onPointerUp: (e) => client.touch('up', e.localPosition),
+              onPointerCancel: (e) => client.touch('up', e.localPosition),
+              onPointerHover: (e) => client.touch('hover', e.localPosition),
+              child: CustomPaint(painter: MiniPainter(mini, frame)),
+            ),
           ),
           ValueListenableBuilder(
             valueListenable: frame,
@@ -1247,7 +1561,7 @@ class _AdminScreenState extends State<AdminScreen> {
           admin: true,
           saved: widget.saved,
           store: widget.store)
-      : Scaffold(body: sheet(_gate()));
+      : Scaffold(body: galaxy(_gate()));
 
   Widget _gate() => Center(
         child: ConstrainedBox(

@@ -1,0 +1,1384 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'group.dart';
+import 'group_strings.dart';
+import 'lessons.dart';
+import 'minigames.dart';
+import 'painter.dart';
+import 'party.dart';
+import 'words.dart';
+
+/// The minigames about the class itself. The first two are played alone,
+/// like the others; the rest are played together, with the rules in
+/// group.dart.
+final Map<String, MiniGame Function(int seed, MiniCtx ctx)> groupMinis = {
+  'friend': FriendMini.new,
+  'stop': StopMini.new,
+  'bomb': BombMini.new,
+  'tug': TugMini.new,
+  'alike': AlikeMini.new,
+  'thieves': ThievesMini.new,
+  'sea': SeaMini.new,
+  'draw': DrawMini.new,
+};
+
+String _say(MiniCtx ctx, String key, [Object? part]) {
+  final s = (groupStrings[ctx.lang] ?? groupStrings['ca']!)[key] ?? key;
+  return part == null ? s : s.replaceFirst('{}', '$part');
+}
+
+/// A label that gets smaller to fit in [max].
+void _fit(Canvas c, String s, Offset at, double size, Color color, double max,
+    {String font = 'Lilita'}) {
+  final tp = TextPainter(
+    text: TextSpan(text: s, style: TextStyle(fontFamily: font, fontSize: size)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final k = tp.width > max && max > 0 ? max / tp.width : 1.0;
+  tp.dispose();
+  label(c, s, at, size * k, color, font: font);
+}
+
+Paint _ink([double width = 3]) => Paint()
+  ..color = Vint.ink
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+/// A player's face in a ring of their team's colour.
+void _face(Canvas c, Member m, Offset at, double r, {bool me = false}) {
+  final ring = Rect.fromCircle(center: at, radius: r);
+  c.drawCircle(at, r, Paint()..color = me ? Vint.mustard : Vint.paperDark);
+  c.save();
+  c.clipPath(Path()..addOval(ring));
+  c.translate(at.dx - r * 1.2, at.dy - r);
+  FaceIcon(lookOf(m.look, m.color, m.ride)).paint(c, Size(r * 2.4, r * 2));
+  c.restore();
+  c.drawCircle(at, r, _ink(3)..color = Vint.teams[m.team]);
+}
+
+/// Faces in rows, centred on [at], no wider than [max].
+void _faces(Canvas c, List<Member> ms, Offset at, double max, String me,
+    {double r = 17}) {
+  if (ms.isEmpty) return;
+  final per = math.max(1, (max / (r * 2.2)).floor());
+  for (var i = 0; i < ms.length; i++) {
+    final row = i ~/ per;
+    final n = math.min(per, ms.length - row * per);
+    _face(c, ms[i],
+        at + Offset(((i % per) - (n - 1) / 2) * r * 2.2, row * r * 2.2), r,
+        me: ms[i].id == me);
+  }
+}
+
+// ------------------------------------------------------------------ friend
+
+typedef Walker = ({Look look, double x, double y, double vx, double vy});
+
+/// Find your friend: somebody from the class walks in a crowd.
+class FriendMini extends MiniGame {
+  FriendMini(super.seed, super.ctx) {
+    _next();
+  }
+
+  static const _top = 190.0, _floor = 432.0, _size = .5;
+
+  /// The crowd: x goes from 0 to 1, y is where they stand.
+  final crowd = <Walker>[];
+  int wanted = 0; // which of the crowd it is
+  String name = '';
+  int found = 0;
+  double _since = 0, _miss = 0;
+  int _friend = 0;
+  double _w = 800;
+
+  Look get look => crowd[wanted].look;
+
+  void _next() {
+    final all = allLooks.keys.toList();
+    Look any() => lookOf(
+        all[rnd.nextInt(all.length)],
+        scooterColors[rnd.nextInt(scooterColors.length)].toARGB32(),
+        vehicles[rnd.nextInt(vehicles.length)]);
+    Look who;
+    if (ctx.friends.isEmpty) {
+      who = any();
+      name = '?';
+    } else {
+      if (_friend == 0) _friend = 1 + rnd.nextInt(ctx.friends.length);
+      final f = ctx.friends[_friend++ % ctx.friends.length];
+      who = f.look;
+      name = f.name;
+    }
+    crowd.clear();
+    final n = math.min(22, (ctx.older ? 11 : 7) + found);
+    while (crowd.length < n) {
+      final o = crowd.isEmpty ? who : any();
+      // Nobody else may pass for the one wanted. For the older ones, the
+      // same animal in another colour can be there too.
+      if (crowd.isNotEmpty &&
+          o.id == who.id &&
+          (!ctx.older || o.scooter == who.scooter)) {
+        continue;
+      }
+      final speed = (.03 + rnd.nextDouble() * .05) *
+          (1 + math.min(found, 15) * .06) *
+          (rnd.nextBool() ? 1 : -1);
+      crowd.add((
+        look: o,
+        x: .06 + rnd.nextDouble() * .88,
+        y: _top + rnd.nextDouble() * (_floor - _top),
+        vx: speed,
+        vy: (rnd.nextDouble() - .5) * 26,
+      ));
+    }
+    crowd.sort((a, b) => a.y.compareTo(b.y));
+    wanted = crowd.indexWhere((o) => identical(o.look, who));
+    _since = 0;
+  }
+
+  @override
+  void update(double dt) {
+    _since += dt;
+    _miss = math.max(0, _miss - dt);
+    for (var i = 0; i < crowd.length; i++) {
+      final o = crowd[i];
+      var x = o.x + o.vx * dt, y = o.y + o.vy * dt;
+      var vx = o.vx, vy = o.vy;
+      if (x < .05 || x > .95) {
+        vx = x < .05 ? vx.abs() : -vx.abs();
+        x = x.clamp(.05, .95);
+      }
+      if (y < _top || y > _floor) {
+        vy = y < _top ? vy.abs() : -vy.abs();
+        y = y.clamp(_top, _floor);
+      }
+      crowd[i] = (look: o.look, x: x, y: y, vx: vx, vy: vy);
+    }
+  }
+
+  Offset _middle(Walker o) => Offset(o.x * _w, o.y - 70 * _size);
+
+  @override
+  void key(String k) {}
+
+  @override
+  void pointer(String kind, Offset at) {
+    if (kind != 'down' || _miss > 0 || at.dy < 120) return;
+    var best = -1;
+    var far = 46.0;
+    for (var i = 0; i < crowd.length; i++) {
+      final d = (_middle(crowd[i]) - at).distance;
+      if (d < far) {
+        far = d;
+        best = i;
+      }
+    }
+    // Two of them on top of each other: whoever knows, gets it.
+    if (best >= 0 && (_middle(crowd[wanted]) - at).distance < 34) best = wanted;
+    if (best < 0) return;
+    if (best == wanted) {
+      found++;
+      add(50 + (40 * math.max(0.0, 1 - _since / 8)).round());
+      _next();
+    } else {
+      _miss = .6;
+      add(-10);
+    }
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    _w = w;
+    paintPaper(c, Size(w, MiniGame.high));
+    c.drawRect(Rect.fromLTWH(0, 122, w, MiniGame.high - 122),
+        Paint()..color = const Color(0xFFBFCB93));
+    c.drawLine(const Offset(0, 122), Offset(w, 122), _ink());
+    final order = List.generate(crowd.length, (i) => i)
+      ..sort((a, b) => crowd[a].y.compareTo(crowd[b].y));
+    for (final i in order) {
+      final o = crowd[i];
+      c.save();
+      c.translate(o.x * w, o.y);
+      if (o.vx < 0) c.scale(-1, 1);
+      drawRider(
+          c, o.look, 0, 0, _size, clock * 6 + i, clock + i, RideMood.normal,
+          style: CharStyle.vintage);
+      c.restore();
+    }
+    // Who to look for.
+    final box = Rect.fromCenter(
+        center: Offset(w / 2, 58), width: math.min(w - 16, 460), height: 96);
+    card(c, box, _miss > 0 ? const Color(0xFFF0B7A6) : Vint.paperLight);
+    // In the same paints as the crowd, or the colours would not match.
+    drawRider(
+        c, look, box.left + 66, box.bottom - 9, .5, 0, .3, RideMood.normal,
+        style: CharStyle.vintage);
+    _fit(c, _say(ctx, 'find', name), box.center + const Offset(54, 0), 34,
+        Vint.ink, box.width - 140);
+  }
+}
+
+// -------------------------------------------------------------------- stop
+
+/// Stop the clock: it hides, and you have to count in your head.
+class StopMini extends MiniGame {
+  StopMini(super.seed, super.ctx) {
+    _next();
+  }
+
+  int target = 10;
+  double time = 0;
+  bool stopped = false;
+  double _wait = 0;
+  int _turn = 0;
+
+  double get _seen => ctx.older ? 2 : 3;
+  double get miss => (time - target).abs();
+
+  void _next() {
+    target = _turn++ == 0 ? 10 : 5 + rnd.nextInt(ctx.older ? 9 : 6);
+    time = 0;
+    stopped = false;
+  }
+
+  void _stop() {
+    stopped = true;
+    _wait = 2.2;
+    final near = math.max(0.0, 1 - miss / 1.5);
+    add(miss <= .1 ? 250 : (200 * near).round());
+  }
+
+  @override
+  void update(double dt) {
+    if (stopped) {
+      _wait -= dt;
+      if (_wait <= 0) _next();
+      return;
+    }
+    time += dt;
+    if (time > target + 3) _stop();
+  }
+
+  @override
+  void key(String k) {
+    if (k == ' ' && !stopped && time > 1) _stop();
+  }
+
+  @override
+  void pointer(String kind, Offset at) {
+    if (kind == 'down') key(' ');
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    paintPaper(c, Size(w, MiniGame.high));
+    _fit(c, _say(ctx, 'stopat', target), Offset(w / 2, 46), 40, Vint.red,
+        w - 30);
+    final at = Offset(w / 2, 232);
+    const r = 128.0;
+    // A pocket watch.
+    c.drawCircle(at - const Offset(0, r + 18), 16, _ink(6));
+    c.drawCircle(at + const Offset(0, 6), r + 10, Paint()..color = Vint.ink);
+    c.drawCircle(at, r + 10, Paint()..color = Vint.mustard);
+    c.drawCircle(at, r + 10, _ink());
+    c.drawCircle(at, r, Paint()..color = Vint.paperLight);
+    c.drawCircle(at, r, _ink());
+    for (var i = 0; i < 12; i++) {
+      final d = Offset(math.sin(i * math.pi / 6), -math.cos(i * math.pi / 6));
+      c.drawLine(at + d * (r - 14), at + d * (r - 4), _ink(i % 3 == 0 ? 5 : 2));
+    }
+    if (stopped || time < _seen) {
+      label(c, time.toStringAsFixed(stopped ? 2 : 1), at, 76,
+          !stopped || miss < .5 ? Vint.ink : Vint.red);
+      if (stopped) {
+        final text = miss <= .1
+            ? _say(ctx, 'perfect')
+            : time > target + 2.9
+                ? _say(ctx, 'late')
+                : '${time > target ? '+' : '−'}${miss.toStringAsFixed(2)}';
+        label(
+            c, text, Offset(w / 2, 412), 36, miss < .5 ? Vint.green : Vint.red);
+      }
+    } else {
+      label(c, '?', at, 130, Vint.inkSoft);
+    }
+    if (!stopped) {
+      label(c, _say(ctx, 'space'), Offset(w / 2, 412), 32,
+          Vint.ink.withAlpha(time > 1 ? 255 : 90));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- together
+
+/// A minigame whose rules run on the teacher's page (see [GroupRules]).
+/// This is only what one player sees and does: it sends moves with [send]
+/// and [hear]s how the game goes. The points come from there too.
+abstract class GroupMini extends MiniGame {
+  GroupMini(super.seed, super.ctx);
+
+  String me = '';
+  PartyState? party;
+
+  /// What the rules last said.
+  Map<String, dynamic> v = {};
+
+  /// Moves on their way to the teacher's page.
+  final out = <Map<String, dynamic>>[];
+
+  /// Seconds left of whatever is going on, counted here in between.
+  double left = 0;
+
+  int get team => party?.members[me]?.team ?? 0;
+  String say(String key, [Object? part]) => _say(ctx, key, part);
+  void send(Map<String, dynamic> m) => out.add(m);
+
+  List<Member> mates(int t) =>
+      party?.team(t).where((m) => m.on).toList() ?? const [];
+
+  int number(String key, [int or = 0]) => (v[key] as num?)?.toInt() ?? or;
+
+  void hear(Map<String, dynamic> view, PartyState s) {
+    party = s;
+    v = view;
+    left = (view['l'] as num?)?.toDouble() ?? left;
+    final p = s.members[me]?.pts ?? 0;
+    if (p != score) add(p - score);
+    heard();
+  }
+
+  void heard() {}
+  void step(double dt) {}
+  void scene(Canvas c, double w);
+
+  /// The sheet of paper is painted once and kept.
+  void backdrop(Canvas c, double w) => paintPaper(c, Size(w, MiniGame.high));
+
+  @override
+  void update(double dt) {
+    left = math.max(0, left - dt);
+    step(dt);
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    backdrop(c, w);
+    if (v.isEmpty) {
+      _fit(c, say('waiting'), Offset(w / 2, 225), 34, Vint.ink, w - 30);
+    } else {
+      scene(c, w);
+    }
+  }
+}
+
+/// A bar that empties as the time runs out.
+void _timeBar(Canvas c, double w, double y, double f) {
+  final r = Rect.fromCenter(
+      center: Offset(w / 2, y), width: math.min(w - 40, 520), height: 14);
+  const round = Radius.circular(7);
+  c.drawRRect(
+      RRect.fromRectAndRadius(r, round), Paint()..color = Vint.paperDark);
+  c.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(r.left, r.top, r.width * f.clamp(0.0, 1.0), r.height),
+          round),
+      Paint()..color = f < .3 ? Vint.red : Vint.green);
+  c.drawRRect(RRect.fromRectAndRadius(r, round), _ink(2.5));
+}
+
+// -------------------------------------------------------------------- bomb
+
+class BombMini extends GroupMini {
+  BombMini(super.seed, super.ctx);
+
+  /// Words without accents, as nobody has time for them here.
+  late final List<String> _words = [
+    for (final word in (wordLists[ctx.lang] ?? wordLists['ca']!).split(' '))
+      if (RegExp(r'^[a-z]+$').hasMatch(word) &&
+          (ctx.older
+              ? word.length >= 5 && word.length <= 8
+              : word.length >= 3 && word.length <= 5))
+        word
+  ];
+
+  math.Random? _own; // each player has their own words
+  String word = '';
+  int at = 0;
+  double _bad = 0;
+  double _side = 0; // where the bomb is drawn: -1 the red side, 1 the blue
+
+  void _next() {
+    final before = word;
+    while (word == before) {
+      word = _words[_own!.nextInt(_words.length)];
+    }
+    at = 0;
+  }
+
+  @override
+  void heard() {
+    if (_own != null) return;
+    _own = math.Random(me.hashCode ^ rnd.nextInt(1 << 30));
+    _next();
+  }
+
+  @override
+  void step(double dt) {
+    _bad = math.max(0, _bad - dt);
+    final to = number('h') == 0 ? -1.0 : 1.0;
+    _side += (to - _side) * math.min(1, dt * 7);
+  }
+
+  @override
+  void key(String k) {
+    if (word.isEmpty) return;
+    if (k != word[at]) {
+      _bad = .25;
+      return;
+    }
+    if (++at == word.length) {
+      send({'w': 1});
+      _next();
+    }
+  }
+
+  @override
+  void scene(Canvas c, double w) {
+    final holder = number('h'), boom = v['b'] == true, mine = holder == team;
+    for (var t = 0; t < 2; t++) {
+      final r = Rect.fromLTWH(t * w / 2, 0, w / 2, 250);
+      c.drawRect(
+          r, Paint()..color = Vint.teams[t].withAlpha(t == holder ? 110 : 45));
+      _faces(c, mates(t), Offset(r.center.dx, 28), w / 2 - 20, me);
+    }
+    c.drawLine(Offset(w / 2, 0), Offset(w / 2, 250), _ink(2));
+    final heat = number('f');
+    final x = w / 2 + _side * w / 4;
+    // It hops from one side to the other.
+    final hop = (1 - _side * _side).clamp(0.0, 1.0) * 60;
+    if (boom) {
+      final f = 1 + .12 * math.sin(clock * 30);
+      c.drawPath(
+          starPath(Offset(x, 165), 92 * f), Paint()..color = Vint.mustard);
+      c.drawPath(starPath(Offset(x, 165), 92 * f), _ink(4));
+      _fit(c, say('boom'), Offset(x, 168), 44, Vint.red, w / 2);
+    } else {
+      final beat = 1 + .06 * (heat + 1) * math.sin(clock * (6 + heat * 9));
+      c.save();
+      c.translate(x, 160 - hop);
+      c.scale(beat);
+      c.drawPath(
+          Path()
+            ..moveTo(22, -40)
+            ..quadraticBezierTo(40, -74, 62, -54),
+          _ink(6));
+      c.drawPath(starPath(const Offset(64, -54), 13 + heat * 5.0),
+          Paint()..color = heat == 2 ? Vint.red : Vint.mustard);
+      c.drawCircle(Offset.zero, 50,
+          Paint()..color = Color.lerp(Vint.ink, Vint.red, heat * .33)!);
+      c.drawCircle(const Offset(-18, -18), 9,
+          Paint()..color = Vint.paperLight.withAlpha(170));
+      c.restore();
+      // How many words are left to throw it.
+      final need = number('n', 1), done = number('d');
+      for (var i = 0; i < need; i++) {
+        final p = Offset(x + (i - (need - 1) / 2) * 24, 230);
+        c.drawCircle(
+            p, 9, Paint()..color = i < done ? Vint.green : Vint.paperLight);
+        c.drawCircle(p, 9, _ink(2.5));
+      }
+    }
+    _fit(c, say(mine ? 'yours' : 'theirs'), Offset(w / 2, 278), 28,
+        mine ? Vint.red : Vint.inkSoft, w - 24);
+    final box = Rect.fromCenter(
+        center: Offset(w / 2 + (_bad > 0 ? math.sin(clock * 70) * 6 : 0), 358),
+        width: math.min(w - 16, math.max(260, word.length * 40 + 60)),
+        height: 100);
+    card(c, box, _bad > 0 ? const Color(0xFFF0B7A6) : Vint.paperLight);
+    _typed(c, word, at, box);
+  }
+}
+
+/// A word with the letters already typed greyed out.
+void _typed(Canvas c, String word, int at, Rect box) {
+  TextSpan part(String s, Color color, [bool line = false]) => TextSpan(
+      text: s,
+      style: TextStyle(
+          color: color, decoration: line ? TextDecoration.underline : null));
+  final tp = TextPainter(
+    text: TextSpan(
+        style: const TextStyle(
+            fontFamily: 'Rubik', fontSize: 56, fontWeight: FontWeight.w800),
+        children: [
+          part(word.substring(0, at), const Color(0xFFB9A48C)),
+          if (at < word.length) part(word[at], Vint.red, true),
+          if (at < word.length) part(word.substring(at + 1), Vint.ink),
+        ]),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final k = math.min(1.0, (box.width - 24) / math.max(1, tp.width));
+  c.save();
+  c.translate(box.center.dx, box.center.dy);
+  c.scale(k);
+  tp.paint(c, Offset(-tp.width / 2, -tp.height / 2));
+  c.restore();
+}
+
+// --------------------------------------------------------------------- tug
+
+class TugMini extends GroupMini {
+  TugMini(super.seed, super.ctx);
+
+  /// The beat: whole numbers are the moments to press, ← on the even ones
+  /// and → on the odd.
+  double beat = 0;
+  int _last = 0;
+  int combo = 0;
+  int _pull = 0;
+  double _wait = 0, _x = 0, _flash = 0;
+  bool _good = true;
+
+  double get _period => ctx.older
+      ? math.max(.38, .62 - clock * .002)
+      : math.max(.52, .9 - clock * .003);
+
+  @override
+  void step(double dt) {
+    beat += dt / _period;
+    _flash = math.max(0, _flash - dt);
+    if (beat - _last > 1.6) combo = 0; // let one go by
+    final to = (v['x'] as num?)?.toDouble() ?? 0;
+    _x += (to - _x) * math.min(1, dt * 5);
+    _wait += dt;
+    if (_wait >= .5 && _pull > 0) {
+      send({'p': _pull});
+      _pull = 0;
+      _wait = 0;
+    }
+  }
+
+  @override
+  void key(String k) {
+    if (k != 'left' && k != 'right') return;
+    final n = beat.round();
+    if (n <= _last) return; // this one is already played
+    final off = (beat - n).abs();
+    _good = off < .28 && n.isEven == (k == 'left');
+    _flash = .18;
+    if (!_good) {
+      combo = 0;
+      // A wrong key uses up the beat, so hitting both keys does not help.
+      if (off < .28) _last = n;
+      return;
+    }
+    _last = n;
+    combo++;
+    _pull += off < .13 ? 2 : 1;
+  }
+
+  @override
+  void scene(Canvas c, double w) {
+    const y = 190.0;
+    // The red team is on the left, so a red pull moves the rope to the left.
+    final mid = w / 2 - _x * w * .2;
+    c.drawRect(Rect.fromLTWH(0, 238, w, 212), Paint()..color = Vint.green);
+    c.drawLine(const Offset(0, 238), Offset(w, 238), _ink());
+    for (final s in [-1, 1]) {
+      c.drawLine(
+          Offset(w / 2 + s * w * .2, 130),
+          Offset(w / 2 + s * w * .2, 238),
+          _ink(4)..color = Vint.teams[s < 0 ? 0 : 1]);
+    }
+    c.drawLine(
+        Offset(mid - w, y), Offset(mid + w, y), _ink(11)..color = Vint.ink);
+    c.drawLine(Offset(mid - w, y), Offset(mid + w, y),
+        _ink(6)..color = const Color(0xFFC79A5B));
+    c.drawPath(
+        Path()
+          ..moveTo(mid - 14, y)
+          ..lineTo(mid + 14, y)
+          ..lineTo(mid, y + 36)
+          ..close(),
+        Paint()..color = Vint.mustard);
+    final tremble = math.sin(clock * 24) * 1.5;
+    for (var t = 0; t < 2; t++) {
+      final ms = mates(t);
+      if (ms.isEmpty) continue;
+      final gap = math.min(54.0, w * .34 / ms.length);
+      for (var i = ms.length - 1; i >= 0; i--) {
+        final x = mid + (t == 0 ? -1 : 1) * (w * .07 + 24 + i * gap) + tremble;
+        c.save();
+        c.translate(x, 236);
+        if (t == 1) c.scale(-1, 1);
+        c.rotate(-.16);
+        drawRider(c, lookOf(ms[i].look, ms[i].color, ms[i].ride), 0, 0, .5,
+            -_x * 20, clock, RideMood.normal,
+            style: CharStyle.vintage);
+        c.restore();
+      }
+    }
+    final k = v['k'];
+    if (k is List && k.length == 2) {
+      label(c, '${k[0]}', Offset(w * .36, 46), 54, Vint.red);
+      label(c, '${k[1]}', Offset(w * .64, 46), 54, Vint.blue);
+    }
+    if (v['b'] == true) {
+      final won = number('w', 2);
+      _fit(
+          c,
+          won == 2 ? say('even') : say('heat', say('team$won')),
+          Offset(w / 2, 104),
+          36,
+          won == 2 ? Vint.ink : Vint.teams[won],
+          w * .8);
+    } else if (combo > 2) {
+      label(c, '×$combo', Offset(w / 2, 60), 40, Vint.mustard);
+    }
+    // The beat: the ball swings from one arrow to the other.
+    final reach = math.min(w / 2 - 50, 220.0);
+    const by = 350.0;
+    c.drawLine(Offset(w / 2 - reach, by), Offset(w / 2 + reach, by), _ink(6));
+    for (final s in [-1, 1]) {
+      final at = Offset(w / 2 + s * reach, by);
+      final next = _last + 1;
+      final on = next.isEven == (s < 0);
+      c.drawCircle(at, 38, Paint()..color = on ? Vint.mustard : Vint.paperDark);
+      c.drawCircle(at, 38, _ink(4));
+      _arrow(c, at, s < 0);
+    }
+    final ball = Offset(w / 2 - reach * math.cos(beat * math.pi), by);
+    c.drawCircle(
+        ball,
+        20,
+        Paint()
+          ..color = _flash <= 0
+              ? Vint.paperLight
+              : _good
+                  ? Vint.green
+                  : Vint.red);
+    c.drawCircle(ball, 20, _ink(4));
+  }
+}
+
+void _arrow(Canvas c, Offset at, bool left) {
+  final s = left ? -1.0 : 1.0;
+  c.drawPath(
+      Path()
+        ..moveTo(at.dx - 15 * s, at.dy)
+        ..lineTo(at.dx + 15 * s, at.dy)
+        ..moveTo(at.dx + 3 * s, at.dy - 12)
+        ..lineTo(at.dx + 15 * s, at.dy)
+        ..lineTo(at.dx + 3 * s, at.dy + 12),
+      _ink(6));
+}
+
+// ----------------------------------------------------------------- choices
+
+abstract class ChoiceMini extends GroupMini {
+  ChoiceMini(super.seed, super.ctx);
+
+  int choice = -1;
+  int _turn = -1;
+  List<Rect> spots = []; // where each option was last drawn
+  int _over = -1;
+
+  int get options;
+  bool get shown => v['s'] == true;
+
+  @override
+  void heard() {
+    if (number('n') == _turn) return;
+    _turn = number('n');
+    choice = -1;
+  }
+
+  void choose(int i) {
+    if (v.isEmpty || shown || i < 0 || i >= options || i == choice) return;
+    choice = i;
+    send({'n': _turn, 'v': i});
+  }
+
+  @override
+  void key(String k) {
+    final n = int.tryParse(k);
+    if (n != null) choose(n - 1);
+  }
+
+  @override
+  void pointer(String kind, Offset at) {
+    _over = spots.indexWhere((r) => r.contains(at));
+    if (kind == 'down') choose(_over);
+  }
+
+  /// Who chose [option], once it can be known.
+  List<Member> choosers(int option) {
+    final votes = v['v'];
+    if (votes is! Map) return const [];
+    return [
+      for (final m in party?.members.values ?? const <Member>[])
+        if (votes[m.id] == option) m
+    ];
+  }
+
+  void foot(Canvas c, double w) {
+    if (shown) return;
+    _timeBar(c, w, 436, left / ChoiceRules.askSeconds);
+    label(
+        c,
+        say('voted', '${number('c')} / ${mates(0).length + mates(1).length}'),
+        Offset(w / 2, 410),
+        20,
+        Vint.inkSoft);
+  }
+
+  Color fill(int i) => i == choice
+      ? Vint.mustard
+      : i == _over && !shown
+          ? Vint.paperDark
+          : Vint.paperLight;
+}
+
+class AlikeMini extends ChoiceMini {
+  AlikeMini(super.seed, super.ctx);
+
+  @override
+  int get options => 2;
+
+  @override
+  void key(String k) => switch (k) {
+        'left' => choose(0),
+        'right' => choose(1),
+        _ => super.key(k),
+      };
+
+  @override
+  void scene(Canvas c, double w) {
+    final pairs = alikePairs[ctx.lang] ?? alikePairs['ca']!;
+    final pair = pairs[number('q') % pairs.length];
+    final cw = math.min(w / 2 - 26, 330.0);
+    spots = [
+      for (final s in [-1, 1])
+        Rect.fromCenter(
+            center: Offset(w / 2 + s * (cw / 2 + 20), 130),
+            width: cw,
+            height: 170)
+    ];
+    for (var i = 0; i < 2; i++) {
+      card(c, spots[i], fill(i));
+      label(c, '${i + 1}', spots[i].topLeft + const Offset(24, 26), 28,
+          Vint.inkSoft);
+      _fit(c, i == 0 ? pair.$1 : pair.$2, spots[i].center, 46, Vint.ink,
+          cw - 28);
+    }
+    label(c, say('or'), Offset(w / 2, 130), 24, Vint.ink);
+    if (shown) {
+      final sides = [
+        for (var i = 0; i < 2; i++)
+          choosers(i).where((m) => m.team == team).toList()
+      ];
+      for (var i = 0; i < 2; i++) {
+        label(c, '${sides[i].length}', Offset(spots[i].center.dx, 256), 50,
+            Vint.teams[team]);
+        _faces(c, sides[i], Offset(spots[i].center.dx, 312), cw, me, r: 22);
+      }
+      final (a, b) = (sides[0].length, sides[1].length);
+      if (a + b > 1 && (a == 0 || b == 0)) {
+        _fit(c, say('together'), Offset(w / 2, 420), 36, Vint.green, w - 30);
+      }
+    }
+    foot(c, w);
+  }
+}
+
+class ThievesMini extends ChoiceMini {
+  ThievesMini(super.seed, super.ctx);
+
+  List<int> get chests =>
+      [for (final p in (v['p'] as List? ?? const [])) (p as num).toInt()];
+
+  @override
+  int get options => chests.length;
+
+  @override
+  void scene(Canvas c, double w) {
+    final all = chests;
+    final gap = w / all.length;
+    final cw = math.min(gap - 12, 150.0);
+    spots = [
+      for (var i = 0; i < all.length; i++)
+        Rect.fromCenter(
+            center: Offset(gap * (i + .5), 150), width: cw, height: 190)
+    ];
+    for (var i = 0; i < all.length; i++) {
+      final r = spots[i];
+      card(c, r, fill(i));
+      label(c, '${i + 1}', Offset(r.center.dx, r.top + 22), 26, Vint.inkSoft);
+      _chest(c, Offset(r.center.dx, r.top + 92), cw * .36, shown);
+      _fit(c, all[i] < 0 ? '?' : '${all[i]}',
+          Offset(r.center.dx, r.bottom - 26), 38, Vint.red, cw - 16);
+      if (!shown) continue;
+      final who = choosers(i);
+      _fit(
+          c,
+          who.isEmpty ? say('nobody') : '+${(all[i] / who.length).round()}',
+          Offset(r.center.dx, 272),
+          32,
+          who.isEmpty ? Vint.inkSoft : Vint.green,
+          gap - 8);
+      _faces(c, who, Offset(r.center.dx, 318), gap - 8, me);
+    }
+    foot(c, w);
+  }
+}
+
+void _chest(Canvas c, Offset at, double r, bool open) {
+  const wood = Color(0xFF9A6238);
+  final box = Rect.fromCenter(
+      center: at + Offset(0, r * .35), width: r * 2, height: r * .9);
+  final lid = Rect.fromLTWH(
+      box.left, box.top - r * .6 - (open ? r * .35 : 0), box.width, r * .6);
+  if (open) {
+    c.drawOval(
+        Rect.fromCenter(center: box.topCenter, width: r * 1.7, height: r * .6),
+        Paint()..color = Vint.mustard);
+  }
+  c.drawRect(box, Paint()..color = wood);
+  c.drawRect(box, _ink());
+  final top = RRect.fromRectAndCorners(lid,
+      topLeft: Radius.circular(r * .5), topRight: Radius.circular(r * .5));
+  c.drawRRect(top, Paint()..color = wood);
+  c.drawRRect(top, _ink());
+  final lock = Rect.fromCenter(
+      center: box.topCenter + Offset(0, r * .1),
+      width: r * .36,
+      height: r * .4);
+  c.drawRect(lock, Paint()..color = Vint.mustard);
+  c.drawRect(lock, _ink(2.5));
+}
+
+// --------------------------------------------------------------------- sea
+
+class SeaMini extends GroupMini {
+  SeaMini(super.seed, super.ctx);
+
+  int column = -1; // the letter already typed
+  double load = 0; // seconds until the cannon is ready
+  String sum = '', answer = '', typed = ''; // what loads it, for the older
+  String _note = '';
+  Color _noteColor = Vint.ink;
+  double _noteTime = 0;
+  int _over = -1;
+  int _seenShot = 0;
+  double _splash = 0;
+  Rect _grid = Rect.zero;
+  math.Random? _own;
+
+  int get size => number('z', 8);
+  bool get ready => load <= 0 && sum.isEmpty;
+
+  Map<String, dynamic> _seaOf(int t) {
+    final s = v['s'];
+    return s is List && s.length == 2 && s[t] is Map
+        ? Map<String, dynamic>.from(s[t] as Map)
+        : const {};
+  }
+
+  void _say2(String text, Color color) {
+    _note = text;
+    _noteColor = color;
+    _noteTime = 1.6;
+  }
+
+  void _reload() {
+    if (!ctx.older) {
+      load = 1.6;
+      return;
+    }
+    load = .4;
+    final p = mathProblem(_own ??= math.Random(me.hashCode), 3);
+    answer = p.$1;
+    sum = p.$2;
+    typed = '';
+  }
+
+  void fire(int cell) {
+    if (v.isEmpty || !ready) return;
+    column = -1;
+    final seen = '${_seaOf(1 - team)['c'] ?? ''}';
+    if (cell >= seen.length || seen[cell] != '.') {
+      _say2(say('already'), Vint.inkSoft);
+      return;
+    }
+    final k = v['k'];
+    send({'c': cell, 'k': k is List ? k[team] : 0});
+    _reload();
+  }
+
+  @override
+  void heard() {
+    final e = v['e'];
+    if (e is! List || e.length != 2) return;
+    final shot = e[team];
+    if (shot is! List || shot.length != 4) return;
+    final n = (shot[0] as num).toInt();
+    if (n == _seenShot) return;
+    _seenShot = n;
+    _splash = .7;
+    final did = (shot[3] as num).toInt();
+    final who = party?.members[shot[1]]?.name ?? '';
+    final what = say(const ['water', 'hit', 'sunk', 'fleet'][did.clamp(0, 3)]);
+    _say2('$who: $what', did == 0 ? Vint.blue : Vint.red);
+  }
+
+  @override
+  void step(double dt) {
+    load = math.max(0, load - dt);
+    _noteTime = math.max(0, _noteTime - dt);
+    _splash = math.max(0, _splash - dt);
+  }
+
+  @override
+  void key(String k) {
+    if (v.isEmpty) return;
+    final digit = int.tryParse(k);
+    if (sum.isNotEmpty) {
+      if (k == 'back') {
+        if (typed.isNotEmpty) typed = typed.substring(0, typed.length - 1);
+      } else if (digit != null) {
+        typed += k;
+        if (typed == answer) {
+          sum = typed = '';
+        } else if (typed.length >= answer.length) {
+          typed = '';
+        }
+      }
+      return;
+    }
+    if (k == 'back') {
+      column = -1;
+    } else if (digit != null) {
+      // Ten rows go from 0 to 9, eight go from 1 to 8.
+      final row = size == 10 ? digit : digit - 1;
+      if (column >= 0 && row >= 0 && row < size) fire(row * size + column);
+    } else if (k.length == 1) {
+      final i = k.codeUnitAt(0) - 97;
+      if (i >= 0 && i < size) column = i;
+    }
+  }
+
+  int _cellAt(Offset at) {
+    if (!_grid.contains(at)) return -1;
+    final cell = _grid.width / size;
+    final x = ((at.dx - _grid.left) / cell).floor().clamp(0, size - 1);
+    final y = ((at.dy - _grid.top) / cell).floor().clamp(0, size - 1);
+    return y * size + x;
+  }
+
+  @override
+  void pointer(String kind, Offset at) {
+    _over = _cellAt(at);
+    if (kind == 'down' && _over >= 0) fire(_over);
+  }
+
+  void _sea(Canvas c, Rect r, Map<String, dynamic> sea, {bool ours = false}) {
+    final n = size, cell = r.width / n;
+    final seen = '${sea['c'] ?? ''}', fleet = '${sea['f'] ?? ''}';
+    if (seen.length != n * n || fleet.length != n * n) return;
+    c.drawRect(r.inflate(4), Paint()..color = Vint.ink);
+    c.drawRect(r, Paint()..color = const Color(0xFF6FA3BC));
+    for (var i = 0; i < n * n; i++) {
+      final q = Rect.fromLTWH(
+          r.left + (i % n) * cell, r.top + (i ~/ n) * cell, cell, cell);
+      final what = seen[i];
+      if ((ours && fleet[i] == '1') || what == '#') {
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                q.deflate(cell * .08), Radius.circular(cell * .25)),
+            Paint()..color = what == '#' ? Vint.ink : const Color(0xFFB9A48C));
+      }
+      if (what == 'o') {
+        c.drawCircle(q.center, cell * .15,
+            Paint()..color = Vint.paperLight.withAlpha(210));
+      } else if (what != '.') {
+        c.drawPath(starPath(q.center, cell * .42),
+            Paint()..color = what == '#' ? Vint.red : Vint.mustard);
+      }
+    }
+    final line = Paint()
+      ..color = Vint.ink.withAlpha(90)
+      ..strokeWidth = 1.2;
+    for (var i = 1; i < n; i++) {
+      c.drawLine(r.topLeft + Offset(i * cell, 0),
+          r.bottomLeft + Offset(i * cell, 0), line);
+      c.drawLine(r.topLeft + Offset(0, i * cell),
+          r.topRight + Offset(0, i * cell), line);
+    }
+  }
+
+  /// The ships still afloat, as little bars.
+  void _afloat(Canvas c, dynamic sizes, Offset at, double max) {
+    if (sizes is! List || sizes.isEmpty) return;
+    final total = sizes.fold<num>(0, (a, s) => a + (s as num) * 11 + 9);
+    final k = math.min(1.0, max / total);
+    var x = at.dx - total * k / 2;
+    for (final s in sizes) {
+      final len = (s as num) * 11 * k;
+      final r = RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, at.dy - 6, len, 12), const Radius.circular(6));
+      c.drawRRect(r, Paint()..color = Vint.ink);
+      x += len + 9 * k;
+    }
+  }
+
+  @override
+  void scene(Canvas c, double w) {
+    final wide = w > 620;
+    final area = wide ? w * .58 : w;
+    final side = math.max(80.0, math.min(area - 60, 370.0));
+    final left = (area - side) / 2 + 12;
+    _grid = Rect.fromLTWH(left, 58, side, side);
+    final enemy = _seaOf(1 - team);
+    _fit(c, say('enemy'), Offset(_grid.center.dx, 16), 22, Vint.teams[1 - team],
+        side);
+    _sea(c, _grid, enemy);
+    final n = size, cell = side / n;
+    // The column of the letter typed, or the square under the mouse.
+    final glow = Paint()..color = Vint.mustard.withAlpha(ready ? 110 : 45);
+    if (column >= 0 && column < n) {
+      c.drawRect(
+          Rect.fromLTWH(_grid.left + column * cell, _grid.top, cell, side),
+          glow);
+    } else if (_over >= 0 && _over < n * n) {
+      c.drawRect(
+          Rect.fromLTWH(_grid.left + (_over % n) * cell,
+              _grid.top + (_over ~/ n) * cell, cell, cell),
+          glow);
+    }
+    for (var i = 0; i < n; i++) {
+      label(
+          c,
+          String.fromCharCode(65 + i),
+          Offset(_grid.left + (i + .5) * cell, _grid.top - 16),
+          20,
+          i == column ? Vint.red : Vint.ink);
+      label(c, '${n == 10 ? i : i + 1}',
+          Offset(_grid.left - 18, _grid.top + (i + .5) * cell), 20, Vint.ink);
+    }
+    final e = v['e'];
+    if (_splash > 0 && e is List && (e[team] as List)[3] != 3) {
+      final at = ((e[team] as List)[2] as num).toInt();
+      c.drawCircle(
+          _grid.topLeft + Offset((at % n + .5) * cell, (at ~/ n + .5) * cell),
+          cell * (.4 + (.7 - _splash)),
+          _ink(4)..color = Vint.paperLight);
+    }
+    // The cannon, and our own sea.
+    final x = wide ? w * .8 : w / 2;
+    final max = wide ? w * .36 : w - 24;
+    if (wide) {
+      final own = math.min(max, 190.0);
+      _fit(c, say('oursea'), Offset(x, 16), 22, Vint.teams[team], max);
+      _sea(c, Rect.fromLTWH(x - own / 2, 34, own, own), _seaOf(team),
+          ours: true);
+      _afloat(c, enemy['a'], Offset(x, 252), max);
+    }
+    final y = wide ? 312.0 : 225.0;
+    if (wide || sum.isNotEmpty) {
+      if (!wide) {
+        card(c, Rect.fromCenter(center: Offset(x, y), width: max, height: 110),
+            Vint.paperLight);
+      }
+      if (sum.isNotEmpty) {
+        _fit(c, say('solve'), Offset(x, y - 26), 22, Vint.ink, max - 10);
+        _fit(c, '$sum = ${typed.isEmpty ? '?' : typed}', Offset(x, y + 16), 42,
+            Vint.red, max - 10);
+      } else {
+        _fit(c, say(ready ? 'aim' : 'load'), Offset(x, y - 26), 26,
+            ready ? Vint.red : Vint.inkSoft, max);
+        final spot =
+            column < 0 ? '_ _' : '${String.fromCharCode(65 + column)} _';
+        label(c, spot, Offset(x, y + 18), 46, Vint.ink);
+      }
+    }
+    if (_noteTime > 0) {
+      final at = Offset(x, wide ? 405 : 440);
+      _fit(c, _note, at, 28, _noteColor, max);
+    }
+  }
+}
+
+// -------------------------------------------------------------------- draw
+
+const _pens = [
+  Color(0xFF2A211C),
+  Color(0xFFC93A2B),
+  Color(0xFF2C6FB3),
+  Color(0xFF3F8F46),
+  Color(0xFFE9A92C),
+];
+
+/// A point of the board, from 0 to 1, as four letters.
+String packPoint(Offset p) {
+  String two(double x) =>
+      (x.clamp(0.0, 1.0) * 1295).round().toRadixString(36).padLeft(2, '0');
+  return two(p.dx) + two(p.dy);
+}
+
+/// The points of a line, without its first letter (the colour).
+List<Offset> unpackPoints(String s) => [
+      for (var i = 1; i + 4 <= s.length; i += 4)
+        Offset((int.tryParse(s.substring(i, i + 2), radix: 36) ?? 0) / 1295,
+            (int.tryParse(s.substring(i + 2, i + 4), radix: 36) ?? 0) / 1295)
+    ];
+
+typedef PenLine = ({Color color, List<Offset> points});
+
+class DrawMini extends GroupMini {
+  DrawMini(super.seed, super.ctx);
+
+  int _turn = -1;
+  String typed = '';
+  double _bad = 0;
+  int pen = 0;
+  bool _down = false;
+  bool _fresh = true; // the next points start a new line
+  String _packed = ''; // points not sent yet
+  double _wait = 0;
+  bool _sentRight = false;
+  Rect _board = Rect.zero;
+  final mine = <PenLine>[]; // the drawer sees their own lines at once
+  List<List<PenLine>> lines = [[], []];
+
+  bool get shown => v['s'] == true;
+  String drawerOf(int t) {
+    final d = v['d'];
+    return d is List && d.length == 2 ? '${d[t]}' : '';
+  }
+
+  bool get drawing => me.isNotEmpty && drawerOf(team) == me;
+  List<String> gotOf(int t) {
+    final g = v['g'];
+    return g is List && g.length == 2
+        ? [for (final id in g[t] as List) '$id']
+        : const [];
+  }
+
+  String get word {
+    final list = drawWords[ctx.lang] ?? drawWords['ca']!;
+    return list[number('w') % list.length];
+  }
+
+  @override
+  void heard() {
+    if (number('n') != _turn) {
+      _turn = number('n');
+      typed = _packed = '';
+      _sentRight = _down = false;
+      _fresh = true;
+      mine.clear();
+    }
+    final all = v['i'];
+    if (all is! List || all.length != 2) return;
+    lines = [
+      for (final team in all)
+        [
+          for (final s in team as List)
+            if ('$s'.isNotEmpty)
+              (
+                color: _pens[
+                    (int.tryParse('$s'[0]) ?? 0).clamp(0, _pens.length - 1)],
+                points: unpackPoints('$s')
+              )
+        ]
+    ];
+  }
+
+  void _flush() {
+    if (_packed.isEmpty) return;
+    send({'n': _turn, 's': '${_fresh ? '$pen' : '+'}$_packed'});
+    _packed = '';
+    _fresh = false;
+    _wait = 0;
+  }
+
+  @override
+  void step(double dt) {
+    _bad = math.max(0, _bad - dt);
+    _wait += dt;
+    if (_wait >= .35) _flush();
+  }
+
+  @override
+  void key(String k) {
+    if (v.isEmpty || shown || drawing || _sentRight) return;
+    if (k == 'back') {
+      if (typed.isNotEmpty) typed = typed.substring(0, typed.length - 1);
+      return;
+    }
+    if (k == 'enter') {
+      if (typed.trim().isEmpty) return;
+      if (guessed(number('w'), typed)) {
+        _sentRight = true;
+        send({'n': _turn, 'g': typed});
+      } else {
+        _bad = .4;
+        typed = '';
+      }
+      return;
+    }
+    if (typed.length < 18 && k.length == 1 && !RegExp(r'\d').hasMatch(k)) {
+      typed += k;
+    }
+  }
+
+  /// The pens, down the left of the board, and the bin below them.
+  Offset _penAt(int i) => Offset(_board.left - 30, _board.top + 24 + i * 46);
+
+  @override
+  void pointer(String kind, Offset at) {
+    if (!drawing || shown || _board.isEmpty) return;
+    if (kind == 'up') {
+      _down = false;
+      _flush();
+      return;
+    }
+    if (kind == 'down') {
+      for (var i = 0; i <= _pens.length; i++) {
+        if ((at - _penAt(i)).distance > 22) continue;
+        if (i < _pens.length) {
+          pen = i;
+        } else {
+          mine.clear();
+          _packed = '';
+          send({'n': _turn, 'c': 1});
+        }
+        return;
+      }
+      if (!_board.contains(at)) return;
+      _flush();
+      _down = _fresh = true;
+      mine.add((color: _pens[pen], points: []));
+    } else if (kind != 'move' || !_down || mine.isEmpty) {
+      return;
+    }
+    final p = Offset(
+        ((at.dx - _board.left) / _board.width).clamp(0.0, 1.0).toDouble(),
+        ((at.dy - _board.top) / _board.height).clamp(0.0, 1.0).toDouble());
+    final points = mine.last.points;
+    if (points.isNotEmpty && (points.last - p).distance < .012) return;
+    points.add(p);
+    _packed += packPoint(p);
+  }
+
+  void _drawing(Canvas c, Rect r, List<PenLine> all) {
+    card(c, r, const Color(0xFFFFFDF6), radius: 8);
+    c.save();
+    c.clipRect(r);
+    for (final line in all) {
+      if (line.points.isEmpty) continue;
+      Offset on(Offset p) =>
+          Offset(r.left + p.dx * r.width, r.top + p.dy * r.height);
+      final width = r.width * .012;
+      if (line.points.length == 1) {
+        c.drawCircle(on(line.points[0]), width, Paint()..color = line.color);
+        continue;
+      }
+      final first = on(line.points[0]);
+      final path = Path()..moveTo(first.dx, first.dy);
+      for (final p in line.points.skip(1)) {
+        final q = on(p);
+        path.lineTo(q.dx, q.dy);
+      }
+      c.drawPath(path, _ink(width)..color = line.color);
+    }
+    c.restore();
+  }
+
+  void _drawerName(Canvas c, int t, Offset at, double max) {
+    final m = party?.members[drawerOf(t)];
+    if (m == null) return;
+    _fit(c, say('whodraws', m.name), at, 26, Vint.teams[t], max);
+  }
+
+  @override
+  void scene(Canvas c, double w) {
+    if (shown) {
+      _fit(c, say('itwas', word), Offset(w / 2, 42), 44, Vint.red, w - 30);
+      final bw = math.min(w / 2 - 24, 380.0);
+      for (var t = 0; t < 2; t++) {
+        final x = w / 2 + (t == 0 ? -1 : 1) * (bw / 2 + 10);
+        _drawerName(c, t, Offset(x, 90), bw);
+        final r = Rect.fromCenter(
+            center: Offset(x, 112 + bw * .3125), width: bw, height: bw * .625);
+        _drawing(c, r, lines[t]);
+        _faces(
+            c,
+            [
+              for (final m in mates(t))
+                if (gotOf(t).contains(m.id)) m
+            ],
+            Offset(x, r.bottom + 34),
+            bw,
+            me);
+      }
+      return;
+    }
+    final bw = math.min(w - 150, 480.0).clamp(80.0, 480.0).toDouble();
+    _board = Rect.fromLTWH((w - bw) / 2, 66, bw, bw * .625);
+    _timeBar(c, w, 12, left / math.max(1, (v['t'] as num?) ?? 30));
+    if (drawing) {
+      _fit(c, say('youdraw', word), Offset(w / 2, 42), 34, Vint.red, w - 20);
+      _drawing(c, _board, mine);
+      for (var i = 0; i < _pens.length; i++) {
+        c.drawCircle(_penAt(i), i == pen ? 20 : 15, Paint()..color = _pens[i]);
+        c.drawCircle(_penAt(i), i == pen ? 20 : 15, _ink(i == pen ? 4 : 2));
+      }
+      final bin = _penAt(_pens.length);
+      c.drawCircle(bin, 18, Paint()..color = Vint.paperLight);
+      c.drawCircle(bin, 18, _ink(2.5));
+      c.drawLine(bin - const Offset(7, 7), bin + const Offset(7, 7), _ink(4));
+      c.drawLine(bin - const Offset(7, -7), bin + const Offset(7, -7), _ink(4));
+    } else {
+      _drawerName(c, team, Offset(w / 2, 42), w - 20);
+      _drawing(c, _board, lines[team]);
+      final right = _sentRight || gotOf(team).contains(me);
+      final box = Rect.fromCenter(
+          center:
+              Offset(w / 2 + (_bad > 0 ? math.sin(clock * 70) * 6 : 0), 408),
+          width: math.min(w - 16, 460),
+          height: 54);
+      card(
+          c,
+          box,
+          right
+              ? const Color(0xFFC4D6A0)
+              : _bad > 0
+                  ? const Color(0xFFF0B7A6)
+                  : Vint.paperLight);
+      _fit(
+          c,
+          right
+              ? '${say('gotit')} $word'
+              : typed.isEmpty
+                  ? say('guess')
+                  : '$typed${(clock * 2).floor().isEven ? '|' : ' '}',
+          box.center,
+          32,
+          typed.isEmpty && !right ? Vint.inkSoft : Vint.ink,
+          box.width - 24);
+    }
+    // Who has guessed it already.
+    final got = [
+      for (final m in mates(team))
+        if (gotOf(team).contains(m.id)) m
+    ];
+    for (var i = 0; i < got.length; i++) {
+      _face(c, got[i], Offset(_board.right + 34, _board.top + 24 + i * 42), 18,
+          me: got[i].id == me);
+    }
+  }
+}

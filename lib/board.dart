@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'board_scene.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
@@ -9,11 +10,12 @@ import 'party.dart';
 /// The piece each team moves: a key of [allLooks].
 const teamPieces = ['hat', 'teapot'];
 
-/// The board, like an old printed game: a path of numbered squares that
-/// winds up the sheet, and a pawn for each team.
+/// The board: a path of stones around a meadow, with three wooden wheels in
+/// the middle, and a piece for each team. The meadow is in
+/// board_scene.dart.
 class BoardPainter extends CustomPainter {
   BoardPainter(this.state, this.move, this.clock,
-      {this.start = '', this.end = ''});
+      {this.start = '', this.end = '', this.die});
 
   final PartyState state;
 
@@ -22,89 +24,22 @@ class BoardPainter extends CustomPainter {
   final double clock;
   final String start, end;
 
-  static const _cols = 10;
+  /// The die, on the wheel in the middle.
+  final DiePainter? die;
 
   @override
   void paint(Canvas c, Size size) {
-    paintPaper(c, size);
-    final rows = (boardSquares / _cols).ceil();
-    final frame = Offset.zero & size;
-    final inner = frame.deflate(math.min(size.width, size.height) * .035);
-    // A double printed border.
-    final line = Paint()
-      ..color = Vint.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    c.drawRRect(
-        RRect.fromRectAndRadius(inner, const Radius.circular(10)), line);
-    c.drawRRect(
-        RRect.fromRectAndRadius(inner.deflate(7), const Radius.circular(6)),
-        line..strokeWidth = 1.2);
-
-    final area = inner.deflate(22);
-    final cw = area.width / _cols, ch = area.height / rows;
-    final side = math.min(cw, ch) * .84;
-
-    Offset centre(int i) {
-      final row = i ~/ _cols;
-      var col = i % _cols;
-      if (row.isOdd) col = _cols - 1 - col;
-      return Offset(area.left + (col + .5) * cw, area.bottom - (row + .5) * ch);
-    }
-
-    // The path under the squares.
-    final path = Path()..moveTo(centre(0).dx, centre(0).dy);
-    for (var i = 1; i < boardSquares; i++) {
-      path.lineTo(centre(i).dx, centre(i).dy);
-    }
-    c.drawPath(
-        path,
-        Paint()
-          ..color = Vint.ink
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = side * .5);
-    c.drawPath(
-        path,
-        Paint()
-          ..color = Vint.paperDark
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = side * .5 - 5);
-
-    for (var i = 0; i < boardSquares; i++) {
-      final at = centre(i);
-      final kind = squareKind(i);
-      final ends = i == 0 || i == boardSquares - 1;
-      final fill = ends
-          ? Vint.ink
-          : kind == 1
-              ? Vint.mustard
-              : kind == 2
-                  ? const Color(0xFF8FB3B8)
-                  : (i.isEven ? Vint.paperLight : const Color(0xFFEAD3A6));
-      card(c, Rect.fromCenter(center: at, width: side, height: side), fill,
-          radius: side * .2, edge: 2.2, drop: side * .07);
-      if (ends) {
-        label(c, i == 0 ? start : end, at, side * .2, Vint.paperLight,
-            maxWidth: side * .95);
-      } else if (kind == 1) {
-        c.drawPath(starPath(at, side * .3), Paint()..color = Vint.ink);
-        c.drawPath(starPath(at, side * .2), Paint()..color = Vint.paperLight);
-      } else if (kind == 2) {
-        // A puddle.
-        c.drawOval(
-            Rect.fromCenter(center: at, width: side * .66, height: side * .34),
-            Paint()..color = Vint.blue);
-        c.drawOval(
-            Rect.fromCenter(
-                center: at + Offset(-side * .1, -side * .04),
-                width: side * .2,
-                height: side * .08),
-            Paint()..color = Vint.paperLight.withAlpha(170));
-      } else {
-        label(c, '$i', at, side * .34, Vint.ink.withAlpha(150));
-      }
+    if (size.isEmpty) return;
+    final board = paintMeadow(c, size, clock, start, end);
+    final side = board.step;
+    Offset centre(int i) => board.stones[i];
+    if (die != null) {
+      // On a narrow board there are no wheels: only the die.
+      final big = math.max(board.wheel * 1.5, side * 1.6);
+      c.save();
+      c.translate(board.wheels[1].dx - big / 2, board.wheels[1].dy - big / 2);
+      die!.paint(c, Size.square(big));
+      c.restore();
     }
 
     // The pawns walk square by square, then take the bonus in one hop.
@@ -113,11 +48,15 @@ class BoardPainter extends CustomPainter {
       final from = state.from[team].toDouble();
       final landed = (state.pos[team] - state.bonus[team]).toDouble();
       final to = state.pos[team].toDouble();
-      final walk = t < .75 || state.bonus[team] == 0
-          ? from +
-              (landed - from) *
-                  math.min(1.0, t / (state.bonus[team] == 0 ? 1 : .75))
-          : landed + (to - landed) * ((t - .75) / .25);
+      // They move one at a time: the other one waits where it is.
+      final still = state.mover >= 0 && state.mover != team;
+      final walk = still
+          ? to
+          : t < .75 || state.bonus[team] == 0
+              ? from +
+                  (landed - from) *
+                      math.min(1.0, t / (state.bonus[team] == 0 ? 1 : .75))
+              : landed + (to - landed) * ((t - .75) / .25);
       final i = walk.floor().clamp(0, boardSquares - 1);
       final j = math.min(boardSquares - 1, i + 1);
       final at = Offset.lerp(centre(i), centre(j), walk - i)! +
@@ -126,8 +65,8 @@ class BoardPainter extends CustomPainter {
           move < 1 ? (math.sin(walk * math.pi).abs()) * side * .18 : 0.0;
       // The first team stands in front, so both can be seen on one square.
       final ground = at + Offset(0, side * (team == 0 ? .44 : .2));
-      final left = (i ~/ _cols).isOdd; // the path winds: every other row back
-      _pawn(c, team, ground, hop, side / 185, walk * 6, left);
+      final left = board.looksLeft(i);
+      _pawn(c, team, ground, hop, side / 172, walk * 6, left);
     }
   }
 
@@ -157,12 +96,72 @@ class BoardPainter extends CustomPainter {
         roll,
         clock,
         RideMood.normal,
-        style: CharStyle.vintage);
+        style: CharStyle.naive);
     c.restore();
   }
 
   @override
   bool shouldRepaint(BoardPainter old) => true;
+}
+
+/// The die. While [spin] is over 0 it tumbles in the air; then it lands on
+/// [value]. With no value it shows a question mark.
+class DiePainter extends CustomPainter {
+  const DiePainter(this.value, this.spin, this.clock, this.dot,
+      {this.calling = false});
+
+  final int value;
+  final double spin, clock;
+  final Color dot;
+
+  /// Someone has to roll it: it wobbles to be noticed.
+  final bool calling;
+
+  static const _dots = [
+    <Offset>[],
+    [Offset.zero],
+    [Offset(-1, -1), Offset(1, 1)],
+    [Offset(-1, -1), Offset.zero, Offset(1, 1)],
+    [Offset(-1, -1), Offset(1, -1), Offset(-1, 1), Offset(1, 1)],
+    [Offset(-1, -1), Offset(1, -1), Offset.zero, Offset(-1, 1), Offset(1, 1)],
+    [
+      Offset(-1, -1),
+      Offset(1, -1),
+      Offset(-1, 0),
+      Offset(1, 0),
+      Offset(-1, 1),
+      Offset(1, 1)
+    ],
+  ];
+
+  @override
+  void paint(Canvas c, Size size) {
+    final side = size.shortestSide * .68;
+    final tumbling = spin > 0;
+    final up = tumbling ? math.sin(spin * math.pi).abs() * side * .2 : 0.0;
+    c.save();
+    c.translate(size.width / 2, size.height / 2 - up);
+    c.rotate(tumbling
+        ? spin * 9
+        : calling
+            ? math.sin(clock * 7) * .12
+            : 0);
+    card(c, Rect.fromCenter(center: Offset.zero, width: side, height: side),
+        Vint.paperLight,
+        radius: side * .2, edge: 3, drop: tumbling ? 0 : side * .07);
+    final face =
+        tumbling ? 1 + (spin * 13).floor() % 6 : value.clamp(0, 6).toInt();
+    if (face == 0) {
+      label(c, '?', Offset.zero, side * .7, dot);
+    }
+    for (final d in _dots[face]) {
+      c.drawCircle(d * side * .26, side * .1, Paint()..color = dot);
+    }
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(DiePainter old) => true;
 }
 
 /// A sheet of old paper behind everything.

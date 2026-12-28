@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'game.dart';
 import 'lessons.dart';
 import 'minigames_extra.dart';
+import 'minigames_group.dart';
 import 'painter.dart';
 import 'settings.dart';
 import 'strings.dart';
@@ -107,12 +108,16 @@ class MiniCtx {
       this.color,
       this.vehicle = 'scooter',
       this.age = 9,
+      this.friends = const [],
       String Function(String)? t})
       : t = t ?? ((k) => k);
   final String lang;
   final String animal;
   final int? color;
   final String vehicle;
+
+  /// The others in the room, for the games about them.
+  final List<({String name, Look look})> friends;
 
   /// Who the game is for: 9-year-olds or 13-year-olds. Every minigame has
   /// an easier and a harder level.
@@ -147,6 +152,15 @@ abstract class MiniGame {
   void update(double dt);
   void key(String k);
 
+  /// The mouse, on the same sheet as [draw]: 'down', 'move' with the button
+  /// down, 'up', or 'hover'.
+  void pointer(String kind, Offset at) {}
+
+  double _scale = 1;
+
+  /// The mouse at [at] on the screen area that [paint] fills.
+  void touch(String kind, Offset at) => pointer(kind, at / _scale);
+
   /// Draws on a sheet [w] wide and [high] tall.
   void draw(Canvas c, double w);
 
@@ -159,7 +173,7 @@ abstract class MiniGame {
 
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
-    final k = size.height / high;
+    final k = _scale = size.height / high;
     final w = size.width / k;
     c.save();
     c.clipRect(Offset.zero & size);
@@ -194,6 +208,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'anagram': AnagramMini.new,
   'quiz': QuizMini.new,
   ...extraMinis,
+  ...groupMinis,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,

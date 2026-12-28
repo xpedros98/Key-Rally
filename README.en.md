@@ -6,8 +6,9 @@ A team board game to play in class, made with Flutter. The teacher opens a
 room, the pupils join from their own computers and pick a character, and
 when the teacher gives the start two teams are made at random. Each round is
 a minigame (typing, sums, memory, reflexes...) that everyone plays on their
-own screen; the team with the better average moves further on the board. A
-game of 8 rounds lasts about an hour.
+own screen; the team with the better average moves further on the board.
+The first team to reach the end wins; a game usually has about 11 minigames
+and lasts about an hour.
 
 The game opens in Catalan. The flag button changes the language:
 Català → Español → English.
@@ -29,16 +30,21 @@ Català → Español → English.
    types the key and sees the address the pupils must open.
 2. **The pupils** open `https://<user>.github.io/<repository>/`, type their
    name, pick a character, a ride and a colour, and press **Join!**. They
-   wait in the room, where they see who else is there.
-3. The teacher chooses the rounds, the minutes per minigame and the level
-   (age 9 or 13) and presses **Start the game**.
+   wait in the room, where they see who else is there and, meanwhile, make
+   a dinosaur in a space suit jump across a moon with the space bar.
+3. The teacher chooses the most rounds there can be, the minutes per
+   minigame and the level (age 9 or 13) and presses **Start the game**.
 4. **Two teams** come out at random, as even as the numbers allow. The
    teacher can shuffle them again.
-5. In each round: the board says which minigame is next, the instructions
-   show with a countdown, everyone plays at once, the results show and the
-   pawns move on the board.
-6. After the last round the team that got furthest wins, and the best
-   players are shown.
+5. The board says welcome and shows the Enter key: when everyone has pressed
+   it (or clicked on it), the game starts. The teacher can start it anyway.
+6. A short **opening minigame**, a minute at most, only decides which team
+   rolls first.
+7. In each round: both teams **roll the die** and move, and then a
+   **minigame** is played. The square where the last pawn stops decides
+   which one.
+8. The first team to reach the **END** wins. If the rounds run out first,
+   the team ahead wins. At the end the best players are shown.
 
 The teacher moves each step on with one big button, and can end a minigame
 early. Whoever arrives late joins the smaller team; whoever leaves stays on
@@ -61,21 +67,40 @@ press **Just run the game**.
 
 ## The board
 
-50 squares, from START to END, on an old-looking sheet. After each minigame:
+A meadow with a path of 50 stones, from START to END, and three wooden
+wheels that turn. The pieces are characters of the game: the top hat for the
+red team and the teapot for the blue team. In each round:
 
-- the team that wins the round moves 4 to 6 squares and the other 2 to 4
-  (in a draw, 3 to 5 each);
-- a **star** square (a tail wind) gives 2 more squares;
-- a **puddle** square takes 2 away.
+- one player of each team rolls a **die** (1 to 6): first the team that won
+  the last minigame, then the other;
+- the team moves what the die shows, **plus 2** if it won the last minigame,
+  or plus 1 each after a draw. The opening minigame gives no squares: it
+  only decides who rolls first;
+- a stone with a **golden star** (a tail wind) gives 2 more squares;
+- a stone with a **puddle** takes 2 away;
+- the square where the last pawn stops decides the next minigame. Every game
+  deals the minigames over the board in a different order, and none repeats
+  while there are others left.
+
+The rounds are a **maximum** (12 by default, up to 20): a game usually ends
+after about 11 minigames, when a team reaches the END.
+
+The turns with the die go round: everyone on a team rolls once before
+anyone rolls again. The number is decided on the teacher's page. The teacher
+can roll for someone, and the die rolls by itself after 25 seconds (4 if
+that player is disconnected), so the game never gets stuck.
 
 A team's score in each round is the **average** of its players, so having
 one more player is no advantage.
 
 ## The minigames
 
-Each game picks a few at random from all there are, with no repeats, and
-tries not to repeat those of the game before. All are played with the
-keyboard and all have two levels: age 9 and age 13.
+In each round, the square where the last pawn stops decides the minigame,
+so every game plays different ones in a different order, with no repeats
+while there are others left. Most are played with the
+keyboard and a few with the mouse. They have two levels: age 9 and age 13.
+
+### Each on their own screen
 
 | Minigame | How to play |
 | --- | --- |
@@ -88,8 +113,26 @@ keyboard and all have two levels: age 9 and age 13.
 | Jumbled letters | Type the hidden word |
 | Quick question | Pick the answer with 1, 2, 3 or 4; the faster, the more points |
 
+| Find your friend | Somebody from the class hides in the crowd: find them and click on them |
+| Stop the clock | The clock hides: count in your head and press Space on the second you are asked for |
+
 There are eight more in `lib/minigames_extra.dart`. Everyone gets exactly
 the same game (the same sums, words and obstacles), so the game is fair.
+
+### The whole class at once
+
+In these, all the players share one game: the pupils send their moves and
+the rules run on the teacher's page (`lib/group.dart`). Each needs a least
+number of players.
+
+| Minigame | How to play | Players |
+| --- | --- | --- |
+| The hot bomb | Type words together to throw the bomb to the other team before it goes off | 2 |
+| Tug of war | Press ← and → to the beat, all together | 2 |
+| Battleships | Attack the other team's sea together: type a square, like B4, or click on it | 2 |
+| Treasure thieves | Pick a chest in secret; if two or more pick the same one, you share the treasure | 3 |
+| Think alike | Pick what you think most of your team will pick, no talking | 4 |
+| Draw it! | One player of each team draws with the mouse and the others type what it is | 4 |
 
 ## Running and publishing
 
@@ -145,7 +188,9 @@ serious competition.
 | To change | Edit |
 | --- | --- |
 | Board squares and special squares | `boardSquares` and `squareKind` in `lib/party.dart` |
-| How far each team moves | `_settle` in `lib/party.dart` |
+| How far each team moves | `roll` and `extra` in `lib/party.dart` |
+| Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
+| Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
 | Seconds of instructions before each minigame | `introSeconds` in `lib/party.dart` |
 | Add a minigame | a class that extends `MiniGame` and a line in `minis`, in `lib/minigames.dart`, plus the texts `m_name` and `h_name` |
 | Board game texts | `lib/party_strings.dart`, in every language |
@@ -160,10 +205,14 @@ serious competition.
 | `lib/main.dart` | The screens: joining, waiting room, teams, board, results and the teacher's controls |
 | `lib/party.dart` | The rules of the game: room, teams, rounds, board, and how teacher and pupils talk |
 | `lib/party_supabase.dart` | The link to Supabase Realtime |
-| `lib/board.dart` | The drawing of the board |
-| `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames |
+| `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the pieces, and the meadow with its wooden wheels |
+| `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
+| `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
 | `lib/party_strings.dart` | The board game's texts |
-| `lib/game.dart`, `lib/painter.dart` | The typing race (now a minigame) and the characters |
+| `lib/game.dart`, `lib/painter.dart` | The typing race (now a minigame) and the animals |
+| `lib/characters.dart` | The characters that are things (hat, boot, teapot, robot, cactus, train) and the drawing styles |
+| `lib/welcome.dart` | The welcome on the board and the picture of the Enter key |
+| `lib/space.dart` | The galaxy of the first screens and the waiting room's dinosaur |
 | `lib/lessons.dart`, `lib/words.dart` | Sums and word lists |
 | `lib/settings.dart` | What each computer keeps: name, character, language |
 | `tool/preview_party.dart` | A test game with bots |

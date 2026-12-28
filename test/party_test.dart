@@ -62,16 +62,20 @@ void main() {
     final s = pupils.last.state!;
     expect((s.team(0).length - s.team(1).length).abs(), 1);
     expect(s.team(0).length + s.team(1).length, 7);
-    expect(s.picked.length, 8);
-    expect(s.picked.toSet().length, math.min(8, minis.length));
+    // A minigame on every square, all of them somewhere on the board.
+    expect(s.picked.length, boardSquares);
+    expect(s.picked.toSet(), minis.keys.toSet());
   });
 
   test('a whole game: eight rounds, the board, a winner', () async {
     final (host, pupils) = await room(4);
     host
       ..setMinutes(.5)
+      ..setRounds(8)
       ..next(); // teams
-    host.state.picked = List.filled(8, 'maths');
+    host.state
+      ..picked = List.filled(8, 'maths')
+      ..game = 'maths';
     host.next(); // board
     for (var round = 0; round < 8; round++) {
       expect(host.state.phase, Phase.board);
@@ -91,8 +95,17 @@ void main() {
       expect(host.state.avg(1), 0);
       host.next(); // back to the board, the pawns move
       expect(host.state.win, 0);
-      expect(host.state.steps[0], inInclusiveRange(4, 6));
-      expect(host.state.steps[1], inInclusiveRange(2, 4));
+      expect(host.state.rolling, isTrue);
+      for (var i = 0; i < 2; i++) {
+        pupils.firstWhere((p) => p.canRoll).roll();
+        tickAll(host, pupils, rollRest + .1);
+      }
+      expect(host.state.rolling, isFalse);
+      // The opening one gives nothing but the first roll.
+      final plus = round == 0 ? 0 : 2;
+      expect(host.state.steps[0], inInclusiveRange(1 + plus, 6 + plus));
+      expect(host.state.steps[1], inInclusiveRange(1, 6));
+      host.state.pos = [round + 2, round]; // nobody gets to the end yet
     }
     expect(host.state.lastRoundDone, isTrue);
     expect(host.state.pos[0], greaterThan(host.state.pos[1]));
@@ -106,8 +119,9 @@ void main() {
   test('the teacher can end a minigame early and the scores still count',
       () async {
     final (host, pupils) = await room(2);
+    host.next();
+    host.state.game = 'maths';
     host
-      ..next()
       ..next()
       ..next()
       ..next(); // skips the instructions
@@ -154,13 +168,20 @@ void main() {
     final host = PartyHost(LocalHub().link(), random: math.Random(1))..open();
     host.state
       ..picked = ['maths']
-      ..rounds = 1
+      ..round = 1
       ..phase = Phase.results
-      ..pos = [boardSquares - 2, 0];
-    host.next();
-    expect(host.state.pos[0], boardSquares - 1); // never past the end
-    final landed = host.state.pos[1] - host.state.bonus[1];
-    expect(host.state.bonus[1],
+      ..pos = [0, boardSquares - 2];
+    host
+      ..next()
+      ..state.first = 0
+      ..next()
+      ..tick(rollRest)
+      ..next();
+    expect(host.state.rolling, isFalse);
+    expect(host.state.pos[1], boardSquares - 1); // never past the end
+    expect(host.state.lastRoundDone, isTrue);
+    final landed = host.state.pos[0] - host.state.bonus[0];
+    expect(host.state.bonus[0],
         switch (squareKind(landed)) { 1 => 2, 2 => -2, _ => 0 });
   });
 
@@ -206,13 +227,24 @@ void main() {
   });
 
   test('a new game prefers the minigames the last one did not use', () async {
-    final (host, _) = await room(2);
-    host.setRounds((minis.length / 2).floor());
-    host.next();
-    final first = host.state.picked.toSet();
+    final (host, _) = await room(4);
+    List<String> game() {
+      host
+        ..setRounds(10)
+        ..next();
+      while (host.state.played.length < 10) {
+        host.state.pos = [0, 0]; // nobody gets to the end
+        host
+          ..next()
+          ..tick(rollRest);
+      }
+      return host.state.played;
+    }
+
+    final first = game().toSet();
+    expect(first.length, 10); // no repeats
     host.newGame();
-    host.next();
-    expect(host.state.picked.toSet().intersection(first), isEmpty);
+    expect(game().toSet().intersection(first), isEmpty);
   });
 
   test('the older level asks harder sums', () {
@@ -226,6 +258,19 @@ void main() {
       expect(int.parse(answer), greaterThanOrEqualTo(0));
     }
     expect(big, greaterThan(100));
+  });
+
+  test('a big class talks more slowly, to stay under the server limit', () {
+    // Messages a second: the teacher's state reaches everyone, and each
+    // player's batch of moves counts twice.
+    double load(int n) => n / stateBeat(n) + 2 * n / moveBeat(n);
+    for (var n = 1; n <= 60; n++) {
+      expect(load(n), lessThan(80), reason: '$n players');
+    }
+    expect(stateBeat(6), .4); // a small group keeps the quick pace
+    expect(moveBeat(6), .4);
+    expect(stateBeat(30), closeTo(.67, .01));
+    expect(moveBeat(30), 2);
   });
 
   test('the same seed gives everyone the same game', () {
@@ -296,7 +341,7 @@ void main() {
     expect(find.text('Els equips'), findsOneWidget);
     host.next();
     await tester.pump();
-    expect(find.textContaining('Ronda 1 de 8'), findsOneWidget);
+    expect(find.text('Prem ENTER per començar!'), findsOneWidget);
     host
       ..next()
       ..next();
