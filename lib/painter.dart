@@ -991,12 +991,12 @@ class ScenePainter extends CustomPainter {
   void _scene(Canvas c, double w, double h) {
     final menu = game.mode == Mode.menu;
     final clock = game.clock;
-    final off = menu ? game.cruise : game.position * _unit;
+    final off = menu ? game.cruise : game.travel * _unit;
     final gy = h - 92; // where the ground starts
 
     final light = _lightAt(clock);
-    // How fast it feels: 0 standing still, 1 at a good typing pace.
-    final v = (game.speed / 3.5).clamp(0.0, 2.0).toDouble();
+    // How fast it feels: a little when cruising, 1 at a good typing pace.
+    final v = game.feel;
     final boosted = !menu && (game.turbo > 0 || game.rocket > 0);
 
     c.save();
@@ -1268,8 +1268,15 @@ class ScenePainter extends CustomPainter {
     on.sort((a, b) => a.$3.compareTo(b.$3)); // back lane first
     for (final (r, x, y) in on) {
       final look = lookOf(r.look, r.color, r.vehicle);
-      drawRider(c, look, x, y, .8 * s, r.pos * _unit / 16,
-          clock + r.id.hashCode % 7, RideMood.normal);
+      drawRider(
+          c,
+          look,
+          x,
+          y,
+          .8 * s,
+          (r.pos + game.travel - game.position) * _unit / 16,
+          clock + r.id.hashCode % 7,
+          RideMood.normal);
     }
     for (final (r, x, y) in on) {
       _tag(c, r.name, x - 8 * s, y - 165 * .8 * s);
@@ -1303,7 +1310,10 @@ class ScenePainter extends CustomPainter {
         : game.rivalPosition - game.position;
     final rx = px + gap * _unit;
     if (rx > -120 && rx < w + 120) {
-      final roll = (menu ? game.cruise : game.rivalPosition * _unit) / 16;
+      final roll = (menu
+              ? game.cruise
+              : (game.rivalPosition + game.travel - game.position) * _unit) /
+          16;
       drawRider(
           c, look, rx, gy + 30, .88 * s, roll, clock + 1, RideMood.normal);
     } else {

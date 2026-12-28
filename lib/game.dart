@@ -32,6 +32,10 @@ class Rider {
 const rivals = [Rival('frog', 80), Rival('rabbit', 140), Rival('owl', 230)];
 const distances = [90, 160, 260];
 const lettersForTurbo = 25;
+
+/// Letters a second the scenery rolls by on its own during a race, typing
+/// or not, so the ride never stands still.
+const cruiseSpeed = 3.0;
 const turboSeconds = 5.0;
 const turboBoost = 1.6;
 
@@ -91,6 +95,12 @@ class Game extends ChangeNotifier {
   double position = 0; // where the scooter is drawn
   double target = 0; // where typing has taken it
   double speed = 0; // letters a second, smoothed: how fast it feels
+  double travel = 0; // how far the scenery has rolled, in letters
+  double _roll = 0; // 0 standing at the line, 1 cruising
+
+  /// How fast it feels: a little when just cruising, 1 at a good typing
+  /// pace, more with a turbo or a rocket.
+  double get feel => ((speed + _roll * 1.2) / 3.5).clamp(0.0, 2.0).toDouble();
   double plane = 0; // seconds of flight left
   double _pace = 0; // letters a second lately, typed or flown
   double _lastTarget = 0;
@@ -317,7 +327,7 @@ class Game extends ChangeNotifier {
   void _reset() {
     length = distances[settings.distance];
     rival = rivals[_random.nextInt(rivals.length)];
-    speed = _pace = _lastTarget = 0;
+    speed = _pace = _lastTarget = travel = _roll = 0;
     position = target = rivalPosition = time = charge = turbo = skid = 0;
     index = correct = wrong = streak = bestStreak = 0;
     accentPressed = '';
@@ -380,6 +390,8 @@ class Game extends ChangeNotifier {
       case Mode.finished:
         _sinceFinish += dt;
         speed *= math.max(0.0, 1 - dt * 3); // rolls to a stop
+        _roll *= math.max(0.0, 1 - dt * 1.5);
+        travel += (_roll * cruiseSpeed + speed) * dt;
         break;
       case Mode.paused:
         break;
@@ -406,14 +418,18 @@ class Game extends ChangeNotifier {
       if (dt > 0) speed = math.min(40.0, step / dt);
     } else if (dt > 0) {
       // The ride glides at your typing pace instead of lurching forward on
-      // every letter: it keeps rolling between keys and eases to a stop.
+      // every letter: a right key is a gentle push that builds up and fades,
+      // never a jump.
       _pace += ((target - _lastTarget) / dt - _pace) * math.min(1.0, dt / 1.8);
       _lastTarget = target;
       final want =
-          (_pace + (target - position) * 1.5).clamp(0.0, 40.0).toDouble();
-      speed += (want - speed) * math.min(1.0, dt * 6);
+          (_pace + (target - position) * .8).clamp(0.0, 40.0).toDouble();
+      speed += (want - speed) * math.min(1.0, dt * 2.5);
       position += speed * dt;
     }
+    // The scenery keeps rolling at a steady pace, and typing adds to it.
+    _roll += (1 - _roll) * math.min(1.0, dt * 1.2);
+    travel += (_roll * cruiseSpeed + speed) * dt;
     flashTime = math.max(0.0, flashTime - dt);
     while (target >= boxAt(nextBox)) {
       nextBox++;
