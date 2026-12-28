@@ -7,8 +7,8 @@ obre una sala, els alumnes hi entren des del seu ordinador i trien
 personatge, i quan el mestre dona la sortida es formen dos equips a l'atzar.
 Cada ronda és un minijoc (mecanografia, càlcul, memòria, reflexos...) que
 cadascú juga a la seva pantalla; l'equip que treu més bona mitjana avança
-més caselles al taulell. Guanya el primer equip que arriba a la meta; una
-partida sol tenir uns 11 minijocs i durar prop d'una hora.
+la casella que s'hi jugava. Guanya el primer equip que arriba a la meta;
+una partida sol tenir uns 19 minijocs curts i durar prop d'una hora.
 
 El joc s'obre en català. El botó de la bandera canvia l'idioma:
 Català → Español → English.
@@ -39,17 +39,21 @@ Català → Español → English.
 5. El taulell dona la benvinguda i mostra la tecla Enter: quan tothom l'ha
    premuda (o hi ha clicat), comença la partida. El mestre la pot començar
    igualment.
-6. Un **minijoc d'obertura** curt, d'un minut com a molt, decideix només
-   quin equip tira primer.
-7. A cada ronda: els dos equips **tiren el dau** i avancen, i després es
-   juga un **minijoc**. La casella on s'atura l'últim peó decideix quin.
-8. Guanya el primer equip que arriba a la **META**. Si s'acaben les rondes
-   abans, guanya l'equip que va al davant. Al final es mostren els millors
-   jugadors.
+6. Un **minijoc d'obertura** curt, d'un minut com a molt, decideix quin
+   equip tira primer.
+7. A cada ronda **un equip tira el dau** (un equip cada vegada) i avança
+   fins a una casella: es juga **el minijoc d'aquella casella**. Qui el
+   guanya es queda la casella.
+8. Guanya el primer equip que arriba a la **META** amb el número exacte i
+   hi guanya el minijoc. Si s'acaben les rondes abans, guanya l'equip que
+   va al davant. Al final es mostren els millors jugadors.
 
-El mestre fa avançar cada pas amb un sol botó gros, i pot acabar un minijoc
-abans d'hora. Qui arriba tard entra a l'equip que té menys jugadors; qui
-marxa continua al seu equip, marcat com a absent.
+A partir del pas 5 **la partida avança sola**: els resultats, el taulell,
+les instruccions i els minijocs passen pel seu compte, i el dau es tira sol
+si algú triga massa. El mestre només dona la sortida; el botó gros continua
+allà per si vol anar més de pressa o acabar un minijoc abans d'hora. Qui
+arriba tard entra a l'equip que té menys jugadors; qui marxa continua al
+seu equip, marcat com a absent.
 
 ## La pàgina del mestre
 
@@ -68,31 +72,34 @@ vol dirigir, prem **Només dirigir la partida**.
 
 ## El taulell
 
-Un prat amb un camí de 50 pedres, de la SORTIDA a la META, i tres rodes de
+Un prat amb un camí de 40 pedres, de la SORTIDA a la META, i tres rodes de
 fusta que giren. Les peces són personatges del joc: el barret de copa per a
-l'equip vermell i la tetera per a l'equip blau. A cada ronda:
+l'equip vermell i la tetera per a l'equip blau. Cada pedra té un minijoc.
+A cada ronda:
 
-- un jugador de cada equip tira un **dau** (de l'1 al 6): primer l'equip
-  que ha guanyat l'últim minijoc i després l'altre;
-- l'equip avança el que surt al dau, **més 2** si ha guanyat l'últim
-  minijoc, o més 1 cadascun si han empatat. El minijoc d'obertura no dona
-  caselles: només decideix qui tira primer;
-- una pedra amb una **estrella daurada** (vent a favor) dona 2 caselles més;
-- una pedra amb un **bassal** en treu 2;
-- la casella on s'atura l'últim peó decideix el minijoc que ve. Cada partida
-  reparteix els minijocs pel taulell d'una manera diferent, i no se'n
+- tira el dau (de l'1 al 6) un jugador de l'equip a qui toca; els equips
+  tiren un cop cadascun, i dins de cada equip tothom tira un cop abans que
+  ningú repeteixi. Abans de tirar es veu quin minijoc portaria cada cara
+  del dau, a sota del taulell i amb banderetes numerades sobre les pedres;
+- l'equip avança fins a la casella que ha sortit i **es juga el minijoc
+  d'aquella casella**;
+- **qui guanya el minijoc es queda la casella**: si guanya l'equip que ha
+  tirat, s'hi queda; si perd, torna on era i l'altre equip salta a la
+  casella (si la té més endavant que la seva). Un empat és per a qui ha
+  tirat;
+- a la META només s'hi arriba amb el **número exacte**: si el dau es passa,
+  l'equip es queda on és i tira l'altre. Un cop a la META, encara cal
+  guanyar-hi el minijoc;
+- una casella on ja s'ha jugat rep un minijoc nou, de manera que no se'n
   repeteix cap mentre en quedin d'altres.
 
-Les rondes són un **màxim** (12 per defecte, fins a 20): una partida sol
-acabar en uns 11 minijocs, quan un equip arriba a la META.
+El número del dau es decideix a la pàgina del mestre. El mestre pot tirar
+per algú, i el dau es tira sol al cap de 25 segons (4 si aquell jugador
+s'ha desconnectat). Les rondes són un **màxim** (30 per defecte): una
+partida sol tenir uns 19 minijocs d'un minut i mig, prop d'una hora.
 
-Els torns del dau roden: tothom d'un equip tira un cop abans que ningú
-repeteixi. El número es decideix a la pàgina del mestre. El mestre pot tirar
-per algú, i el dau es tira sol al cap de 25 segons (4 si aquell jugador s'ha
-desconnectat), perquè la partida no s'encalli.
-
-La puntuació d'un equip a cada ronda és la **mitjana** dels seus jugadors,
-de manera que tenir un jugador més no dona avantatge.
+La puntuació d'un equip a cada minijoc és la **mitjana** dels seus
+jugadors, de manera que tenir un jugador més no dona avantatge.
 
 ## Els minijocs
 
@@ -108,8 +115,9 @@ juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
 | --- | --- |
 | Cursa de teclat | Escriu les paraules; cada lletra correcta et fa avançar. Espai: turbo |
 | Càlcul llampec | Escriu el resultat de cada operació |
-| Pluja de lletres | Prem cada lletra abans que toqui a terra |
+| Pluja de lletres | Prem cada lletra abans que caigui: les que cauen esquitxen i van omplint la pantalla d'aigua |
 | Salta troncs | Espai per saltar |
+| La pagoda | Espai quan el pis és just a sobre: no té sostre, puja tant com aguanti |
 | Memòria de fletxes | Repeteix la seqüència amb les fletxes |
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |
 | Lletres barrejades | Escriu la paraula amagada |
@@ -207,7 +215,9 @@ bé per a una classe, no per a una competició seriosa.
 | Per canviar | Edita |
 | --- | --- |
 | Caselles del taulell i caselles especials | `boardSquares` i `squareKind` a `lib/party.dart` |
-| Quant avança cada equip | `roll` i `extra` a `lib/party.dart` |
+| Quant avança cada equip i qui es queda la casella | `roll` i `_settle` a `lib/party.dart` |
+| Quant duren els resultats i el taulell abans de seguir sols | `resultsSeconds` i `boardSeconds` a `lib/party.dart` |
+| Minijocs que duren menys que els altres | `shortGames` a `lib/party.dart` |
 | Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
 | Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
 | Segons d'instruccions abans de cada minijoc | `introSeconds` a `lib/party.dart` |

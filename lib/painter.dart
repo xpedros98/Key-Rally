@@ -114,8 +114,8 @@ void _oval(Canvas c, Color color, double x, double y, double rx,
 void _rect(Canvas c, Color color, double x, double y, double w, double h,
     [double r = 0]) {
   c.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h).inflate(_edge),
-          Radius.circular(r + _edge)),
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y, w, h).inflate(_edge), Radius.circular(r + _edge)),
       Paint()..color = _tone(color));
 }
 
@@ -131,18 +131,18 @@ void _stroke(Canvas c, Color color, double width, Path p) {
   // Whiskers and the like are ink already: an outline would clog them.
   if (_inking && width > 0 && width <= 2.5) return;
   c.drawPath(
-    p,
-    Paint()
-      ..color = _tone(color)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width + _edge * 2
-      ..strokeJoin = _inking ? StrokeJoin.round : StrokeJoin.miter
-      ..strokeCap = StrokeCap.round);
+      p,
+      Paint()
+        ..color = _tone(color)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width + _edge * 2
+        ..strokeJoin = _inking ? StrokeJoin.round : StrokeJoin.miter
+        ..strokeCap = StrokeCap.round);
 }
 
 /// One coat of a character: its outline or its colours. See [drawRider].
-void _paintRider(Canvas c, Look o, double x, double y, double scale, double roll,
-    double clock, RideMood mood) {
+void _paintRider(Canvas c, Look o, double x, double y, double scale,
+    double roll, double clock, RideMood mood) {
   c.save();
   c.translate(x, y);
   c.scale(scale);

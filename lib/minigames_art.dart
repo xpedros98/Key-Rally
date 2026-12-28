@@ -100,7 +100,11 @@ void _egypt(Canvas c, double w) {
   _wash(c, w, const [Color(0xFFF6C76B), Color(0xFFF9E3AE), Color(0xFFEBC27A)]);
   c.drawCircle(Offset(w / 2, 90), 74, _fill(const Color(0xFFE4572E)));
   // The pyramids: one side in the sun, the other in shadow.
-  for (final p in [(.2, 150.0, 330.0), (.84, 120.0, 390.0), (.62, 230.0, 220.0)]) {
+  for (final p in [
+    (.2, 150.0, 330.0),
+    (.84, 120.0, 390.0),
+    (.62, 230.0, 220.0)
+  ]) {
     final top = Offset(w * p.$1, p.$2);
     c.drawPath(
         Path()
@@ -160,8 +164,8 @@ void papyrusSheet(Canvas c, Rect r) {
   final p = Path()..moveTo(r.left, r.top);
   p.lineTo(r.right, r.top);
   for (var i = 1; i <= 18; i++) {
-    p.lineTo(r.right - (i.isOdd ? 0 : 4 + _hash(i) * 7),
-        r.top + r.height * i / 18);
+    p.lineTo(
+        r.right - (i.isOdd ? 0 : 4 + _hash(i) * 7), r.top + r.height * i / 18);
   }
   p.lineTo(r.left, r.bottom);
   for (var i = 17; i >= 0; i--) {
@@ -174,8 +178,8 @@ void papyrusSheet(Canvas c, Rect r) {
   c.save();
   c.clipPath(p);
   for (var x = r.left; x < r.right; x += 17) {
-    c.drawRect(Rect.fromLTWH(x, r.top, 8, r.height),
-        _fill(Art.reed.withAlpha(26)));
+    c.drawRect(
+        Rect.fromLTWH(x, r.top, 8, r.height), _fill(Art.reed.withAlpha(26)));
   }
   for (var y = r.top; y < r.bottom; y += 15) {
     c.drawRect(
@@ -254,8 +258,12 @@ void _countryside(Canvas c, double w) {
   c.drawCircle(sun, 46, _fill(_Naive.sun));
   c.drawCircle(sun + const Offset(-14, -6), 5, _fill(_Naive.ink));
   c.drawCircle(sun + const Offset(14, -6), 5, _fill(_Naive.ink));
-  c.drawArc(Rect.fromCenter(center: sun + const Offset(0, 6), width: 30, height: 22),
-      .3, 2.5, false, _line(_Naive.ink, 3.5));
+  c.drawArc(
+      Rect.fromCenter(center: sun + const Offset(0, 6), width: 30, height: 22),
+      .3,
+      2.5,
+      false,
+      _line(_Naive.ink, 3.5));
   for (final p in [(.14, 80.0), (.42, 116.0), (.6, 58.0)]) {
     for (var i = 0; i < 4; i++) {
       c.drawCircle(Offset(w * p.$1 + i * 24, p.$2 + (i.isOdd ? -9 : 0)), 20,
@@ -303,8 +311,12 @@ void movingFields(Canvas c, double w, double floor, double travelled) {
   c.drawRect(Rect.fromLTWH(0, floor, w, 90), _fill(const Color(0xFFE79A4B)));
   c.drawRect(Rect.fromLTWH(0, floor, w, 7), _fill(_Naive.leaf));
   for (var i = (travelled / 64).floor(); i * 64 - travelled < w + 20; i++) {
-    _flower(c, Offset(i * 64 - travelled + _hash(i) * 30, floor + 34 + _hash(i + 9) * 28),
-        8, [_Naive.pink, _Naive.cloud, _Naive.red][i % 3]);
+    _flower(
+        c,
+        Offset(
+            i * 64 - travelled + _hash(i) * 30, floor + 34 + _hash(i + 9) * 28),
+        8,
+        [_Naive.pink, _Naive.cloud, _Naive.red][i % 3]);
   }
 }
 
@@ -316,7 +328,8 @@ void naiveLog(Canvas c, Rect r, bool hit) {
     c.drawLine(Offset(r.left + 7, y), Offset(r.left + 16, y),
         _line(const Color(0x66FFFFFF), 2));
   }
-  final top = Rect.fromCenter(center: r.topCenter, width: r.width + 4, height: 13);
+  final top =
+      Rect.fromCenter(center: r.topCenter, width: r.width + 4, height: 13);
   c.drawOval(top, _fill(const Color(0xFFF3CE93)));
   c.drawOval(top.deflate(3.5), _line(const Color(0xFFB97B45), 1.6));
 }
@@ -332,7 +345,12 @@ void _shards(Canvas c, Rect area, double size, int seed) {
       area.top + (y + (_hash(x * 13 + y * 41 + seed + 5) - .5) * .7) * size);
   for (var y = -1; y <= ny; y++) {
     for (var x = -1; x <= nx; x++) {
-      final q = [knot(x, y), knot(x + 1, y), knot(x + 1, y + 1), knot(x, y + 1)];
+      final q = [
+        knot(x, y),
+        knot(x + 1, y),
+        knot(x + 1, y + 1),
+        knot(x, y + 1)
+      ];
       final mid = (q[0] + q[1] + q[2] + q[3]) / 4;
       // Wide waves of colour, with a few pieces out of place.
       final wave =
@@ -345,8 +363,7 @@ void _shards(Canvas c, Rect area, double size, int seed) {
       void piece(List<Offset> pts) {
         final m = pts.reduce((a, b) => a + b) / pts.length.toDouble();
         c.drawPath(
-            Path()
-              ..addPolygon([for (final p in pts) m + (p - m) * .9], true),
+            Path()..addPolygon([for (final p in pts) m + (p - m) * .9], true),
             _fill(tone));
       }
 
@@ -366,7 +383,9 @@ void _brokenTiles(Canvas c, double w) {
   // A plaster panel in the middle, with soft corners, for the game.
   final panel = RRect.fromRectAndRadius(
       Rect.fromCenter(
-          center: Offset(w / 2, 225), width: math.min(w - 24, 500), height: 424),
+          center: Offset(w / 2, 225),
+          width: math.min(w - 24, 500),
+          height: 424),
       const Radius.circular(70));
   c.drawRRect(panel.inflate(7), _fill(Art.navy));
   c.drawRRect(panel, _fill(Art.plaster));
@@ -389,8 +408,8 @@ void tileSign(Canvas c, Rect r) {
 // ------------------------------------------------------------------ the desert
 
 void _desert(Canvas c, double w) {
-  c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high),
-      _fill(const Color(0xFFB4552F)));
+  c.drawRect(
+      Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(const Color(0xFFB4552F)));
   for (var i = 0; i < 160; i++) {
     c.drawCircle(Offset(_hash(i) * w, _hash(i + 300) * MiniGame.high),
         1 + _hash(i + 600) * 2.4, _fill(const Color(0x40601F10)));
@@ -440,11 +459,9 @@ void wovenLanes(Canvas c, double x0, double lw, int lanes, double slide) {
   for (var l = 0; l < lanes; l++) {
     final r = Rect.fromLTWH(x0 + l * lw, 0, lw, MiniGame.high);
     c.drawRect(
-        r,
-        _fill(l.isEven ? const Color(0xFFEBCF9B) : const Color(0xFFF6E3BC)));
+        r, _fill(l.isEven ? const Color(0xFFEBCF9B) : const Color(0xFFF6E3BC)));
     for (var y = slide % 90 - 90; y < MiniGame.high + 20; y += 90) {
-      c.drawPath(
-          _chakana(Offset(r.center.dx, y + (l.isEven ? 0 : 45)), 15),
+      c.drawPath(_chakana(Offset(r.center.dx, y + (l.isEven ? 0 : 45)), 15),
           _fill(_Inca.all[l % 4].withAlpha(46)));
     }
     if (l > 0) {
@@ -471,8 +488,10 @@ void thornStone(Canvas c, Offset at) {
   c.drawCircle(at, 15, _fill(_Inca.plum));
   // Cross eyes, so it does not look like something to catch.
   for (final s in [-6.0, 6.0]) {
-    c.drawLine(at + Offset(s - 3, -5), at + Offset(s + 3, 1), _line(_Inca.wool, 2.2));
-    c.drawLine(at + Offset(s + 3, -5), at + Offset(s - 3, 1), _line(_Inca.wool, 2.2));
+    c.drawLine(
+        at + Offset(s - 3, -5), at + Offset(s + 3, 1), _line(_Inca.wool, 2.2));
+    c.drawLine(
+        at + Offset(s + 3, -5), at + Offset(s - 3, 1), _line(_Inca.wool, 2.2));
   }
 }
 
@@ -497,8 +516,7 @@ void _greekKey(Canvas c, double w, double y, double h) {
 }
 
 void _vase(Canvas c, double w) {
-  c.drawRect(
-      Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(Art.terracotta));
+  c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(Art.terracotta));
   c.drawRect(
       Rect.fromLTWH(0, 0, w, MiniGame.high),
       Paint()
@@ -532,9 +550,11 @@ void _vase(Canvas c, double w) {
     c.drawRect(Rect.fromLTWH(x - 21, 142, 42, 10), _fill(Art.black));
     c.drawRect(Rect.fromLTWH(x - 20, 342, 40, 10), _fill(Art.black));
     for (final y in [222.0, 300.0]) {
-      c.drawLine(Offset(x - 34, y), Offset(x + 34, y), _line(Art.terracotta, 3));
+      c.drawLine(
+          Offset(x - 34, y), Offset(x + 34, y), _line(Art.terracotta, 3));
     }
-    c.drawLine(Offset(x - 28, 262), Offset(x + 28, 262), _line(Art.terracotta, 2.5));
+    c.drawLine(
+        Offset(x - 28, 262), Offset(x + 28, 262), _line(Art.terracotta, 2.5));
     for (var i = -2; i <= 2; i++) {
       for (final h in [-1, 1]) {
         c.save();
@@ -569,8 +589,8 @@ void _fair(Canvas c, double w) {
     final a = i * math.pi / 5 + .2;
     final o = hub + Offset(math.cos(a), math.sin(a)) * 108;
     c.drawLine(hub, o, _line(_Naive.cloud, 3));
-    c.drawCircle(
-        o, 15, _fill([_Naive.sun, _Naive.pink, const Color(0xFF2F55A4)][i % 3]));
+    c.drawCircle(o, 15,
+        _fill([_Naive.sun, _Naive.pink, const Color(0xFF2F55A4)][i % 3]));
     c.drawCircle(o, 5, _fill(_Naive.cloud));
   }
   c.drawCircle(hub, 13, _fill(_Naive.sun));
@@ -588,14 +608,17 @@ void _fair(Canvas c, double w) {
           ], true),
         _fill(col));
     c.drawPath(
-        Path()..addPolygon([Offset(x, 172), Offset(a, 270), Offset(b, 270)], true),
+        Path()
+          ..addPolygon([Offset(x, 172), Offset(a, 270), Offset(b, 270)], true),
         _fill(i.isEven ? _Naive.cloud : _Naive.red));
-    c.drawCircle(Offset(a + 14, 271), 14, _fill(i.isEven ? _Naive.sun : _Naive.pink));
+    c.drawCircle(
+        Offset(a + 14, 271), 14, _fill(i.isEven ? _Naive.sun : _Naive.pink));
   }
   c.drawLine(Offset(x, 172), Offset(x, 140), _line(_Naive.ink, 4));
   c.drawPath(
       Path()
-        ..addPolygon([Offset(x, 140), Offset(x + 34, 150), Offset(x, 162)], true),
+        ..addPolygon(
+            [Offset(x, 140), Offset(x + 34, 150), Offset(x, 162)], true),
       _fill(const Color(0xFF2F55A4)));
   // Strings of little flags.
   const flags = [

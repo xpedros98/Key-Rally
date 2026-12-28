@@ -46,12 +46,13 @@ void main() {
   test('only whoever has the turn rolls, and only once', () async {
     final (host, pupils) = await after(6);
     final s = host.state;
+    host.tick(3); // the pawns take their places
     expect(s.rolling, isTrue);
     expect(pupils.where((p) => p.canRoll).length, 1);
     for (final p in pupils.where((p) => !p.canRoll)) {
       p.roll();
       // Not even with a message made by hand.
-      p.link.sendUp({'id': p.id, 'roll': 1, 'turn': 2});
+      p.link.sendUp({'id': p.id, 'roll': 1, 'turn': s.round});
     }
     expect(s.rolled, 0);
     final one = pupils.firstWhere((p) => p.canRoll);
@@ -60,83 +61,112 @@ void main() {
       ..roll()
       ..roll()
       ..roll();
-    expect(s.rolled, 1);
+    // One roll a round: the team walks to its square and plays for it.
+    expect(s.rolling, isFalse);
+    expect(s.claim, team);
     expect(s.dice[team], inInclusiveRange(1, 6));
     expect(s.dice[1 - team], 0);
+    expect(s.pos[team], s.dice[team]);
+    expect(s.target, s.pos[team]);
     expect(s.pos[1 - team], 0);
-    // The other team is next, but not until the pawn has stopped.
-    final two = pupils.firstWhere((p) => p.canRoll);
-    expect(s.members[two.id]!.team, 1 - team);
-    two.roll();
-    expect(s.rolled, 1);
-    host.tick(rollRest);
-    two.roll();
-    expect(s.rolled, 2);
-    expect(s.rolling, isFalse);
+    expect(s.game, s.picked[s.target]);
+    expect(pupils.where((p) => p.canRoll), isEmpty);
   });
 
-  test('everyone rolls once before anyone rolls again', () async {
+  test('a team each time, and everyone rolls once before anyone again',
+      () async {
     final (host, pupils) = await after(6);
-    final who = <String>[];
-    for (var i = 0; i < 3; i++) {
-      if (i > 0) round(host);
-      for (var t = 0; t < 2; t++) {
-        final p = pupils.firstWhere((p) => p.canRoll);
-        who.add(p.id);
-        p.roll();
-        host.tick(rollRest);
-      }
+    final who = <String>[], teams = <int>[];
+    for (var i = 0; i < 6; i++) {
+      host.tick(3);
+      final p = pupils.firstWhere((p) => p.canRoll);
+      who.add(p.id);
+      teams.add(host.state.members[p.id]!.team);
+      p.roll();
+      round(host); // its minigame, over at once
     }
     expect(who.toSet().length, 6);
+    for (var i = 1; i < teams.length; i++) {
+      expect(teams[i], 1 - teams[i - 1]);
+    }
   });
 
-  test('the winners roll first and get two more squares', () async {
+  test('whoever wins the minigame keeps the square', () async {
     final (host, _) = await after(2);
-    host.state
-      ..phase = Phase.results
-      ..round = 1
-      ..members['p0']!.pts = 0
-      ..members['p1']!.pts = 90;
-    host.next();
     final s = host.state;
-    final w = s.members['p1']!.team;
-    expect(s.win, w);
-    expect(s.first, w);
-    host
-      ..roll()
-      ..tick(rollRest)
-      ..roll();
-    expect(s.steps[w], s.dice[w] + 2);
-    expect(s.steps[1 - w], s.dice[1 - w]);
+
+    /// A round: [roller] rolls, and [winner] (2 for a draw) wins the game.
+    int play(int winner) {
+      host
+        ..tick(3)
+        ..roll();
+      final at = s.target;
+      host
+        ..next() // the instructions
+        ..next() // the minigame
+        ..next(); // the results, with everyone's last score in
+      for (final m in s.members.values) {
+        m.pts = m.team == winner ? 90 : 0;
+      }
+      host.next(); // back to the board
+      return at;
+    }
+
+    final a = s.first, b = 1 - a;
+    // The team that rolled loses: back it goes, and the winners take the
+    // square.
+    final first = play(b);
+    expect(s.pos[a], 0);
+    expect(s.pos[b], first);
+    expect(s.first, b);
+    // A draw goes to whoever rolled.
+    final second = play(2);
+    expect(second, greaterThan(first));
+    expect(s.pos[b], second);
+    expect(s.pos[a], 0);
+    // The winners keep their own square if it is further on.
+    final third = play(b);
+    expect(third, lessThan(second));
+    expect(s.pos[a], 0);
+    expect(s.pos[b], second);
+    // And the team that rolled stays on its square when it wins.
+    host.state.first = a;
+    final fourth = play(a);
+    expect(s.pos[a], fourth);
   });
 
   test('nobody can hold the game up', () async {
     final (host, pupils) = await after(4);
+    host.tick(3);
     for (var i = 0; i < 24; i++) {
       host.tick(1);
     }
     expect(host.state.rolled, 0);
-    host
-      ..tick(1)
-      ..tick(rollRest);
-    expect(host.state.rolled, 1);
-    // The next one goes away: a short wait is enough.
+    host.tick(1.5);
+    expect(host.state.rolled, 2); // it rolled by itself
+    round(host);
+    host.tick(3);
+    // This one goes away: a short wait is enough.
     pupils.firstWhere((p) => p.canRoll).close();
-    host
-      ..tick(1)
-      ..tick(1)
-      ..tick(1)
-      ..tick(1);
+    for (var t = 0.0; t < leaveSeconds + awaySeconds + .5; t += .5) {
+      host.tick(.5);
+    }
     expect(host.state.rolled, 2);
   });
 
   test('a reload of the teacher\'s page keeps the turn', () async {
     final (host, _) = await after(4);
-    host.roll();
-    final s = PartyState.fromJson(host.state.toJson());
+    host.tick(3);
+    var s = PartyState.fromJson(host.state.toJson());
     expect(s.rolling, isTrue);
     expect(s.roller, host.state.roller);
+    host.roll();
+    s = PartyState.fromJson(host.state.toJson());
+    expect(s.rolling, isFalse);
+    expect(s.claim, host.state.claim);
+    expect(s.target, host.state.target);
     expect(s.dice, host.state.dice);
+    expect(s.game, host.state.game);
     expect(s.mover, host.state.first);
   });
 
@@ -161,8 +191,105 @@ void main() {
     expect(host.state.welcome, isTrue);
     expect(host.state.ready, ['0', '1']);
     await pupils[2].close();
-    host.tick(2);
+    host
+      ..tick(leaveSeconds)
+      ..tick(2);
     expect(host.state.phase, Phase.intro);
+  });
+
+  test('once started, the game goes on by itself to the end', () async {
+    final hub = LocalHub();
+    final host = PartyHost(hub.link(), random: math.Random(3));
+    await host.open();
+    final pupils = <PartyClient>[];
+    for (var i = 0; i < 4; i++) {
+      final p = PartyClient(hub.link(), id: 'p$i');
+      await p.connect();
+      await p.join(name: 'P$i', look: 'fox');
+      pupils.add(p);
+    }
+    host
+      ..setMinutes(.5)
+      ..next() // the teacher starts the game
+      ..next(); // and shows the board
+    for (final p in pupils) {
+      p.ready();
+    }
+    // From here on nobody presses anything: not the teacher, not the
+    // pupils, whose dice roll by themselves when they take too long.
+    final phases = <Phase>{};
+    for (var t = 0.0; t < 3 * 3600 && host.state.phase != Phase.end; t += .5) {
+      host.tick(.5);
+      phases.add(host.state.phase);
+    }
+    expect(host.state.phase, Phase.end);
+    expect(phases, containsAll([Phase.intro, Phase.play, Phase.results]));
+    expect(host.state.played.length, greaterThan(4));
+  });
+
+  test('only the exact number gets to the last square', () async {
+    final (host, _) = await after(2);
+    final s = host.state;
+    const last = boardSquares - 1;
+    var past = 0, onto = 0;
+    for (var i = 0; i < 80; i++) {
+      s
+        ..phase = Phase.board
+        ..first = 0
+        ..rolled = 0
+        ..claim = -1
+        ..target = -1
+        ..over = -1
+        ..round = 1
+        ..pos = [last - 2, 5];
+      final round = s.round;
+      host
+        ..tick(6)
+        ..roll();
+      if (s.over == 0) {
+        past++;
+        expect(s.dice[0], greaterThan(2));
+        expect(s.pos, [last - 2, 5]); // it stays where it was
+        expect(s.claim, -1);
+        expect(s.first, 1); // and the other team rolls
+        expect(s.round, round + 1);
+        expect(s.arrived, isFalse);
+      } else {
+        onto++;
+        expect(s.target, last - 2 + s.dice[0]);
+        expect(s.target, lessThanOrEqualTo(last));
+        // Standing on the last square is not winning yet: its minigame is.
+        expect(s.arrived, isFalse);
+      }
+    }
+    expect(past, greaterThan(20));
+    expect(onto, greaterThan(5));
+    // The exact number, and then the minigame won: that is the end.
+    while (s.target != last) {
+      s
+        ..first = 0
+        ..rolled = 0
+        ..claim = -1
+        ..target = -1
+        ..round = 1
+        ..pos = [last - 1, 5];
+      host
+        ..tick(6)
+        ..roll();
+    }
+    host
+      ..next()
+      ..next()
+      ..next();
+    for (final m in s.members.values) {
+      m.pts = m.team == 0 ? 50 : 0;
+    }
+    host.next();
+    expect(s.arrived, isTrue);
+    expect(s.rolling, isFalse);
+    host.next();
+    expect(s.phase, Phase.end);
+    expect(s.leader, 0);
   });
 
   test('a game ends at the last square, and no two are alike', () async {
@@ -174,14 +301,13 @@ void main() {
       await p.join(name: 'P$i', look: 'fox');
     }
     final r = math.Random(1);
-    final counts = <int>[], used = <int>[];
+    final counts = <int>[], orders = <String>{};
     var there = 0;
     for (var n = 0; n < 200; n++) {
       host.next();
       final s = host.state;
-      final squares = <int>{};
       while (s.phase != Phase.end) {
-        if (s.phase == Phase.play) {
+        if (s.phase == Phase.results) {
           for (final m in s.members.values) {
             m.pts = r.nextInt(500);
           }
@@ -189,22 +315,22 @@ void main() {
         host
           ..next()
           ..tick(rollRest);
-        squares.addAll(s.pos);
       }
-      expect(s.arrived || s.round == s.rounds, isTrue);
+      expect(s.arrived || s.round >= s.rounds, isTrue);
       if (s.arrived) there++;
-      expect(s.played.toSet().length, s.played.length);
+      // No repeats while there are minigames nobody has played.
+      final early = s.played.take(20).toList();
+      expect(early.toSet().length, early.length);
       counts.add(s.played.length);
-      used.add(squares.length);
+      orders.add(s.played.take(5).join(','));
       host.newGame();
     }
     counts.sort();
-    used.sort();
     // ignore: avoid_print
     print('minigames ${counts.first}-${counts[100]}-${counts.last}, '
-        'squares used ${used.first}-${used[100]}-${used.last}, '
         'got to the end $there of 200');
-    expect(used.last, lessThan(boardSquares * .6));
+    expect(there, greaterThan(150));
+    expect(orders.length, greaterThan(190));
   });
 
   final shots = Platform.environment['MINI_SHOTS'];
@@ -278,29 +404,28 @@ void main() {
 
     for (final byKey in [false, true]) {
       round(host);
-      for (var i = 0; i < 2; i++) {
-        await frames(.2);
-        final mine = host.state.roller == 'me';
-        expect(find.byKey(const Key('roll')),
-            mine ? findsOneWidget : findsNothing);
-        await shoot('${byKey}_${i}_ask');
-        final before = host.state.rolled;
-        if (!mine) {
-          other.roll();
-        } else if (byKey) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        } else {
-          await tester.tap(find.byKey(const Key('roll')), warnIfMissed: false);
-        }
-        expect(host.state.rolled, before + 1);
-        await frames(.6);
-        await shoot('${byKey}_${i}_spin');
-        expect(find.byKey(const Key('roll')), findsNothing);
-        await frames(4.2);
-        await shoot('${byKey}_${i}_done');
+      await frames(3.2); // the pawns take their places
+      final mine = host.state.roller == 'me';
+      expect(
+          find.byKey(const Key('roll')), mine ? findsOneWidget : findsNothing);
+      await shoot('${byKey}_0_ask');
+      expect(host.state.rolled, 0);
+      if (!mine) {
+        other.roll();
+      } else if (byKey) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      } else {
+        await tester.tap(find.byKey(const Key('roll')), warnIfMissed: false);
       }
+      expect(host.state.rolled, 2);
+      await frames(.6);
+      await shoot('${byKey}_0_spin');
+      expect(find.byKey(const Key('roll')), findsNothing);
+      await frames(4.2);
+      await shoot('${byKey}_0_done');
     }
-    expect(host.state.members['me']!.rolls, 2);
+    // A team each time: one roll each.
+    expect(host.state.members['me']!.rolls, 1);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -6,9 +6,9 @@ A team board game to play in class, made with Flutter. The teacher opens a
 room, the pupils join from their own computers and pick a character, and
 when the teacher gives the start two teams are made at random. Each round is
 a minigame (typing, sums, memory, reflexes...) that everyone plays on their
-own screen; the team with the better average moves further on the board.
-The first team to reach the end wins; a game usually has about 11 minigames
-and lasts about an hour.
+own screen; the team with the better average keeps the square it was
+played for. The first team to reach the end wins; a game usually has about
+19 short minigames and lasts about an hour.
 
 The game opens in Catalan. The flag button changes the language:
 Català → Español → English.
@@ -38,17 +38,21 @@ Català → Español → English.
    teacher can shuffle them again.
 5. The board says welcome and shows the Enter key: when everyone has pressed
    it (or clicked on it), the game starts. The teacher can start it anyway.
-6. A short **opening minigame**, a minute at most, only decides which team
-   rolls first.
-7. In each round: both teams **roll the die** and move, and then a
-   **minigame** is played. The square where the last pawn stops decides
-   which one.
-8. The first team to reach the **END** wins. If the rounds run out first,
-   the team ahead wins. At the end the best players are shown.
+6. A short **opening minigame**, a minute at most, decides which team rolls
+   first.
+7. In each round **one team rolls the die** (a team each time) and moves to
+   a square: **that square's minigame** is played. Whoever wins it keeps
+   the square.
+8. The first team to reach the **END** with the exact number, and win its
+   minigame, wins. If the rounds run out first, the team ahead wins. At
+   the end the best players are shown.
 
-The teacher moves each step on with one big button, and can end a minigame
-early. Whoever arrives late joins the smaller team; whoever leaves stays on
-their team, marked as away.
+From step 5 on **the game runs by itself**: the results, the board, the
+instructions and the minigames follow one another, and the die rolls by
+itself if somebody takes too long. The teacher only gives the start; the
+big button stays for going faster or ending a minigame early. Whoever
+arrives late joins the smaller team; whoever leaves stays on their team,
+marked as away.
 
 ## The teacher's page
 
@@ -67,31 +71,35 @@ press **Just run the game**.
 
 ## The board
 
-A meadow with a path of 50 stones, from START to END, and three wooden
+A meadow with a path of 40 stones, from START to END, and three wooden
 wheels that turn. The pieces are characters of the game: the top hat for the
-red team and the teapot for the blue team. In each round:
+red team and the teapot for the blue team. Every stone holds a minigame. In
+each round:
 
-- one player of each team rolls a **die** (1 to 6): first the team that won
-  the last minigame, then the other;
-- the team moves what the die shows, **plus 2** if it won the last minigame,
-  or plus 1 each after a draw. The opening minigame gives no squares: it
-  only decides who rolls first;
-- a stone with a **golden star** (a tail wind) gives 2 more squares;
-- a stone with a **puddle** takes 2 away;
-- the square where the last pawn stops decides the next minigame. Every game
-  deals the minigames over the board in a different order, and none repeats
-  while there are others left.
+- a player of the team whose turn it is rolls the die (1 to 6); the teams
+  roll once each in turn, and on a team everyone rolls once before anyone
+  rolls again. Before the roll you can see which minigame each face of the
+  die would bring, under the board and on little numbered flags over the
+  stones;
+- the team moves to the square that came up and **that square's minigame
+  is played**;
+- **whoever wins the minigame keeps the square**: if the team that rolled
+  wins, it stays; if it loses, it goes back where it was and the other team
+  jumps to the square (if it is ahead of its own). A draw goes to the team
+  that rolled;
+- the END is only reached with the **exact number**: if the die goes past
+  it, the team stays where it is and the other one rolls. Once on the END,
+  its minigame still has to be won;
+- a square that has been played gets a new minigame, so none repeats while
+  there are others left.
 
-The rounds are a **maximum** (12 by default, up to 20): a game usually ends
-after about 11 minigames, when a team reaches the END.
+The number is decided on the teacher's page. The teacher can roll for
+someone, and the die rolls by itself after 25 seconds (4 if that player is
+disconnected). The rounds are a **maximum** (30 by default): a game usually
+has about 19 minigames of a minute and a half, close to an hour.
 
-The turns with the die go round: everyone on a team rolls once before
-anyone rolls again. The number is decided on the teacher's page. The teacher
-can roll for someone, and the die rolls by itself after 25 seconds (4 if
-that player is disconnected), so the game never gets stuck.
-
-A team's score in each round is the **average** of its players, so having
-one more player is no advantage.
+A team's score in each minigame is the **average** of its players, so
+having one more player is no advantage.
 
 ## The minigames
 
@@ -106,8 +114,9 @@ keyboard and a few with the mouse. They have two levels: age 9 and age 13.
 | --- | --- |
 | Typing race | Type the words; every right letter moves you on. Space: turbo |
 | Lightning sums | Type the answer to each sum |
-| Letter rain | Press each letter before it lands |
+| Letter rain | Press each letter before it falls: those that land splash and fill the screen with water |
 | Log jump | Space to jump |
+| The pagoda | Space when the floor is right above: it has no roof, climb for as long as it holds |
 | Arrow memory | Repeat the sequence with the arrow keys |
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |
 | Jumbled letters | Type the hidden word |
@@ -203,7 +212,9 @@ serious competition.
 | To change | Edit |
 | --- | --- |
 | Board squares and special squares | `boardSquares` and `squareKind` in `lib/party.dart` |
-| How far each team moves | `roll` and `extra` in `lib/party.dart` |
+| How far each team moves and who keeps the square | `roll` and `_settle` in `lib/party.dart` |
+| How long the results and the board stay before going on | `resultsSeconds` and `boardSeconds` in `lib/party.dart` |
+| Minigames that last less than the others | `shortGames` in `lib/party.dart` |
 | Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
 | Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
 | Seconds of instructions before each minigame | `introSeconds` in `lib/party.dart` |

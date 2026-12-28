@@ -233,10 +233,8 @@ void main() {
   });
 
   testWidgets('pictures of every game', (t) async {
-    for (final f in {
-      'Lilita': 'LilitaOne-Regular',
-      'Rubik': 'Rubik-ExtraBold'
-    }.entries) {
+    for (final f in {'Lilita': 'LilitaOne-Regular', 'Rubik': 'Rubik-ExtraBold'}
+        .entries) {
       final bytes = File('assets/fonts/${f.value}.ttf').readAsBytesSync();
       await (FontLoader(f.key)
             ..addFont(Future.value(ByteData.sublistView(bytes))))

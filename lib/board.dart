@@ -15,7 +15,11 @@ const teamPieces = ['hat', 'teapot'];
 /// board_scene.dart.
 class BoardPainter extends CustomPainter {
   BoardPainter(this.state, this.move, this.clock,
-      {this.start = '', this.end = '', this.die});
+      {this.start = '', this.end = '', this.die, this.marks = const {}});
+
+  /// Little numbered flags on some squares: what each face of the die
+  /// would take the team that is about to roll to.
+  final Map<int, int> marks;
 
   final PartyState state;
 
@@ -40,6 +44,16 @@ class BoardPainter extends CustomPainter {
       c.translate(board.wheels[1].dx - big / 2, board.wheels[1].dy - big / 2);
       die!.paint(c, Size.square(big));
       c.restore();
+    }
+
+    for (final e in marks.entries) {
+      if (e.key < 0 || e.key >= board.stones.length) continue;
+      final at = centre(e.key) - Offset(0, side * .5);
+      c.drawCircle(
+          at + Offset(0, side * .04), side * .2, Paint()..color = Vint.ink);
+      c.drawCircle(
+          at, side * .2, Paint()..color = Vint.teams[state.first.clamp(0, 1)]);
+      label(c, '${e.value}', at, side * .26, Vint.paperLight);
     }
 
     // The pawns walk square by square, then take the bonus in one hop.

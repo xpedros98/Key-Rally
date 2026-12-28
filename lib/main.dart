@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -74,11 +75,21 @@ Future<void> main() async {
         '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
     prefs?.setString('pid', pid);
   }
+  // What this computer signs its messages with: kept, so that a reload of
+  // the page is still the same player.
+  var secret = prefs?.getString('secret');
+  if (secret == null) {
+    final r = math.Random.secure();
+    secret = [for (var i = 0; i < 4; i++) r.nextInt(1 << 32).toRadixString(36)]
+        .join();
+    prefs?.setString('secret', secret);
+  }
   runApp(PartyApp(
     settings: settings,
     admin: adminUrl,
     newLink: newLink,
     pid: pid,
+    secret: secret,
     online: online,
     saved: prefs?.getString('party'),
     store: (json) => prefs?.setString('party', json),
@@ -92,6 +103,7 @@ class PartyApp extends StatelessWidget {
       required this.newLink,
       this.admin = false,
       this.pid = 'me',
+      this.secret,
       this.online = true,
       this.pin = adminPin,
       this.saved,
@@ -101,6 +113,7 @@ class PartyApp extends StatelessWidget {
   final PartyLink Function() newLink;
   final bool admin;
   final String pid;
+  final String? secret;
   final bool online;
   final String pin;
   final String? saved;
@@ -120,12 +133,17 @@ class PartyApp extends StatelessWidget {
                 settings: settings,
                 link: newLink(),
                 pid: pid,
+                secret: secret,
                 online: online,
                 pin: pin,
                 saved: saved,
                 store: store)
             : PlayerScreen(
-                settings: settings, link: newLink(), pid: pid, online: online),
+                settings: settings,
+                link: newLink(),
+                pid: pid,
+                secret: secret,
+                online: online),
       );
 }
 
@@ -252,11 +270,16 @@ class BoardWalk {
 
   void tick(PartyState? s, double dt) {
     if (s == null || s.phase != Phase.board) return;
-    final now = '${s.round}:${s.rolled}:${s.pos}';
+    final now = '${s.round}:${s.rolled}:${s.pos}:${s.over}';
     if (now != _seen) {
       _seen = now;
-      t = s.mover < 0 ? 1 : 0;
-      spin = s.mover < 0 ? 0 : 1.4;
+      // After a roll the die tumbles and then the pawn walks (or stays,
+      // if the die went past the end); after a minigame the pawns just
+      // take their new places.
+      final moved = s.from[0] != s.pos[0] || s.from[1] != s.pos[1];
+      final rolled = s.mover >= 0 || s.over >= 0;
+      t = !rolled && !moved ? 1 : 0;
+      spin = rolled ? 1.4 : 0;
     }
     if (spin > 0) {
       spin -= dt;
@@ -517,7 +540,8 @@ class StageView extends StatelessWidget {
               painter: BoardPainter(s, walk.t, frame.value / 60,
                   start: t('boardstart'),
                   end: t('boardend'),
-                  die: s.win < 0 ? null : _dieNow()),
+                  die: s.win < 0 ? null : _dieNow(),
+                  marks: _waiting ? _reach : const {}),
             ),
           ),
         ),
@@ -533,48 +557,63 @@ class StageView extends StatelessWidget {
   bool get _waiting => s.rolling && walk.still;
 
   /// Who is rolling, or has just rolled.
-  int get _rollTeam => _waiting || s.mover < 0 ? s.rollTeam : s.mover;
+  int get _rollTeam => !_waiting && s.over >= 0
+      ? s.over
+      : _waiting || s.mover < 0
+          ? s.rollTeam
+          : s.mover;
 
   DiePainter _dieNow() => DiePainter(_waiting ? 0 : s.dice[_rollTeam],
       walk.spin, frame.value / 60, Vint.teams[_rollTeam],
       calling: _waiting);
 
-  /// Under the board: whose turn it is, and what each team has got with it.
+  /// The squares the team about to roll can get to, by the face of the die.
+  Map<int, int> get _reach => {
+        for (var n = 1; n <= 6; n++)
+          if (s.pos[s.first] + n < boardSquares) s.pos[s.first] + n: n
+      };
+
+  /// What each face of the die would bring: six little cards.
+  Widget _faces() => Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var n = 1; n <= 6; n++)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
+            decoration: BoxDecoration(
+              color: Vint.paperLight,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Vint.ink, width: 2),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: Vint.teams[s.first], shape: BoxShape.circle),
+                child: Text('$n',
+                    style:
+                        _title.copyWith(fontSize: 16, color: Vint.paperLight)),
+              ),
+              const SizedBox(width: 6),
+              // Past the end there is nothing: only the exact number.
+              Text(
+                  s.pos[s.first] + n < boardSquares
+                      ? t('m_${s.picked.elementAtOrNull(s.pos[s.first] + n) ?? ''}')
+                      : '—',
+                  style: _body.copyWith(fontSize: 14)),
+            ]),
+          ),
+      ]);
+
+  /// Under the board: whose turn it is and what each face of the die would
+  /// bring; then where the die has taken the team; and after the minigame,
+  /// who keeps the square.
   Widget _die() {
     final waiting = _waiting;
     final team = _rollTeam;
     final who = s.members[s.rollers[team]];
     final mine = waiting && who != null && who.id == myId;
-    // Not before the die stops: it would spoil the surprise.
-    bool known(int x) => s.dice[x] > 0 && !(x == s.mover && walk.spin > 0);
-    Widget line(int x) {
-      if (!known(x)) {
-        // After the opening minigame: who goes first.
-        return SizedBox(
-          height: 22,
-          child: s.round == 1 && s.rolled == 0 && x == s.first
-              ? Text(_fill('starts', [t('t$x')]),
-                  style: _title.copyWith(fontSize: 20, color: Vint.teams[x]))
-              : null,
-        );
-      }
-      final plus = s.extra(x) > 0 ? ' + ${s.extra(x)}' : '';
-      final then = s.bonus[x] > 0
-          ? '  ${t('wind')}'
-          : s.bonus[x] < 0
-              ? '  ${t('puddle')}'
-              : '';
-      return SizedBox(
-        height: 22,
-        child: FittedBox(
-          child: Text(
-              '${s.dice[x]}$plus:  '
-              '${_fill('moves', [t('t$x'), s.steps[x]])}$then',
-              style: _body.copyWith(fontSize: 17, color: Vint.teams[x])),
-        ),
-      );
-    }
-
     final Widget turn;
     if (mine) {
       turn = vButton(t('rollit'), onRoll,
@@ -591,20 +630,39 @@ class StageView extends StatelessWidget {
           Text('  ${left().ceil()}',
               style: _title.copyWith(fontSize: 26, color: Vint.red)),
       ]);
+    } else if (s.claim >= 0) {
+      turn = Text(t('m_${s.game}'),
+          style: _title.copyWith(fontSize: 30, color: Vint.red));
     } else {
-      turn = Text(s.win == 2 ? t('draw') : _fill('wins', [t('t${s.win}')]),
-          style: _title.copyWith(
-              fontSize: 26, color: s.win == 2 ? Vint.ink : Vint.teams[s.win]));
+      turn = Text(
+          s.round <= 1
+              ? _fill('starts', [t('t${s.first}')])
+              : s.lastRoundDone
+                  ? t('final')
+                  : '',
+          style: _title.copyWith(fontSize: 26, color: Vint.teams[s.first]));
+    }
+    final Widget below;
+    if (waiting) {
+      below = _faces();
+    } else if (s.over >= 0 && walk.spin <= 0) {
+      below = Text('${s.dice[s.over]}:  ${_fill('toofar', [t('t${s.over}')])}',
+          style: _body.copyWith(fontSize: 18, color: Vint.teams[s.over]));
+    } else if (s.claim >= 0 && walk.spin <= 0) {
+      // Not before the die stops: it would spoil the surprise.
+      below = Text(
+          '${s.dice[s.claim]}:  '
+          '${_fill('goesto', [t('t${s.claim}'), s.target])}',
+          style: _body.copyWith(fontSize: 18, color: Vint.teams[s.claim]));
+    } else {
+      below = const SizedBox();
     }
     return SizedBox(
       height: 116,
       child: FittedBox(
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 60, child: Center(child: turn)),
-            line(s.first),
-            line(1 - s.first),
-          ]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: 60, child: Center(child: turn)),
+          SizedBox(height: 40, child: Center(child: below)),
         ]),
       ),
     );
@@ -747,6 +805,17 @@ class StageView extends StatelessWidget {
         Text(win == 2 ? t('draw') : _fill('wins', [t('t$win')]),
             style: _title.copyWith(
                 fontSize: 46, color: win == 2 ? Vint.ink : Vint.teams[win])),
+        // Whoever wins the minigame keeps the square it was played for; a
+        // draw goes to the team that rolled.
+        if (s.claim >= 0)
+          Text(
+              _fill('keeps', [
+                t('t${win == 2 ? s.claim : win}'),
+                s.target,
+              ]),
+              textAlign: TextAlign.center,
+              style: _body.copyWith(
+                  fontSize: 22, color: Vint.teams[win == 2 ? s.claim : win])),
         ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
             child: teamBars(height: 36)),
@@ -842,6 +911,7 @@ class PlayerScreen extends StatefulWidget {
       required this.settings,
       required this.link,
       required this.pid,
+      this.secret,
       this.online = true,
       this.admin = false,
       this.saved,
@@ -849,6 +919,7 @@ class PlayerScreen extends StatefulWidget {
   final Settings settings;
   final PartyLink link;
   final String pid;
+  final String? secret;
   final bool online;
 
   /// The teacher's page: the same game, played like everyone else, plus the
@@ -866,6 +937,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   late final PartyClient client;
   PartyHost? host; // only on the teacher's page
   final dino = DinoRun(); // the waiting room's game
+  final _wall = Stopwatch()..start(); // real time, frames or no frames
+  double _seen = 0; // when the last frame was counted
+  late final Timer _pulse;
   bool _watching = false; // the teacher runs the game without playing
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -884,7 +958,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         ..addListener(() => setState(() {}))
         ..open(saved: widget.saved);
     }
-    client = PartyClient(host?.seat() ?? widget.link, id: widget.pid)
+    client = PartyClient(host?.seat() ?? widget.link,
+        id: widget.pid, secret: widget.secret)
       ..lang = settings.uiLang
       ..text = t
       ..addListener(() => setState(() {}))
@@ -897,8 +972,25 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (_idle) dino.tick(dt);
       walk.tick(host?.state ?? client.state, dt);
       frame.value++;
+      _seen = _wall.elapsedMicroseconds / 1e6;
     })
       ..start();
+    // A browser stops drawing a tab that is not in front, and with it the
+    // frames above. The game must go on all the same, most of all on the
+    // teacher's page, which keeps everybody's time: a slow clock makes up
+    // for whatever the frames did not count.
+    _pulse = Timer.periodic(const Duration(seconds: 1), (_) {
+      final now = _wall.elapsedMicroseconds / 1e6;
+      var missed = math.min(now - _seen, 90.0);
+      if (missed < .5) return;
+      _seen = now;
+      for (; missed > 0; missed -= .1) {
+        final dt = math.min(.1, missed);
+        host?.tick(dt);
+        client.tick(dt);
+      }
+      frame.value++;
+    });
     HardwareKeyboard.instance.addHandler(_onKey);
   }
 
@@ -906,6 +998,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _ticker.dispose();
+    _pulse.cancel();
     client.close();
     host?.close();
     _name.dispose();
@@ -1517,6 +1610,7 @@ class AdminScreen extends StatefulWidget {
       required this.settings,
       required this.link,
       required this.pid,
+      this.secret,
       this.online = true,
       this.pin = '',
       this.saved,
@@ -1524,6 +1618,7 @@ class AdminScreen extends StatefulWidget {
   final Settings settings;
   final PartyLink link;
   final String pid;
+  final String? secret;
   final bool online;
   final String pin;
   final String? saved;
@@ -1557,6 +1652,7 @@ class _AdminScreenState extends State<AdminScreen> {
           settings: widget.settings,
           link: widget.link,
           pid: widget.pid,
+          secret: widget.secret,
           online: widget.online,
           admin: true,
           saved: widget.saved,

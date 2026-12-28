@@ -74,9 +74,26 @@ class SupabaseParty extends PartyLink {
   }
 
   bool _httpWorks = false;
+  bool _viaRoom = false;
+
+  /// What goes up by HTTP is not arriving: from now on it goes to the
+  /// room, where the teacher's page listens too. Everyone in the room is
+  /// sent it, so it costs a message for each pupil: [slow] tells the game
+  /// to send less often.
+  @override
+  void doubt() => _viaRoom = true;
+
+  @override
+  bool get slow => _viaRoom;
 
   @override
   Future<void> sendUp(Map<String, dynamic> msg) async {
+    if (_viaRoom) {
+      try {
+        await _channel?.sendBroadcastMessage(event: 'up', payload: msg);
+      } catch (_) {}
+      return;
+    }
     try {
       // Never wait for ever: the next scores must be able to go out.
       await _up!

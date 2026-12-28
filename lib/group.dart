@@ -105,7 +105,7 @@ class BombRules extends GroupRules {
   int _heat = 0;
 
   /// Words it takes to throw it: it depends on how many there are to type.
-  int get need => math.max(1, (team(holder).length * .6).ceil());
+  int get need => math.max(1, (team(holder).length * .6).round());
 
   void _light(int t) {
     holder = t;
@@ -283,6 +283,9 @@ abstract class ChoiceRules extends GroupRules {
         'l': _tenths(left),
         's': shown,
         'c': votes.length,
+        // Who has chosen, but not what: a page whose choice got lost on the
+        // way sees that it is missing here and sends it again.
+        if (!shown) 'w': votes.keys.toList(),
         if (shown) 'v': votes,
       };
 }
@@ -301,23 +304,22 @@ class AlikeRules extends ChoiceRules {
   @override
   void next() {}
 
+  /// What choosing like the whole team is worth, and what a player alone
+  /// in a team gets, having nobody to agree with.
+  static const most = 250, alone = 125;
+
+  /// The more of your team chose like you, the more points: all of [most]
+  /// if everyone did, nothing if nobody did. Whatever the size of the team,
+  /// choosing at random gives half of it, so small teams win nothing by it.
   @override
   void settle() {
     for (var t = 0; t < 2; t++) {
       final ms = team(t).where((m) => votes.containsKey(m.id)).toList();
       final a = ms.where((m) => votes[m.id] == 0).length, b = ms.length - a;
-      final all = ms.length > 1 && (a == 0 || b == 0);
       for (final m in ms) {
-        final mine = votes[m.id] == 0 ? a : b;
-        add(
-            m,
-            all
-                ? 150
-                : a == b
-                    ? 40
-                    : mine > ms.length - mine
-                        ? 100
-                        : 0);
+        final like = (votes[m.id] == 0 ? a : b) - 1;
+        add(m,
+            ms.length == 1 ? alone : (most * like / (ms.length - 1)).round());
       }
     }
   }
@@ -344,15 +346,19 @@ class ThievesRules extends ChoiceRules {
     final n = everyone.length >= 7 ? 5 : 4;
     final values = <int>{};
     while (values.length < n) {
-      values.add(60 + rnd.nextInt(28) * 10);
+      values.add(180 + rnd.nextInt(28) * 30);
     }
     chests = values.toList();
     mystery = older;
-    if (mystery) chests[n - 1] = rnd.nextInt(45) * 10;
+    if (mystery) chests[n - 1] = rnd.nextInt(45) * 30;
   }
 
   int share(int chest) {
-    final n = votes.values.where((v) => v == chest).length;
+    // Only among those still here: whoever left takes nothing with them.
+    final here = {for (final m in everyone) m.id};
+    final n = votes.entries
+        .where((e) => e.value == chest && here.contains(e.key))
+        .length;
     return n == 0 ? 0 : (chests[chest] / n).round();
   }
 
@@ -576,11 +582,27 @@ class DrawRules extends GroupRules {
   final _sentLines = [0, 0], _sentLast = [0, 0], _sentSheet = [-1, -1];
   double _whole = 0;
   final _away = [0.0, 0.0];
+  final _drawn = <String, int>{}; // how many times each one has drawn
+  final _lineIds = [<int>[], <int>[]]; // the number the drawer gave each line
+
+  /// Whoever of [from] has drawn the fewest times, so that people coming
+  /// and going do not make anyone draw twice while others wait.
+  String _nextDrawer(List<Member> from) {
+    var who = from.first;
+    for (final m in from) {
+      if ((_drawn[m.id] ?? 0) < (_drawn[who.id] ?? 0)) who = m;
+    }
+    _drawn[who.id] = (_drawn[who.id] ?? 0) + 1;
+    return who.id;
+  }
+
+  int _used(int t) => strokes[t].fold<int>(0, (a, x) => a + x.length);
 
   int get word => _order[turn % _order.length];
 
   void _wipe(int t) {
     strokes[t].clear();
+    _lineIds[t].clear();
     _sheet[t] = ++_sheets;
     dirty = true;
   }
@@ -597,7 +619,7 @@ class DrawRules extends GroupRules {
       final ms = team(t);
       // One player alone cannot draw and guess: they guess the other
       // team's drawing instead.
-      drawer[t] = ms.length < 2 ? '' : ms[turn % ms.length].id;
+      drawer[t] = ms.length < 2 ? '' : _nextDrawer(ms);
       got[t].clear();
       _away[t] = 0;
       _wipe(t);
@@ -635,7 +657,7 @@ class DrawRules extends GroupRules {
       if (drawer[t].isNotEmpty && _away[t] < penWait) continue;
       final free = ms.where((m) => !got[t].contains(m.id)).toList();
       if (free.isEmpty) continue; // everyone here has guessed: nothing to do
-      drawer[t] = free[turn % free.length].id;
+      drawer[t] = _nextDrawer(free);
       _away[t] = 0;
       _wipe(t);
       _whole = 0;
@@ -670,25 +692,38 @@ class DrawRules extends GroupRules {
     if (who.id == drawer[t]) {
       if (m['c'] != null) _wipe(t);
       final s = m['s'];
-      if (s is! String || s.length < 5) return;
-      final ink = strokes[t].fold<int>(0, (a, x) => a + x.length);
-      if (ink + s.length > mostInk) return;
-      // The first letter is the colour. One that carries on a line that is
-      // already there starts with '+'.
-      if (s[0] == '+') {
+      if (s is! String || s.isEmpty) return;
+      if (_used(t) + s.length > mostInk) return;
+      final line = intOf(m['k']);
+      if (line != null) {
+        // A piece says which line it belongs to ('k') and its colour ('i'),
+        // so a piece lost on the way only leaves a gap in its own line.
+        final last = _lineIds[t].isEmpty ? null : _lineIds[t].last;
+        if (last == line && strokes[t].isNotEmpty) {
+          strokes[t].last += s;
+        } else {
+          strokes[t].add('${(intOf(m['i']) ?? 0).clamp(0, 9)}$s');
+          _lineIds[t].add(line);
+        }
+      } else if (s.length < 5) {
+        return;
+      } else if (s[0] == '+') {
+        // The older way: the first letter is the colour, and '+' carries on
+        // the last line.
         if (strokes[t].isNotEmpty) strokes[t].last += s.substring(1);
       } else {
         strokes[t].add(s);
+        _lineIds[t].add(-1);
       }
       dirty = true;
       return;
     }
     if (got[t].contains(who.id) || !guessed(word, '${m['g'] ?? ''}')) return;
     got[t].add(who.id);
-    add(who, 90 + (110 * left / length).round());
+    add(who, 150 + (150 * left / length).round());
     final artist = party.members[drawer[t]];
     if (artist != null) {
-      add(artist, (220 / math.max(1, _guessers(t).length)).round());
+      add(artist, (330 / math.max(1, _guessers(t).length)).round());
     }
   }
 
@@ -736,6 +771,8 @@ class DrawRules extends GroupRules {
       'w': word,
       'd': drawer,
       'i': [_ink(0, whole), _ink(1, whole)],
+      // How much of its ink each drawer has used, out of 100.
+      'u': [for (var t = 0; t < 2; t++) (_used(t) * 100 / mostInk).round()],
       'g': got,
     };
   }

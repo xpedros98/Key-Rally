@@ -9,17 +9,22 @@ import 'minigames.dart';
 import 'minigames_group.dart';
 import 'painter.dart';
 
-/// The board: squares 0 (start) to [boardSquares] - 1 (the end).
-const boardSquares = 50;
+/// The board: squares 0 (start) to [boardSquares] - 1 (the end). Every
+/// square but the first holds a minigame.
+const boardSquares = 40;
 
-/// What a square does to a team that lands on it: 0 nothing, 1 a tail wind
-/// (two more squares), 2 a puddle (two squares back).
-int squareKind(int i) {
-  if (i <= 0 || i >= boardSquares - 1) return 0;
-  if (i % 7 == 4) return 1;
-  if (i % 9 == 6) return 2;
-  return 0;
-}
+/// Squares used to push forward or pull back; now every square is a
+/// minigame and the prize is the square itself. Kept at 0 for the drawing
+/// of the board, which paints each kind its own way.
+int squareKind(int i) => 0;
+
+/// Seconds the results stay up, and seconds the board shows where the pawn
+/// has stopped, before the game goes on by itself. The teacher only starts
+/// the game; the button stays for whoever is in a hurry.
+const resultsSeconds = 9.0, boardSeconds = 4.0;
+
+/// Minigames that last less than the others, in seconds at most.
+const shortGames = {'quiz': 75.0};
 
 /// Seconds the instructions stay up before a minigame starts.
 const introSeconds = 12.0;
@@ -40,6 +45,10 @@ double stateBeat(int players) => math.max(groupBeat, players / 45);
 /// Seconds between each player's batches of moves with [players] connected.
 /// A batch counts twice: once going up and once reaching the teacher.
 double moveBeat(int players) => math.max(groupBeat, players / 15);
+
+/// Seconds a player may be missing before being marked as away: a
+/// connection that blinks should not change a game.
+const leaveSeconds = 2.5;
 
 /// The most moves of a game played together that are read from one message.
 /// A drawer in a big class sends about ten pieces of line at a time.
@@ -74,6 +83,14 @@ abstract class PartyLink {
   /// Connected (true) or lost (false).
   void Function(bool live)? onStatus;
 
+  /// What this page sends up does not seem to arrive: try another way, if
+  /// there is one. A page notices because the teacher's state never shows
+  /// what it sent.
+  void doubt() {}
+
+  /// The other way is in use, and it costs more: send less often.
+  bool get slow => false;
+
   Future<void> connect(String id, {required bool host});
   Future<void> track(Map<String, dynamic> me);
   Future<void> sendState(Map<String, dynamic> state);
@@ -85,6 +102,9 @@ abstract class PartyLink {
 class LocalHub {
   final _links = <LocalLink>[];
   final _present = <String, Map<String, dynamic>>{};
+
+  /// Loses everything the pupils send, like a bad connection would.
+  bool lose = false;
 
   LocalLink link() => LocalLink(this);
 
@@ -128,6 +148,7 @@ class LocalLink extends PartyLink {
 
   @override
   Future<void> sendUp(Map<String, dynamic> msg) async {
+    if (hub.lose) return;
     for (final l in hub._links.toList()) {
       if (l.host) l.onUp?.call(Map.of(msg));
     }
@@ -186,11 +207,11 @@ class Member {
 class PartyState {
   Phase phase = Phase.lobby;
   int round = 0; // rounds already settled; also the one being played
-  int rounds = 12; // at most: the game ends when a team gets to the end
+  int rounds = 30; // at most: the game ends when a team gets to the end
   String game = ''; // the minigame being played, or the next one
   int seed = 0; // the same for everyone, so everyone gets the same game
   double left = 0; // seconds left of the instructions or the minigame
-  double dur = 150; // seconds each minigame lasts
+  double dur = 90; // seconds each minigame lasts
   int age = 9; // who it is for: 9-year-olds or 13-year-olds
   Map<String, Member> members = {};
   List<int> pos = [0, 0]; // each team's square
@@ -206,12 +227,21 @@ class PartyState {
   /// Enter.
   bool get welcome => phase == Phase.board && round == 0 && win < 0;
 
-  /// A team has got to the last square.
-  bool get arrived => pos.any((p) => p >= boardSquares - 1);
+  /// The team that has rolled and stands on the square being played for,
+  /// and that square; -1 between rounds.
+  int claim = -1;
+  int target = -1;
 
-  /// The die, after each minigame: one player of each team rolls it, the
-  /// winners first. Which team rolls first, who rolls for each team ('' for
-  /// nobody), how many have rolled, and what came out (0: not yet).
+  /// The team whose die went past the end: only the exact number gets
+  /// there, so it stays where it was. -1 if the last roll was a good one.
+  int over = -1;
+
+  /// A team has got to the last square, and won it.
+  bool get arrived => claim < 0 && pos.any((p) => p >= boardSquares - 1);
+
+  /// The die: in each round one team rolls it, a team each time. Which
+  /// team ([first]), who rolls for it ('' for nobody), whether it has
+  /// rolled (2) or not yet (0), and what came out (0: nothing).
   int first = 0;
   List<String> rollers = ['', ''];
   int rolled = 2;
@@ -220,26 +250,16 @@ class PartyState {
   bool get rolling => phase == Phase.board && rolled < 2;
 
   /// The team whose turn it is to roll.
-  int get rollTeam => rolled == 0 ? first : 1 - first;
-  String get roller => rolling ? rollers[rollTeam] : '';
+  int get rollTeam => first;
+  String get roller => rolling ? rollers[first] : '';
 
-  /// The team that rolled last, the only one moving on the board; -1 if
-  /// none has since the minigame.
-  int get mover => rolled == 0 || dice[first] == 0
-      ? -1
-      : dice[1 - first] == 0
-          ? first
-          : 1 - first;
+  /// The team that has just rolled, the only one walking on the board; -1
+  /// if nobody has in this round.
+  int get mover => claim;
 
-  /// The squares a team gets on top of its die for the last minigame. The
-  /// opening one only decides who rolls first.
-  int extra(int t) => round <= 1
-      ? 0
-      : win == t
-          ? 2
-          : win == 2
-              ? 1
-              : 0;
+  /// Nothing is added to the die any more: winning a minigame wins the
+  /// square.
+  int extra(int t) => 0;
 
   /// How a minigame played together goes (see [GroupRules.view]).
   Map<String, dynamic>? group;
@@ -262,6 +282,9 @@ class PartyState {
         'picked': picked,
         'played': played,
         'ready': ready,
+        'claim': claim,
+        'target': target,
+        'over': over,
         'first': first,
         'rollers': rollers,
         'rolled': rolled,
@@ -278,11 +301,11 @@ class PartyState {
       ..phase = Phase.values
           .firstWhere((p) => p.name == j['phase'], orElse: () => Phase.lobby)
       ..round = (j['round'] as num?)?.toInt() ?? 0
-      ..rounds = (j['rounds'] as num?)?.toInt() ?? 12
+      ..rounds = (j['rounds'] as num?)?.toInt() ?? 30
       ..game = '${j['game'] ?? ''}'
       ..seed = (j['seed'] as num?)?.toInt() ?? 0
       ..left = (j['left'] as num?)?.toDouble() ?? 0
-      ..dur = (j['dur'] as num?)?.toDouble() ?? 150
+      ..dur = (j['dur'] as num?)?.toDouble() ?? 90
       ..age = (j['age'] as num?)?.toInt() == 13 ? 13 : 9
       ..pos = _pair(j['pos'])
       ..from = _pair(j['from'])
@@ -293,6 +316,9 @@ class PartyState {
       ..played = [for (final g in (j['played'] as List? ?? [])) '$g']
       ..ready = [for (final id in (j['ready'] as List? ?? [])) '$id'];
     s
+      ..claim = (j['claim'] as num?)?.toInt() ?? -1
+      ..target = (j['target'] as num?)?.toInt() ?? -1
+      ..over = (j['over'] as num?)?.toInt() ?? -1
       ..first = j['first'] == 1 ? 1 : 0
       ..rolled = (j['rolled'] as num?)?.toInt() ?? 2
       ..dice = _pair(j['dice']);
@@ -367,8 +393,12 @@ class PartyHost extends ChangeNotifier {
   double _grace = 0; // seconds the last scores may still arrive
   bool _dirty = false;
   double _rest = 0; // seconds until the next player can roll
+  double _auto = 0; // seconds until the game goes on by itself
+  int _home = 0; // where the team that rolled came from
   double _away = 0; // seconds that the one who should roll has been away
   GroupRules? _rules; // of the minigame, if it is one played together
+  final _keys = <String, String>{}; // each player's key, once heard
+  final _gone = <String, double>{}; // who has just left, and for how long
   List<String> _lastPlayed = [];
   Map<String, dynamic>? _me; // the teacher as a player, once they join
   _Seat? _seat;
@@ -421,7 +451,13 @@ class PartyHost extends ChangeNotifier {
         .where((k) => all[k]!['host'] != true || (k == id && _me != null))
         .toSet();
     for (final m in state.members.values) {
-      m.on = ids.contains(m.id);
+      if (ids.contains(m.id)) {
+        m.on = true;
+        _gone.remove(m.id);
+      } else if (m.on) {
+        // Connections blink: a moment of patience before believing it.
+        _gone.putIfAbsent(m.id, () => 0);
+      }
     }
     for (final id in ids) {
       final p = all[id]!;
@@ -446,7 +482,20 @@ class PartyHost extends ChangeNotifier {
     _push();
   }
 
+  /// Whether [m] comes from who it says. The first message with a key ties
+  /// that key to the player; after that, nothing is taken in their name
+  /// without it. It stops a pupil from playing for another from their own
+  /// page; it is not a lock for someone who knows their way around.
+  bool _signed(Map<String, dynamic> m) {
+    final who = '${m['id']}', key = m['key'];
+    final known = _keys[who];
+    if (key is! String || key.isEmpty) return known == null;
+    if (known == null) _keys[who] = key;
+    return known == null || known == key;
+  }
+
   void _up(Map<String, dynamic> m) {
+    if (!_signed(m)) return;
     if (m['ready'] != null) {
       final id = '${m['id']}';
       if (!state.welcome ||
@@ -495,7 +544,7 @@ class PartyHost extends ChangeNotifier {
 
   void setRounds(int n) {
     if (state.phase != Phase.lobby) return;
-    state.rounds = n.clamp(1, 20);
+    state.rounds = n.clamp(1, 40);
     _push();
   }
 
@@ -528,28 +577,35 @@ class PartyHost extends ChangeNotifier {
       ];
 
   /// What each square of the board holds: a minigame, in an order that is
-  /// new in every game.
+  /// new in every game, with those of the last game towards the end.
   List<String> _pick() {
-    final all = _playable()..shuffle(_random);
+    final can = _playable();
+    final all = [
+      ...can.where((g) => !_lastPlayed.contains(g)).toList()..shuffle(_random),
+      ...can.where(_lastPlayed.contains).toList()..shuffle(_random),
+    ];
     return [for (var i = 0; i < boardSquares; i++) all[i % all.length]];
   }
 
-  /// The minigame of [square]. If it has been played already, the one of the
-  /// next square that has not, so there are no repeats while there are
-  /// others; and those of the last game wait until the end.
-  String _gameAt(int square) {
+  /// A square whose minigame has been played gets another: one not played
+  /// yet and not waiting on another square, while there are any.
+  void _refill(int square) {
     final s = state, can = _playable();
-    final from = [
-      for (var i = 0; i < s.picked.length; i++)
-        s.picked[(square + i) % s.picked.length]
+    if (square <= 0 || square >= s.picked.length || can.isEmpty) return;
+    bool free(String g) => !s.played.contains(g);
+    bool unseen(String g) => !_lastPlayed.contains(g);
+    // The best first: not played, not on another square, not in the last
+    // game. Then whatever comes closest to that.
+    final tiers = [
+      can.where((g) => free(g) && !s.picked.contains(g) && unseen(g)),
+      can.where((g) => free(g) && unseen(g)),
+      can.where((g) => free(g) && !s.picked.contains(g)),
+      can.where(free),
+      can.where((g) => g != s.picked[square]),
+      can,
     ];
-    if (from.isEmpty) return can[_random.nextInt(can.length)];
-    bool fresh(String g) => can.contains(g) && !s.played.contains(g);
-    return from.firstWhere((g) => fresh(g) && !_lastPlayed.contains(g),
-        orElse: () => from.firstWhere(fresh,
-            orElse: () => from.firstWhere(
-                (g) => can.contains(g) && g != s.played.lastOrNull,
-                orElse: () => from.first)));
+    final from = tiers.firstWhere((t) => t.isNotEmpty).toList();
+    s.picked[square] = from[_random.nextInt(from.length)];
   }
 
   /// The short minigame that decides which team rolls first.
@@ -575,6 +631,9 @@ class PartyHost extends ChangeNotifier {
           ..win = -1
           ..rolled = 2
           ..dice = [0, 0]
+          ..claim = -1
+          ..target = -1
+          ..over = -1
           ..played = []
           ..ready = []
           ..game = _opening();
@@ -594,7 +653,7 @@ class PartyHost extends ChangeNotifier {
           s.phase = Phase.end;
         } else {
           s
-            ..game = s.game.isEmpty ? _gameAt(0) : s.game
+            ..game = s.game.isEmpty ? s.picked[1] : s.game
             ..played = [...s.played, s.game]
             ..seed = _random.nextInt(1 << 30)
             ..left = introSeconds
@@ -625,7 +684,7 @@ class PartyHost extends ChangeNotifier {
     state
       ..left = state.round == 0 && openers.contains(state.game)
           ? math.min(state.dur, openingSeconds)
-          : state.dur
+          : math.min(state.dur, shortGames[state.game] ?? state.dur)
       ..phase = Phase.play;
     _rules = groupRules[state.game]?.call(state.seed, state);
     _push();
@@ -638,14 +697,17 @@ class PartyHost extends ChangeNotifier {
       ..left = 0
       ..phase = Phase.results;
     _grace = 5;
+    _auto = resultsSeconds;
     _push();
   }
 
-  int get _turn => state.round * 2 + state.rolled;
+  int get _turn => state.round;
 
   /// The die or the pawn is still moving: nobody can roll yet.
   bool get resting => state.rolling && _rest > 0;
 
+  /// A draw goes to the team that rolled: it keeps its square.
+  ///
   /// Chooses who rolls now: whoever in the team has rolled the fewest times,
   /// so everyone rolls once before anyone rolls again.
   void _openTurn() {
@@ -667,30 +729,56 @@ class PartyHost extends ChangeNotifier {
     _away = 0;
   }
 
-  /// Rolls the die for the player whose turn it is, and moves their team.
+  /// Rolls the die for the player whose turn it is. Their team walks to
+  /// the square it says, and the minigame of that square is played for it.
   void roll() {
     final s = state;
     if (!s.rolling || _rest > 0) return;
-    final t = s.rollTeam;
+    final t = s.first;
     final die = 1 + _random.nextInt(6);
-    final go = die + s.extra(t);
+    final at = s.pos[t] + die;
     s.members[s.rollers[t]]?.rolls++;
+    if (at > boardSquares - 1) {
+      // Past the end: only the exact number gets there. The team stays
+      // where it is and the other one rolls.
+      s
+        ..dice = [0, 0]
+        ..from = List.of(s.pos)
+        ..over = t
+        ..round = s.round + 1
+        ..first = 1 - t;
+      s.dice[t] = die;
+      if (s.lastRoundDone) s.rolled = 2;
+      _rest = rollRest;
+      _auto = rollRest + 2;
+      _openTurn();
+      _push();
+      return;
+    }
+    s.over = -1;
+    _home = s.pos[t];
+    s
+      ..dice = [0, 0]
+      ..steps = [0, 0]
+      ..bonus = [0, 0]
+      ..from = List.of(s.pos)
+      ..claim = t
+      ..target = at
+      ..rolled = 2
+      ..game = s.picked[at];
     s.dice[t] = die;
-    s.from[t] = s.pos[t];
-    s.steps[t] = go;
-    final at = math.min(boardSquares - 1, s.pos[t] + go);
-    s.bonus[t] = switch (squareKind(at)) { 1 => 2, 2 => -2, _ => 0 };
-    s.pos[t] = (at + s.bonus[t]).clamp(0, boardSquares - 1);
-    s.rolled++;
-    if (s.arrived) s.rolled = 2; // the first one there wins
-    // The square where the last pawn stops says what to play.
-    if (!s.rolling && !s.lastRoundDone) s.game = _gameAt(s.pos[t]);
+    s.steps[t] = at - s.pos[t];
+    s.pos[t] = at;
     _rest = rollRest;
-    _openTurn();
+    _auto = rollRest + boardSeconds;
     _push();
   }
 
-  /// The round is over: the teams will move on the board, each with its die.
+  /// The minigame is over. After the opening one, the winners roll first.
+  /// After any other, whoever won it keeps the square it was played for:
+  /// the team that rolled stays there if it won (or drew), and goes back
+  /// where it came from if it lost, while the winners take the square if
+  /// it is ahead of theirs.
   void _settle() {
     final s = state;
     final a = s.avg(0), b = s.avg(1);
@@ -699,27 +787,44 @@ class PartyHost extends ChangeNotifier {
         : b > a
             ? 1
             : 2;
+    final r = s.claim, at = s.target;
+    s.from = List.of(s.pos);
+    if (r < 0) {
+      s.first = s.win < 2 ? s.win : _random.nextInt(2);
+    } else {
+      if (s.win == 1 - r) {
+        s.pos[r] = _home;
+        if (at > s.pos[s.win]) s.pos[s.win] = at;
+      }
+      s.first = 1 - r; // a team each time
+    }
+    // Every square that held the minigame just played gets another one.
+    for (var i = 1; i < s.picked.length; i++) {
+      if (s.picked[i] == s.game) _refill(i);
+    }
     s
-      ..from = List.of(s.pos)
       ..steps = [0, 0]
       ..bonus = [0, 0]
       ..dice = [0, 0]
       ..rollers = ['', '']
-      ..rolled = 0
-      // The winners roll first; after a draw, one team each time.
-      ..first = s.win < 2 ? s.win : s.round % 2;
-    _rest = 0;
+      ..claim = -1
+      ..target = -1;
     for (final m in s.members.values) {
       m.total += m.pts;
     }
     s.round++;
     s.game = '';
+    // On to the next roll, unless that was the end of the game.
+    s.rolled = s.lastRoundDone ? 2 : 0;
+    _rest = 2.8; // the pawns take their places
+    _auto = 6;
   }
 
   /// Back to the waiting room, with whoever is still connected.
   void newGame() {
     final keep = state;
     _rules = null;
+    _gone.clear();
     if (keep.played.isNotEmpty) _lastPlayed = keep.played;
     state = PartyState()
       ..rounds = keep.rounds
@@ -728,15 +833,41 @@ class PartyHost extends ChangeNotifier {
     _presence(_present);
   }
 
+  /// Whoever has been missing for [leaveSeconds] is marked as away (and
+  /// in the waiting room, forgotten).
+  void _leavers(double dt) {
+    if (_gone.isEmpty) return;
+    var left = false;
+    for (final id in _gone.keys.toList()) {
+      final t = _gone[id]! + dt;
+      if (t < leaveSeconds) {
+        _gone[id] = t;
+        continue;
+      }
+      _gone.remove(id);
+      state.members[id]?.on = false;
+      left = true;
+    }
+    if (!left) return;
+    if (state.phase == Phase.lobby) {
+      state.members.removeWhere((_, m) => !m.on);
+    }
+    _push();
+  }
+
   /// Call every frame.
   void tick(double dt) {
     final s = state;
     _beat += dt;
+    _leavers(dt);
     if (s.phase == Phase.intro || s.phase == Phase.play) {
       s.left -= dt;
       if (s.phase == Phase.play) {
         // Missing after a reload of this page: it starts again.
-        _rules ??= groupRules[s.game]?.call(s.seed, s);
+        // A new seed, or the same words, ships and questions would come
+        // round again.
+        _rules ??=
+            groupRules[s.game]?.call(s.seed ^ (s.left.round() * 7919 + 13), s);
         _rules?.run(dt);
       }
       if (s.left <= 0) {
@@ -764,10 +895,19 @@ class PartyHost extends ChangeNotifier {
       } else if (_beat >= beatSeconds) {
         _push();
       }
-    } else if (s.phase == Phase.results && _grace > 0) {
-      _grace -= dt;
-      if (_grace <= 0) _rules = null; // too late for any more moves
-      if (_dirty && _beat >= 1) _push();
+    } else if (s.phase == Phase.results) {
+      if (_grace > 0) {
+        _grace -= dt;
+        if (_grace <= 0) _rules = null; // too late for any more moves
+        if (_dirty && _beat >= 1) _push();
+      }
+      // The results have been seen: back to the board.
+      _auto -= dt;
+      if (_auto <= 0) next();
+    } else if (s.phase == Phase.board) {
+      // The pawn has stopped: on to its minigame, or to the end.
+      _auto -= dt;
+      if (_auto <= 0) next();
     }
   }
 
@@ -825,10 +965,23 @@ class _Seat extends PartyLink {
 
 /// A pupil's page: it follows the teacher's game and plays the minigames.
 class PartyClient extends ChangeNotifier {
-  PartyClient(this.link, {required this.id});
+  PartyClient(this.link, {required this.id, String? secret})
+      : secret = secret ??
+            math.Random().nextInt(1 << 32).toRadixString(36) +
+                math.Random().nextInt(1 << 32).toRadixString(36);
 
   final PartyLink link;
   final String id;
+
+  /// Goes with everything this page sends, and only this page knows it:
+  /// the teacher's page takes nothing in this player's name without it.
+  /// Kept on the computer, or a reload of the page would lock the player
+  /// out.
+  final String secret;
+
+  /// Sends [msg] to the teacher's page, signed.
+  Future<void> _tell(Map<String, dynamic> msg) =>
+      link.sendUp({...msg, 'id': id, 'key': secret});
 
   PartyState? state; // null until the teacher's page is heard
   Map<String, Map<String, dynamic>> present = {};
@@ -845,6 +998,13 @@ class PartyClient extends ChangeNotifier {
   int _sent = -1;
   bool _last = false;
   bool _busy = false; // moves on their way: the next ones wait their turn
+  double _now = 0; // seconds this page has been running
+  double? _readyAt; // when "ready" was last sent
+  double _scoredAt = 0; // when a score above zero first went out
+
+  /// Seconds to wait for the teacher's page to show what was sent, before
+  /// taking it for lost.
+  static const patience = 6.0;
 
   Future<void> connect() async {
     link
@@ -880,7 +1040,9 @@ class PartyClient extends ChangeNotifier {
       joined && state?.welcome == true && !state!.ready.contains(id);
 
   void ready() {
-    if (canReady) link.sendUp({'id': id, 'ready': 1});
+    if (!canReady) return;
+    _readyAt = _now;
+    _tell({'ready': 1});
   }
 
   /// It is this player's turn to roll the die.
@@ -890,7 +1052,7 @@ class PartyClient extends ChangeNotifier {
   void roll() {
     final s = state;
     if (s == null || !canRoll) return;
-    link.sendUp({'id': id, 'roll': 1, 'turn': s.round * 2 + s.rolled});
+    _tell({'roll': 1, 'turn': s.round});
   }
 
   bool get playing =>
@@ -945,7 +1107,7 @@ class PartyClient extends ChangeNotifier {
     if (m == null || s == null || m is GroupMini) return;
     _since = 0;
     _sent = m.score;
-    link.sendUp({'id': id, 'round': _miniRound, 'p': m.score});
+    _tell({'round': _miniRound, 'p': m.score});
   }
 
   /// The moves of a game played together, a few at a time and in order.
@@ -955,8 +1117,9 @@ class PartyClient extends ChangeNotifier {
     _since = 0;
     final moves = List.of(m.out);
     m.out.clear();
+    m.urgent = false;
     try {
-      await link.sendUp({'id': id, 'round': _miniRound, 'm': moves});
+      await _tell({'round': _miniRound, 'm': moves});
     } finally {
       _busy = false;
     }
@@ -964,10 +1127,23 @@ class PartyClient extends ChangeNotifier {
 
   /// Call every frame.
   void tick(double dt) {
+    _now += dt;
     final s = state;
     if (s == null) return;
     if (s.phase == Phase.intro || s.phase == Phase.play || s.rolling) {
       left = math.max(0, left - dt);
+    }
+    // "Ready" was sent and the teacher's page still does not count it:
+    // what this page sends is not arriving. Another way, and once more.
+    final asked = _readyAt;
+    if (s.welcome && asked != null && _now - asked > patience) {
+      if (s.ready.contains(id)) {
+        _readyAt = null;
+      } else {
+        link.doubt();
+        _readyAt = _now;
+        _tell({'ready': 1});
+      }
     }
     final m = mini;
     if (s.phase != Phase.play || m == null) return;
@@ -976,14 +1152,30 @@ class PartyClient extends ChangeNotifier {
       _since += dt;
       if (m is GroupMini) {
         final here = s.members.values.where((x) => x.on).length;
-        if (_since >= moveBeat(here)) _sendMoves(m);
-      } else if (_since >= beatSeconds && m.score != _sent) {
+        if (m.urgent || _since >= moveBeat(here) * (link.slow ? 3 : 1)) {
+          _sendMoves(m);
+        }
+      } else if (_since >= (link.slow ? 6 : beatSeconds) && m.score != _sent) {
+        if (_sent <= 0 && m.score > 0) _scoredAt = _now;
+        _send();
+      } else if (_sent > 0 &&
+          (mine?.pts ?? 0) == 0 &&
+          _now - _scoredAt > patience) {
+        // Points have gone out for a while and the teacher's page still
+        // has none of them: they are not arriving. Another way.
+        link.doubt();
+        _scoredAt = _now;
         _send();
       }
     } else if (!_last) {
       // Time is up here: the final score, or the last moves, go out once.
       _last = true;
-      m is GroupMini ? _sendMoves(m) : _send();
+      if (m is GroupMini) {
+        m.finish();
+        _sendMoves(m);
+      } else {
+        _send();
+      }
     }
   }
 

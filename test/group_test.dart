@@ -256,8 +256,9 @@ void main() {
     }
     expect(g.view()['v'], isNull); // secret until the end
     g.tick(9);
-    expect([for (final m in red) m.pts], [0, 0, 100, 100, 100]);
-    expect([for (final m in blue) m.pts], List.filled(5, 150));
+    // The more of the team chose like you, the more points.
+    expect([for (final m in red) m.pts], [63, 63, 125, 125, 125]);
+    expect([for (final m in blue) m.pts], List.filled(5, AlikeRules.most));
   });
 
   test('thieves: whoever opens the same chest shares it', () async {
@@ -336,7 +337,7 @@ void main() {
     mate.key('enter');
     await pass(host, pupils, 1);
     expect(mate.mine!.pts, greaterThan(90));
-    expect(artist.mine!.pts, 55);
+    expect(artist.mine!.pts, 83);
   });
 
   test('draw: everyone gets a turn', () async {

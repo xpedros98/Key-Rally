@@ -375,8 +375,44 @@ class RainMini extends MiniGame {
   final pops = <({double x, double y, double t, bool good})>[];
   double _wait = .4;
 
+  /// How full of water the screen is, 0 to 1: every letter that lands adds
+  /// to the pool, so the next ones have less far to fall.
+  double water = 0;
+  double _shown = 0; // the level as drawn, catching up smoothly
+  double _drain = 0; // seconds left of the plug being out
+
+  /// The drops a landing throws up: where, how fast, and since when.
+  final spray = <({double x, double y, double vx, double vy, double t})>[];
+
+  /// The pool never covers more than this much of the screen: then the
+  /// plug comes out.
+  static const _brim = .78, _deep = 330.0;
+
+  /// Where the surface of the pool is.
+  double get surface => _ground - _shown * _deep;
+
+  void _splash(double x, double y, int n, double power) {
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi * (.15 + .7 * rnd.nextDouble());
+      final v = power * (.5 + rnd.nextDouble() * .7);
+      spray.add((
+        x: x,
+        y: y,
+        vx: math.cos(a) * v * .012,
+        vy: math.sin(a) * v,
+        t: clock,
+      ));
+    }
+  }
+
   @override
   void update(double dt) {
+    _shown += (water - _shown) * math.min(1.0, dt * 4);
+    if (_drain > 0) {
+      // The plug is out: the pool empties in a couple of seconds.
+      _drain -= dt;
+      water = math.max(0, water - dt * .5);
+    }
     _wait -= dt;
     if (_wait <= 0) {
       _wait = math.max(.42, 1.15 - clock * .006) * (.7 + rnd.nextDouble() * .6);
@@ -388,18 +424,23 @@ class RainMini extends MiniGame {
             (ctx.older ? 1.35 : 1),
       ));
     }
+    final top = _ground - water * _deep;
     for (var i = drops.length - 1; i >= 0; i--) {
       final d = drops[i];
       final y = d.y + d.v * dt;
-      if (y >= _ground) {
+      if (y >= top) {
         drops.removeAt(i);
-        pops.add((x: d.x, y: _ground, t: clock, good: false));
+        pops.add((x: d.x, y: top, t: clock, good: false));
+        _splash(d.x, top, 9, 210);
+        water = math.min(1, water + (ctx.older ? .05 : .04));
+        if (water >= _brim && _drain <= 0) _drain = 2.2;
         add(-5);
       } else {
         drops[i] = (ch: d.ch, x: d.x, y: y, v: d.v);
       }
     }
-    pops.removeWhere((p) => clock - p.t > .5);
+    pops.removeWhere((p) => clock - p.t > .7);
+    spray.removeWhere((p) => clock - p.t > .9);
   }
 
   @override
@@ -417,7 +458,96 @@ class RainMini extends MiniGame {
     }
     final d = drops.removeAt(best);
     pops.add((x: d.x, y: d.y, t: clock, good: true));
+    _splash(d.x, d.y, 5, 120);
     add(10);
+  }
+
+  /// A bank of storm clouds along the top: dark bellies, pale tops, and
+  /// they drift a little.
+  void _clouds(Canvas c, double w) {
+    for (var layer = 0; layer < 3; layer++) {
+      final fill = Paint()
+        ..color = const [
+          Color(0xFF16294A),
+          Color(0xFF3F5E86),
+          Color(0xFFDDE6EE)
+        ][layer];
+      final drift = math.sin(clock * .25 + layer) * (10.0 + layer * 6);
+      for (var i = -1; i * 58.0 < w + 80; i++) {
+        final h = (math.sin(i * 12.9898 + layer * 4.1) * 43758.5).abs() % 1;
+        final x = i * 58.0 + drift + layer * 19;
+        final y = 6.0 - layer * 9 + h * 16;
+        final r = 34.0 - layer * 5 + h * 12;
+        c.drawCircle(Offset(x, y), r, fill);
+      }
+    }
+    // A glint of light on the edge of the nearest ones.
+    for (var i = 0; i * 116.0 < w + 80; i++) {
+      c.drawArc(
+          Rect.fromCircle(
+              center: Offset(i * 116.0 + math.sin(clock * .25 + 2) * 22, -2),
+              radius: 26),
+          .5,
+          1.4,
+          false,
+          Paint()
+            ..color = const Color(0x99FFFFFF)
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 3);
+    }
+  }
+
+  /// The pool: clear water with a rolling surface, darker below.
+  void _pool(Canvas c, double w) {
+    if (_shown < .005) return;
+    final top = surface;
+    final wave = Path()..moveTo(0, MiniGame.high);
+    for (var x = 0.0; x <= w + 10; x += 10) {
+      wave.lineTo(
+          x,
+          top +
+              math.sin(x * .03 + clock * 2.4) * 4 +
+              math.sin(x * .071 - clock * 1.7) * 2);
+    }
+    wave
+      ..lineTo(w + 10, MiniGame.high)
+      ..close();
+    final all = Rect.fromLTRB(0, top - 8, w, MiniGame.high);
+    c.drawPath(
+        wave,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xB36FC3E8), Color(0xD92F6FA8), Color(0xF01B3F73)],
+          ).createShader(all));
+    // The light on the surface, and bubbles going up.
+    final shine = Path();
+    for (var x = 0.0; x <= w + 10; x += 10) {
+      final y = top +
+          math.sin(x * .03 + clock * 2.4) * 4 +
+          math.sin(x * .071 - clock * 1.7) * 2;
+      x == 0 ? shine.moveTo(x, y) : shine.lineTo(x, y);
+    }
+    c.drawPath(
+        shine,
+        Paint()
+          ..color = const Color(0xCCFFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3);
+    final deep = MiniGame.high - top;
+    for (var i = 0; i < 14; i++) {
+      final h = (math.sin(i * 78.233) * 43758.5).abs() % 1;
+      final up = (clock * (18 + h * 20) + i * 53) % math.max(1.0, deep);
+      c.drawCircle(
+          Offset(h * w + math.sin(clock * 2 + i) * 5, MiniGame.high - up),
+          2 + h * 3,
+          Paint()
+            ..color = const Color(0x66FFFFFF)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
   }
 
   @override
@@ -443,16 +573,44 @@ class RainMini extends MiniGame {
             ..strokeWidth = 2.5);
       label(c, d.ch.toUpperCase(), at + const Offset(0, 4), 28, Art.indigo);
     }
+    _pool(c, w);
+    // The drops come out of the clouds, so the clouds go over them.
+    _clouds(c, w);
     for (final p in pops) {
-      final f = (clock - p.t) / .5;
+      final f = (clock - p.t) / .7;
+      if (p.good) {
+        c.drawCircle(
+            Offset(p.x * w, p.y),
+            16 + f * 30,
+            Paint()
+              ..color = Art.washi.withAlpha((200 * (1 - f)).round())
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 5);
+      } else {
+        // Rings that widen on the water where it fell.
+        for (final k in [1.0, .55]) {
+          c.drawOval(
+              Rect.fromCenter(
+                  center: Offset(p.x * w, p.y + 2),
+                  width: (20 + f * 150) * k,
+                  height: (5 + f * 22) * k),
+              Paint()
+                ..color =
+                    const Color(0xFFFFFFFF).withAlpha((220 * (1 - f)).round())
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3);
+        }
+      }
+    }
+    for (final p in spray) {
+      final t = clock - p.t;
+      final at = Offset((p.x + p.vx * t) * w, p.y + p.vy * t + 520 * t * t);
       c.drawCircle(
-          Offset(p.x * w, p.y),
-          16 + f * 30,
+          at,
+          4.5 * (1 - t / .9) + 1.5,
           Paint()
-            ..color = (p.good ? Art.washi : Art.vermilion)
-                .withAlpha((200 * (1 - f)).round())
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 5);
+            ..color = const Color(0xFFBFE6F7)
+                .withAlpha((255 * (1 - t / .9)).round().clamp(0, 255)));
     }
   }
 }
@@ -545,6 +703,11 @@ class MemoryMini extends MiniGame {
   double get _step => ctx.older ? .5 : .62;
 
   static const _keys = ['up', 'left', 'down', 'right'];
+
+  /// How much of each step an arrow stays lit; the rest is the gap that
+  /// tells two of the same arrow apart.
+  static const _on = .72;
+
   List<int> seq = [];
   int shown = 0; // how many have lit so far
   int at = 0; // how many the player has repeated
@@ -553,31 +716,42 @@ class MemoryMini extends MiniGame {
   double wrong = 0;
   int lit = -1;
   double _litTime = 0;
+  double _cheer = 0; // seconds left of the wave after a whole sequence
+  double _turn = 0; // seconds since it became the player's turn
+
+  static const _press = .28, _oops = 1.3;
 
   void _new(int length) {
     seq = [for (var i = 0; i < length; i++) rnd.nextInt(4)];
     _watch();
   }
 
-  void _watch() {
+  void _watch([double wait = .7]) {
     watching = true;
     shown = at = 0;
-    _t = -.6;
+    _t = -wait;
   }
 
   @override
   void update(double dt) {
     _litTime = math.max(0, _litTime - dt);
+    _cheer = math.max(0, _cheer - dt);
     if (wrong > 0) {
       wrong -= dt;
       if (wrong <= 0) _new(math.max(_least, seq.length - 1));
       return;
     }
-    if (!watching) return;
+    if (!watching) {
+      _turn += dt;
+      return;
+    }
     _t += dt;
     final step = _step;
     shown = (_t / step).floor().clamp(0, seq.length);
-    if (_t >= seq.length * step) watching = false;
+    if (_t >= seq.length * step) {
+      watching = false;
+      _turn = 0;
+    }
   }
 
   /// The pad that is lit right now, or -1.
@@ -585,7 +759,36 @@ class MemoryMini extends MiniGame {
     if (_litTime > 0) return lit;
     if (!watching || _t < 0 || wrong > 0) return -1;
     final i = (_t / _step).floor();
-    return i < seq.length && (_t / _step - i) < .72 ? seq[i] : -1;
+    return i < seq.length && (_t / _step - i) < _on ? seq[i] : -1;
+  }
+
+  /// How brightly pad [i] shines, 0 to 1: it swells and fades, it does not
+  /// just switch on and off.
+  double glow(int i) {
+    var g = 0.0;
+    if (lit == i && _litTime > 0) {
+      g = Curves.easeOut.transform(_litTime / _press);
+    }
+    if (wrong > 0) {
+      // The one that should have been pressed blinks.
+      if (at < seq.length && seq[at] == i) {
+        g = math.max(g, .5 + .5 * math.sin(clock * 18));
+      }
+      return g;
+    }
+    if (_cheer > 0) {
+      // A wave round the four of them.
+      final turn = (1 - _cheer / .7) * 2.5 - [0, 3, 2, 1][i] * .22;
+      g = math.max(g, math.max(0, math.sin(turn * math.pi * 2)) * .9);
+    }
+    if (watching && _t >= 0) {
+      final n = (_t / _step).floor();
+      final f = _t / _step - n;
+      if (n < seq.length && seq[n] == i && f < _on) {
+        g = math.max(g, math.sin(f / _on * math.pi).clamp(0.0, 1.0));
+      }
+    }
+    return g.clamp(0.0, 1.0);
   }
 
   @override
@@ -593,23 +796,25 @@ class MemoryMini extends MiniGame {
     final i = _keys.indexOf(k);
     if (i < 0 || watching || wrong > 0) return;
     lit = i;
-    _litTime = .18;
+    _litTime = _press;
     if (seq[at] != i) {
-      wrong = .9;
+      wrong = _oops;
       return;
     }
     at++;
     if (at == seq.length) {
       add(15 * seq.length);
       seq.add(rnd.nextInt(4));
-      _watch();
+      _cheer = .7;
+      _watch(1.1); // time for the wave before the next, longer one
     }
   }
 
   @override
   void draw(Canvas c, double w) {
     paintArt('memory', c, w);
-    final mid = Offset(w / 2, 250);
+    final shake = wrong > 0 ? math.sin(clock * 55) * 7 * (wrong / _oops) : 0.0;
+    final mid = Offset(w / 2 + shake, 250);
     final colours = [Art.tiles[3], Art.tiles[0], Art.tiles[2], Art.tiles[4]];
     const places = [
       Offset(0, -92),
@@ -617,15 +822,34 @@ class MemoryMini extends MiniGame {
       Offset(0, 92),
       Offset(104, 0)
     ];
+    final mine = !watching && wrong <= 0;
     for (var i = 0; i < 4; i++) {
-      final on = glowing == i;
-      final r = Rect.fromCenter(center: mid + places[i], width: 92, height: 84);
-      card(c, on ? r.shift(const Offset(0, 4)) : r,
-          on ? colours[i] : Color.lerp(colours[i], Art.plaster, .62)!,
-          drop: on ? 1 : 5);
+      final g = glow(i);
+      final at = mid + places[i];
+      // A ring of light that spreads as the pad shines.
+      if (g > .02) {
+        c.drawCircle(
+            at,
+            52 + 26 * g,
+            Paint()
+              ..shader = RadialGradient(colors: [
+                colours[i].withAlpha((190 * g).round()),
+                colours[i].withAlpha(0),
+              ]).createShader(
+                  Rect.fromCircle(center: at, radius: 52 + 26 * g)));
+      }
+      // While it is the player's turn the pads breathe, to say "press me".
+      final breathe = mine ? math.sin(clock * 4 + i * 1.6) * .02 : 0.0;
+      final size = 1 + .13 * g + breathe;
+      final r =
+          Rect.fromCenter(center: at, width: 92 * size, height: 84 * size);
+      card(c, r,
+          Color.lerp(Color.lerp(colours[i], Art.plaster, .62), colours[i], g)!,
+          drop: 5 + 3 * g);
       c.save();
-      c.translate(r.center.dx, r.center.dy + (on ? 4 : 0));
+      c.translate(r.center.dx, r.center.dy);
       c.rotate([0, -math.pi / 2, math.pi, math.pi / 2][i].toDouble());
+      c.scale(size);
       c.drawPath(
           Path()
             ..moveTo(0, -24)
@@ -636,7 +860,7 @@ class MemoryMini extends MiniGame {
             ..lineTo(-9, 4)
             ..lineTo(-22, 4)
             ..close(),
-          Paint()..color = on ? Colors.white : Art.navy);
+          Paint()..color = Color.lerp(Art.navy, Colors.white, g)!);
       c.restore();
     }
     final say = wrong > 0
@@ -644,12 +868,23 @@ class MemoryMini extends MiniGame {
         : watching
             ? ctx.t('watch')
             : ctx.t('repeat');
-    label(c, say, Offset(w / 2, 52), 36, wrong > 0 ? Art.tiles[3] : Art.navy);
-    // One dot for each arrow of the sequence.
+    // "Your turn!" jumps in; the rest just sits there.
+    final pop = mine ? 1 + .25 * math.max(0, 1 - _turn / .35) : 1.0;
+    label(c, say, Offset(w / 2, 52), 36 * pop,
+        wrong > 0 ? Art.tiles[3] : Art.navy);
+    // One dot for each arrow of the sequence; the one going on is bigger.
     for (var i = 0; i < seq.length; i++) {
       final done = watching ? i < shown : i < at;
-      c.drawCircle(Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92), 7,
-          Paint()..color = done ? Art.tiles[4] : Art.navy.withAlpha(60));
+      final now = wrong <= 0 && (watching ? i == shown && _t >= 0 : i == at);
+      c.drawCircle(
+          Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92),
+          now ? 8.5 + math.sin(clock * 9) * 1.5 : 7,
+          Paint()
+            ..color = done
+                ? Art.tiles[4]
+                : now
+                    ? Art.tiles[2]
+                    : Art.navy.withAlpha(60));
     }
   }
 }

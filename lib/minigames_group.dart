@@ -333,7 +333,21 @@ abstract class GroupMini extends MiniGame {
 
   int get team => party?.members[me]?.team ?? 0;
   String say(String key, [Object? part]) => _say(ctx, key, part);
-  void send(Map<String, dynamic> m) => out.add(m);
+
+  /// There is a move that should not wait for the next batch: a choice or
+  /// a guess, things done once in a while, where every second counts.
+  bool urgent = false;
+
+  /// Seconds before something sent and not yet seen back is sent again.
+  static const again = 3.5;
+
+  void send(Map<String, dynamic> m, {bool now = false}) {
+    out.add(m);
+    if (now) urgent = true;
+  }
+
+  /// Time is up: whatever was being saved to send goes into [out] now.
+  void finish() {}
 
   List<Member> mates(int t) =>
       party?.team(t).where((m) => m.on).toList() ?? const [];
@@ -571,6 +585,12 @@ class TugMini extends GroupMini {
   }
 
   @override
+  void finish() {
+    if (_pull > 0) send({'p': _pull});
+    _pull = 0;
+  }
+
+  @override
   void key(String k) {
     if (k != 'left' && k != 'right') return;
     final n = beat.round();
@@ -696,17 +716,35 @@ abstract class ChoiceMini extends GroupMini {
   int get options;
   bool get shown => v['s'] == true;
 
+  double _sentAt = 0;
+
   @override
   void heard() {
-    if (number('n') == _turn) return;
-    _turn = number('n');
-    choice = -1;
+    if (number('n') != _turn) {
+      _turn = number('n');
+      choice = -1;
+    }
+    // Once they are all shown, what counts is what arrived.
+    final votes = v['v'];
+    if (shown && votes is Map) choice = intOf(votes[me]) ?? -1;
   }
 
   void choose(int i) {
     if (v.isEmpty || shown || i < 0 || i >= options || i == choice) return;
     choice = i;
-    send({'n': _turn, 'v': i});
+    _sentAt = clock;
+    send({'n': _turn, 'v': i}, now: true);
+  }
+
+  @override
+  void step(double dt) {
+    // A choice that never showed up among those who have chosen got lost
+    // on the way: it goes again.
+    final voters = v['w'];
+    if (choice < 0 || shown || voters is! List || voters.contains(me)) return;
+    if (clock - _sentAt < GroupMini.again) return;
+    _sentAt = clock;
+    send({'n': _turn, 'v': choice}, now: true);
   }
 
   @override
@@ -884,6 +922,11 @@ class SeaMini extends GroupMini {
   Rect _grid = Rect.zero;
   math.Random? _own;
 
+  /// This player's shots that the sea does not show yet, and when each was
+  /// fired: in a big class the answer takes a moment, and meanwhile nobody
+  /// here should waste a shot on the same square.
+  final flying = <int, double>{};
+
   int get size => number('z', 8);
   bool get ready => load <= 0 && sum.isEmpty;
 
@@ -916,17 +959,21 @@ class SeaMini extends GroupMini {
     if (v.isEmpty || !ready) return;
     column = -1;
     final seen = '${_seaOf(1 - team)['c'] ?? ''}';
-    if (cell >= seen.length || seen[cell] != '.') {
+    if (cell >= seen.length || seen[cell] != '.' || flying.containsKey(cell)) {
       _say2(say('already'), Vint.inkSoft);
       return;
     }
     final k = v['k'];
     send({'c': cell, 'k': k is List ? k[team] : 0});
+    flying[cell] = clock;
     _reload();
   }
 
   @override
   void heard() {
+    final enemy = '${_seaOf(1 - team)['c'] ?? ''}';
+    flying.removeWhere((cell, at) =>
+        clock - at > 6 || (cell < enemy.length && enemy[cell] != '.'));
     final e = v['e'];
     if (e is! List || e.length != 2) return;
     final shot = e[team];
@@ -1010,6 +1057,9 @@ class SeaMini extends GroupMini {
       if (what == 'o') {
         c.drawCircle(q.center, cell * .15,
             Paint()..color = Vint.paperLight.withAlpha(210));
+      } else if (what == '.' && !ours && flying.containsKey(i)) {
+        // A shot of ours still in the air.
+        c.drawCircle(q.center, cell * .24, _ink(2)..color = Vint.paperLight);
       } else if (what != '.') {
         c.drawPath(starPath(q.center, cell * .42),
             Paint()..color = what == '#' ? Vint.red : Vint.mustard);
@@ -1156,6 +1206,10 @@ class DrawMini extends GroupMini {
   String _packed = ''; // points not sent yet
   double _wait = 0;
   bool _sentRight = false;
+  String _guess = ''; // the right guess, kept until it is seen to arrive
+  double _guessAt = 0;
+  int _line = 0; // a number for each line drawn, so its pieces stay together
+  int _wiped = -9; // the sheet that was on show when the bin was pressed
   Rect _board = Rect.zero;
   final mine = <PenLine>[]; // the drawer sees their own lines at once
   List<List<PenLine>> lines = [[], []];
@@ -1163,6 +1217,13 @@ class DrawMini extends GroupMini {
   final _sheet = [-1, -1]; // which sheet of paper each team's lines are on
 
   bool get shown => v['s'] == true;
+
+  /// How much ink this team's drawer has used, out of 100.
+  int get inkUsed {
+    final u = v['u'];
+    return u is List && u.length == 2 ? intOf(u[team]) ?? 0 : 0;
+  }
+
   String drawerOf(int t) {
     final d = v['d'];
     return d is List && d.length == 2 ? '${d[t]}' : '';
@@ -1185,9 +1246,10 @@ class DrawMini extends GroupMini {
   void heard() {
     if (number('n') != _turn) {
       _turn = number('n');
-      typed = _packed = '';
+      typed = _packed = _guess = '';
       _sentRight = _down = false;
       _fresh = true;
+      _wiped = -9;
       mine.clear();
     }
     final all = v['i'];
@@ -1241,7 +1303,8 @@ class DrawMini extends GroupMini {
 
   void _flush() {
     if (_packed.isEmpty) return;
-    send({'n': _turn, 's': '${_fresh ? '$pen' : '+'}$_packed'});
+    if (_fresh) _line++;
+    send({'n': _turn, 'k': _line, 'i': pen, 's': _packed});
     _packed = '';
     _fresh = false;
     _wait = 0;
@@ -1252,6 +1315,15 @@ class DrawMini extends GroupMini {
     _bad = math.max(0, _bad - dt);
     _wait += dt;
     if (_wait >= .35) _flush();
+    // A right guess that does not show among those who have it got lost on
+    // the way: it goes again.
+    if (_sentRight &&
+        !shown &&
+        !gotOf(team).contains(me) &&
+        clock - _guessAt >= GroupMini.again) {
+      _guessAt = clock;
+      send({'n': _turn, 'g': _guess}, now: true);
+    }
   }
 
   @override
@@ -1265,7 +1337,9 @@ class DrawMini extends GroupMini {
       if (typed.trim().isEmpty) return;
       if (guessed(number('w'), typed)) {
         _sentRight = true;
-        send({'n': _turn, 'g': typed});
+        _guess = typed;
+        _guessAt = clock;
+        send({'n': _turn, 'g': typed}, now: true);
       } else {
         _bad = .4;
         typed = '';
@@ -1296,6 +1370,7 @@ class DrawMini extends GroupMini {
         } else {
           mine.clear();
           _packed = '';
+          _wiped = _sheet[team];
           send({'n': _turn, 'c': 1});
         }
         return;
@@ -1310,6 +1385,7 @@ class DrawMini extends GroupMini {
     final p = Offset(
         ((at.dx - _board.left) / _board.width).clamp(0.0, 1.0).toDouble(),
         ((at.dy - _board.top) / _board.height).clamp(0.0, 1.0).toDouble());
+    if (inkUsed >= 100) return; // the pen has run dry for this turn
     final points = mine.last.points;
     if (points.isNotEmpty && (points.last - p).distance < .012) return;
     points.add(p);
@@ -1374,7 +1450,25 @@ class DrawMini extends GroupMini {
     _timeBar(c, w, 12, left / math.max(1, (v['t'] as num?) ?? 30));
     if (drawing) {
       _fit(c, say('youdraw', word), Offset(w / 2, 42), 34, Vint.red, w - 20);
-      _drawing(c, _board, mine);
+      // What the team sees, under what is being drawn right now: after a
+      // reload of the page the drawing is still there. Not the lines just
+      // thrown in the bin, which the team stops seeing in a moment.
+      _drawing(
+          c, _board, [if (_sheet[team] != _wiped) ...lines[team], ...mine]);
+      // The ink left, as a line under the sheet that shortens.
+      final bottle =
+          Rect.fromLTWH(_board.left, _board.bottom + 16, _board.width, 10);
+      final left = (1 - inkUsed / 100).clamp(0.0, 1.0);
+      c.drawRRect(RRect.fromRectAndRadius(bottle, const Radius.circular(5)),
+          Paint()..color = Vint.paperLight);
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                  bottle.left, bottle.top, bottle.width * left, bottle.height),
+              const Radius.circular(5)),
+          Paint()..color = left < .15 ? Vint.red : Vint.ink);
+      c.drawRRect(
+          RRect.fromRectAndRadius(bottle, const Radius.circular(5)), _ink(2));
       for (var i = 0; i < _pens.length; i++) {
         c.drawCircle(_penAt(i), i == pen ? 20 : 15, Paint()..color = _pens[i]);
         c.drawCircle(_penAt(i), i == pen ? 20 : 15, _ink(i == pen ? 4 : 2));

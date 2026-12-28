@@ -51,6 +51,23 @@ Future<void> pass(
   }
 }
 
+/// A line whose first way up is broken: nothing arrives until [doubt].
+class _Deaf extends LocalLink {
+  _Deaf(super.hub);
+  bool other = false;
+
+  @override
+  void doubt() => other = true;
+
+  @override
+  bool get slow => other;
+
+  @override
+  Future<void> sendUp(Map<String, dynamic> msg) async {
+    if (other) await super.sendUp(msg);
+  }
+}
+
 void main() {
   setUp(TestWidgetsFlutterBinding.ensureInitialized);
 
@@ -325,6 +342,263 @@ void main() {
       }
       expect(host.state.phase, Phase.play, reason: '$n players');
     }
+  });
+
+  test('nobody plays in the name of another', () async {
+    final hub = LocalHub();
+    final host = PartyHost(hub.link(), random: math.Random(4));
+    await host.open();
+    final laia = PartyClient(hub.link(), id: 'laia', secret: 'only-laia');
+    await laia.connect();
+    await laia.join(name: 'Laia', look: 'fox');
+    final other = PartyClient(hub.link(), id: 'marc');
+    await other.connect();
+    await other.join(name: 'Marc', look: 'cat');
+    host
+      ..next()
+      ..next();
+    expect(host.state.welcome, isTrue);
+    laia.ready(); // the first signed message ties the key to her
+    expect(host.state.ready, ['laia']);
+    final raw = hub.link();
+    await raw.connect('raw', host: false);
+    // Somebody says "ready" for Marc: fine, nobody has spoken for him yet...
+    await raw.sendUp({'id': 'marc', 'ready': 1, 'key': 'stolen'});
+    expect(host.state.ready, ['laia', 'marc']);
+    // ...but from then on Marc is whoever said it first, and Laia is Laia.
+    host.next();
+    host.state.game = 'maths';
+    host.next();
+    expect(host.state.phase, Phase.play);
+    final round = host.state.round;
+    await raw.sendUp({'id': 'laia', 'round': round, 'p': 999});
+    await raw
+        .sendUp({'id': 'laia', 'round': round, 'p': 999, 'key': 'a guess'});
+    expect(host.state.members['laia']!.pts, 0);
+    await raw
+        .sendUp({'id': 'laia', 'round': round, 'p': 50, 'key': 'only-laia'});
+    expect(host.state.members['laia']!.pts, 50);
+  });
+
+  test('a choice lost on the way is sent again, and a late one in time',
+      () async {
+    final (host, pupils, _) = await playing('alike');
+    final p = pupils.first, mini = p.mini! as ChoiceMini;
+    // The first message never arrives.
+    final up = p.link as LocalLink;
+    final hub = up.hub;
+    await pass(host, pupils, .5);
+    hub.lose = true;
+    p.key('1');
+    await pass(host, pupils, 1);
+    hub.lose = false;
+    expect(mini.choice, 0);
+    expect(host.state.group!['c'], 0);
+    await pass(host, pupils, GroupMini.again + .5);
+    expect(host.state.group!['c'], 1); // it went again by itself
+    // A choice goes at once, not with the next slow batch.
+    final q = pupils[1];
+    q.key('2');
+    await pass(host, pupils, .2);
+    expect(host.state.group!['c'], 2);
+  });
+
+  test('alike: what arrived is what shows, and small teams win nothing',
+      () async {
+    final (host, pupils, _) = await playing('alike');
+    final p = pupils.first, mini = p.mini! as ChoiceMini;
+    final hub = (p.link as LocalLink).hub;
+    await pass(host, pupils, .5);
+    hub.lose = true;
+    p.key('1');
+    await pass(host, pupils, ChoiceRules.askSeconds + 1);
+    hub.lose = false;
+    await pass(host, pupils, 1);
+    expect(mini.shown, isTrue);
+    expect(mini.choice, -1); // it never got there, and the page says so
+
+    // Chosen at random, a team of 2 and a team of 12 average the same.
+    double average(int size) {
+      final r = math.Random(size);
+      var sum = 0.0;
+      for (var game = 0; game < 4000; game++) {
+        final party = PartyState();
+        for (var i = 0; i < size; i++) {
+          party.members['m$i'] = Member('m$i');
+        }
+        final g = AlikeRules(1, party);
+        for (final m in party.members.values) {
+          g.move(m, {'n': 0, 'v': r.nextInt(2)});
+        }
+        g.settle();
+        sum += party.avg(0);
+      }
+      return sum / 4000;
+    }
+
+    expect(average(1), AlikeRules.alone);
+    expect(average(2), closeTo(125, 6));
+    expect(average(12), closeTo(125, 6));
+  });
+
+  test('bomb: small teams need their fair share of words', () {
+    int need(int size) {
+      final party = PartyState();
+      for (var i = 0; i < size * 2; i++) {
+        party.members['m$i'] = Member('m$i')..team = i % 2;
+      }
+      return BombRules(1, party).need;
+    }
+
+    expect([for (var n = 1; n <= 6; n++) need(n)], [1, 1, 2, 2, 3, 4]);
+  });
+
+  test('thieves: whoever left takes none of the chest', () async {
+    final (host, _, _) = await playing('thieves');
+    final g = ThievesRules(1, host.state);
+    final all = g.everyone;
+    g
+      ..move(all[0], {'n': 0, 'v': 0})
+      ..move(all[1], {'n': 0, 'v': 0});
+    all[1].on = false;
+    g.run(ChoiceRules.askSeconds);
+    expect(all[0].pts, g.chests[0]); // all of it
+  });
+
+  test('tug: the last pulls are not lost when time runs out', () async {
+    final (host, pupils, _) = await playing('tug');
+    final p = pupils.first, mini = p.mini! as TugMini;
+    // Wait for a beat and hit it.
+    await pass(host, pupils, .3);
+    for (var i = 0; i < 200 && p.mine!.pts == 0 && mini.combo == 0; i++) {
+      p.key(mini.beat.round().isEven ? 'left' : 'right');
+      await pass(host, pupils, .05);
+    }
+    expect(mini.combo, greaterThan(0));
+    host.next(); // time is up right now
+    await pass(host, pupils, 1.5);
+    expect(host.state.members[p.id]!.pts, greaterThan(0));
+  });
+
+  test('sea: a shot on its way is not fired twice', () async {
+    final (host, pupils, _) = await playing('sea');
+    final p = pupils.first, mini = p.mini! as SeaMini;
+    await pass(host, pupils, .5);
+    mini.fire(5);
+    expect(mini.out.length + mini.flying.length, greaterThan(0));
+    expect(mini.flying.containsKey(5), isTrue);
+    final sent = mini.out.length;
+    mini
+      ..load = 0
+      ..fire(5); // again, before the answer
+    expect(mini.out.length, sent);
+    await pass(host, pupils, 3);
+    expect(mini.flying, isEmpty); // the sea shows it now
+  });
+
+  group('draw, the small things', () {
+    test('a piece of line lost on the way only leaves a gap', () async {
+      final (host, _, _) = await playing('draw');
+      final g = DrawRules(3, host.state);
+      final artist = host.state.members[g.drawer[0]]!;
+      g
+        ..move(artist, {'n': 0, 'k': 1, 'i': 2, 's': 'aabb'})
+        ..move(artist, {'n': 0, 'k': 1, 'i': 2, 's': 'ccdd'})
+        // The first piece of line 2 never arrives.
+        ..move(artist, {'n': 0, 'k': 2, 'i': 0, 's': 'eeff'})
+        ..move(artist, {'n': 0, 'k': 3, 'i': 1, 's': 'gghh'});
+      expect(g.strokes[0], ['2aabbccdd', '0eeff', '1gghh']);
+    });
+
+    test(
+        'everyone draws once before anyone draws twice, whoever comes and '
+        'goes', () async {
+      final (host, _, _) = await playing('draw', n: 6);
+      final s = host.state;
+      final g = DrawRules(3, s);
+      final drew = <String>[];
+      for (var turn = 0; turn < 3; turn++) {
+        drew.add(g.drawer[0]);
+        // Somebody blinks out and in between turns.
+        final other = s.team(0).firstWhere((m) => m.id != g.drawer[0]);
+        other.on = false;
+        g.run(g.left + .1);
+        other.on = true;
+        g.run(DrawRules.showSeconds + .1);
+      }
+      expect(drew.toSet().length, 3);
+    });
+
+    test('the drawer is told how much ink is left', () async {
+      final (host, _, _) = await playing('draw');
+      final g = DrawRules(3, host.state);
+      final artist = host.state.members[g.drawer[0]]!;
+      g.move(artist, {'n': 0, 'k': 1, 'i': 0, 's': 'ab' * 1500});
+      final used = g.view()['u'] as List;
+      expect(used[0], 50);
+      expect(used[1], 0);
+    });
+  });
+
+  test('a reload of the teacher\'s page brings a different game', () async {
+    final (host, _, _) = await playing('draw');
+    final before = host.state.group!['w'];
+    final kept = host.state.toJson();
+    var same = 0;
+    for (var i = 0; i < 6; i++) {
+      final again = PartyHost(LocalHub().link(), random: math.Random(i));
+      await again.open(saved: jsonEncode(kept..['left'] = 100.0 + i * 7));
+      for (var t = 0.0; t < 3; t += .05) {
+        again.tick(.05); // until it tells everyone how the new game goes
+      }
+      if (again.state.group?['w'] == before) same++;
+    }
+    expect(same, lessThan(3));
+  });
+
+  test('a teacher\'s page left behind for a while catches up', () async {
+    final (host, pupils, _) = await playing('maths');
+    final left = host.state.left;
+    // Many seconds at once, as when the browser wakes the tab up.
+    for (var missed = 12.0; missed > 0; missed -= .1) {
+      host.tick(.1);
+    }
+    expect(host.state.left, closeTo(left - 12, .2));
+    expect(pupils.first.state!.left, closeTo(left - 12, 2.1));
+  });
+
+  test('scores that do not arrive find another way', () async {
+    final hub = LocalHub();
+    final host = PartyHost(hub.link(), random: math.Random(4));
+    await host.open();
+    final link = _Deaf(hub);
+    final p = PartyClient(link, id: 'p0');
+    await p.connect();
+    await p.join(name: 'P', look: 'fox');
+    host
+      ..next()
+      ..next();
+    // "Ready" goes nowhere, until the page tries the other way.
+    p.ready();
+    await pass(host, [p], 1);
+    expect(host.state.ready, isEmpty);
+    await pass(host, [p], PartyClient.patience + 1);
+    expect(link.other, isTrue);
+    // (the game starts by itself: everyone here is ready now)
+    host.state.game = 'maths';
+    await pass(host, [p], 3);
+    while (host.state.phase != Phase.play) {
+      host.next();
+    }
+    // The same with the points of a minigame.
+    link.other = false;
+    await pass(host, [p], .5);
+    p.mini!.score = 70;
+    await pass(host, [p], 4);
+    expect(host.state.members['p0']!.pts, 0);
+    await pass(host, [p], PartyClient.patience + 3);
+    expect(link.other, isTrue);
+    expect(host.state.members['p0']!.pts, 70);
   });
 
   test('sea: a bigger team gets no more for each player', () async {

@@ -67,19 +67,27 @@ void main() {
     expect(s.picked.toSet(), minis.keys.toSet());
   });
 
-  test('a whole game: eight rounds, the board, a winner', () async {
+  test('a whole game: the opening, rounds on the board, a winner', () async {
     final (host, pupils) = await room(4);
     host
       ..setMinutes(.5)
-      ..setRounds(8)
       ..next(); // teams
-    host.state
-      ..picked = List.filled(8, 'maths')
-      ..game = 'maths';
+    void maths() => host.state.picked = List.filled(boardSquares, 'maths');
+    maths();
+    host.state.game = 'maths';
     host.next(); // board
-    for (var round = 0; round < 8; round++) {
+    for (var round = 0; round < 5; round++) {
       expect(host.state.phase, Phase.board);
       expect(host.state.round, round);
+      if (round > 0) {
+        // One team rolls and walks to a square: its minigame is next.
+        tickAll(host, pupils, 3.1);
+        expect(host.state.rolling, isTrue);
+        pupils.firstWhere((p) => p.canRoll).roll();
+        expect(host.state.rolling, isFalse);
+        expect(host.state.steps[host.state.claim], inInclusiveRange(1, 6));
+        tickAll(host, pupils, rollRest + .1);
+      }
       host.next(); // instructions
       expect(pupils.first.state!.phase, Phase.intro);
       tickAll(host, pupils, introSeconds + .2);
@@ -93,27 +101,21 @@ void main() {
       expect(host.state.phase, Phase.results);
       expect(host.state.avg(0), 100 + round);
       expect(host.state.avg(1), 0);
-      host.next(); // back to the board, the pawns move
+      host.next(); // back to the board: the winners keep the square
       expect(host.state.win, 0);
-      expect(host.state.rolling, isTrue);
-      for (var i = 0; i < 2; i++) {
-        pupils.firstWhere((p) => p.canRoll).roll();
-        tickAll(host, pupils, rollRest + .1);
-      }
-      expect(host.state.rolling, isFalse);
-      // The opening one gives nothing but the first roll.
-      final plus = round == 0 ? 0 : 2;
-      expect(host.state.steps[0], inInclusiveRange(1 + plus, 6 + plus));
-      expect(host.state.steps[1], inInclusiveRange(1, 6));
-      host.state.pos = [round + 2, round]; // nobody gets to the end yet
+      maths();
     }
-    expect(host.state.lastRoundDone, isTrue);
-    expect(host.state.pos[0], greaterThan(host.state.pos[1]));
+    // Team 0 won every square that was played for.
+    expect(host.state.pos[0], greaterThan(0));
+    expect(host.state.pos[1], 0);
+    host.state
+      ..round = host.state.rounds // the rounds have run out
+      ..rolled = 2;
     host.next();
     final end = pupils.first.state!;
     expect(end.phase, Phase.end);
     expect(end.leader, 0);
-    expect(end.ranking(overall: true).first.total, 8 * 100 + 28);
+    expect(end.ranking(overall: true).first.total, 5 * 100 + 10);
   });
 
   test('the teacher can end a minigame early and the scores still count',
@@ -155,34 +157,24 @@ void main() {
     final (host, pupils) = await room(4);
     host.next();
     pupils[2].close();
+    // Not at once: a connection that blinks changes nothing.
+    host.tick(1);
+    expect(host.state.members['p2']!.on, isTrue);
+    host.tick(leaveSeconds);
     expect(host.state.members.length, 4);
     expect(host.state.members['p2']!.on, isFalse);
     expect(host.connected, 3);
   });
 
-  test('the special squares push forward and pull back', () {
-    expect(squareKind(0), 0);
-    expect(squareKind(boardSquares - 1), 0);
-    expect(squareKind(4), 1);
-    expect(squareKind(6), 2);
-    final host = PartyHost(LocalHub().link(), random: math.Random(1))..open();
-    host.state
-      ..picked = ['maths']
-      ..round = 1
-      ..phase = Phase.results
-      ..pos = [0, boardSquares - 2];
-    host
-      ..next()
-      ..state.first = 0
-      ..next()
-      ..tick(rollRest)
-      ..next();
-    expect(host.state.rolling, isFalse);
-    expect(host.state.pos[1], boardSquares - 1); // never past the end
-    expect(host.state.lastRoundDone, isTrue);
-    final landed = host.state.pos[0] - host.state.bonus[0];
-    expect(host.state.bonus[0],
-        switch (squareKind(landed)) { 1 => 2, 2 => -2, _ => 0 });
+  test('every square of the board holds a minigame', () async {
+    final (host, _) = await room(4);
+    host.next();
+    final s = host.state;
+    expect(s.picked.length, boardSquares);
+    expect(s.picked.every(minis.containsKey), isTrue);
+    // As many different ones as there are, before any comes twice.
+    final some = math.min(minis.length, boardSquares);
+    expect(s.picked.take(some).toSet().length, greaterThan(some - 8));
   });
 
   test('a reload of the teacher\'s page keeps the game', () {
@@ -230,7 +222,7 @@ void main() {
     final (host, _) = await room(4);
     List<String> game() {
       host
-        ..setRounds(10)
+        ..setRounds(14)
         ..next();
       while (host.state.played.length < 10) {
         host.state.pos = [0, 0]; // nobody gets to the end

@@ -2,6 +2,9 @@
 /// strings.dart. To add a language, copy one block.
 const Map<String, Map<String, String>> partyStrings = {
   'ca': {
+    'toofar': '{} es passa de la meta: cal el número exacte!',
+    'goesto': '{} va a la casella {}',
+    'keeps': '{} es queda la casella {}',
     'dinohint':
         'Mentre esperes: prem ESPAI per saltar, i un altre cop a l\'aire!',
     'dinoagain': 'Ui! Prem ESPAI per tornar-hi',
@@ -99,6 +102,9 @@ const Map<String, Map<String, String>> partyStrings = {
         'Tria la resposta amb les tecles 1, 2, 3 o 4. Com més ràpid, més punts!',
   },
   'es': {
+    'toofar': '{} se pasa de la meta: ¡hace falta el número exacto!',
+    'goesto': '{} va a la casilla {}',
+    'keeps': '{} se queda la casilla {}',
     'dinohint':
         'Mientras esperas: pulsa ESPACIO para saltar, ¡y otra vez en el aire!',
     'dinoagain': '¡Uy! Pulsa ESPACIO para volver',
@@ -195,6 +201,9 @@ const Map<String, Map<String, String>> partyStrings = {
         'Elige la respuesta con las teclas 1, 2, 3 o 4. ¡Cuanto más rápido, más puntos!',
   },
   'en': {
+    'toofar': '{} goes past the end: only the exact number will do!',
+    'goesto': '{} goes to square {}',
+    'keeps': '{} keeps square {}',
     'dinohint': 'While you wait: press SPACE to jump, and again in the air!',
     'dinoagain': 'Oops! Press SPACE to try again',
     'dinobest': 'Best',

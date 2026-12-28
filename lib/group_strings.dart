@@ -5,10 +5,12 @@ const Map<String, Map<String, String>> groupStrings = {
     // the start of the game
     'welcome': 'Benvinguts a la gran cursa!',
     'w1': 'Primer, un minijoc curt decideix quin equip comença.',
-    'w2': 'Després, tireu el dau per torns i avanceu pel camí.',
+    'w2':
+        'Després, un equip cada vegada tira el dau i avança fins a una casella: es juga el seu minijoc.',
     'w3':
-        'La casella on caigueu decideix el minijoc següent. Cada partida és diferent!',
-    'w4': 'Guanya el primer equip que arriba a la META.',
+        'Qui guanya el minijoc es queda la casella. Si perd qui ha tirat, torna enrere!',
+    'w4':
+        'Guanya el primer equip que arriba a la META amb el número exacte i hi guanya el minijoc.',
     'pressenter': 'Prem ENTER per començar!',
     'youready': 'Ja estàs a punt!',
     'readycount': 'A punt: {} de {}',
@@ -81,10 +83,12 @@ const Map<String, Map<String, String>> groupStrings = {
     // the start of the game
     'welcome': '¡Bienvenidos a la gran carrera!',
     'w1': 'Primero, un minijuego corto decide qué equipo empieza.',
-    'w2': 'Después, tirad el dado por turnos y avanzad por el camino.',
+    'w2':
+        'Después, un equipo cada vez tira el dado y avanza hasta una casilla: se juega su minijuego.',
     'w3':
-        'La casilla donde caigáis decide el siguiente minijuego. ¡Cada partida es diferente!',
-    'w4': 'Gana el primer equipo que llega a la META.',
+        'Quien gana el minijuego se queda la casilla. Si pierde quien ha tirado, ¡vuelve atrás!',
+    'w4':
+        'Gana el primer equipo que llega a la META con el número exacto y gana allí el minijuego.',
     'pressenter': '¡Pulsa ENTER para empezar!',
     'youready': '¡Listo! Ya está',
     'readycount': 'Listos: {} de {}',
@@ -157,10 +161,12 @@ const Map<String, Map<String, String>> groupStrings = {
     // the start of the game
     'welcome': 'Welcome to the great race!',
     'w1': 'First, a short minigame decides which team starts.',
-    'w2': 'Then roll the die in turns and move along the path.',
+    'w2':
+        'Then one team at a time rolls the die and moves to a square: its minigame is played.',
     'w3':
-        'The square you land on decides the next minigame. Every game is different!',
-    'w4': 'The first team to reach the END wins.',
+        'Whoever wins the minigame keeps the square. If the team that rolled loses, back it goes!',
+    'w4':
+        'The first team to reach the END with the exact number, and win its minigame, wins.',
     'pressenter': 'Press ENTER to begin!',
     'youready': 'You are ready!',
     'readycount': 'Ready: {} of {}',

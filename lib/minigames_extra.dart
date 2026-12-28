@@ -28,7 +28,8 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> extraMinis = {
 const Map<String, Map<String, String>> extraStrings = {
   'ca': {
     'm_count': 'Quants n\'hi ha?',
-    'h_count': 'Mira bé el cel: el dibuix desapareix! Escriu quants n\'has vist.',
+    'h_count':
+        'Mira bé el cel: el dibuix desapareix! Escriu quants n\'has vist.',
     'm_ink': 'Fanals de colors',
     'h_ink':
         'De quin color està pintada la paraula? No la llegeixis! Prem 1, 2, 3 o 4.',
@@ -38,7 +39,8 @@ const Map<String, Map<String, String>> extraStrings = {
     'h_snake':
         'Guia la serp amb les fletxes i menja les lletres de la paraula en ordre.',
     'm_tower': 'La pagoda',
-    'h_tower': 'Prem espai quan el pis estigui just a sobre de la torre.',
+    'h_tower':
+        'Prem espai quan el pis estigui just a sobre de la torre. No té sostre: puja tant com aguanti!',
     'm_pairs': 'Parelles',
     'h_pairs':
         'Mou-te amb les fletxes i gira les cartes amb espai. Troba les parelles!',
@@ -69,7 +71,8 @@ const Map<String, Map<String, String>> extraStrings = {
     'h_snake':
         'Guía la serpiente con las flechas y come las letras de la palabra en orden.',
     'm_tower': 'La pagoda',
-    'h_tower': 'Pulsa espacio cuando el piso esté justo encima de la torre.',
+    'h_tower':
+        'Pulsa espacio cuando el piso esté justo encima de la torre. No tiene techo: ¡sube mientras aguante!',
     'm_pairs': 'Parejas',
     'h_pairs':
         'Muévete con las flechas y gira las cartas con espacio. ¡Encuentra las parejas!',
@@ -100,7 +103,8 @@ const Map<String, Map<String, String>> extraStrings = {
     'h_snake':
         'Steer the snake with the arrows and eat the letters of the word in order.',
     'm_tower': 'The pagoda',
-    'h_tower': 'Press space when the floor is right above the tower.',
+    'h_tower':
+        'Press space when the floor is right above the tower. It has no roof: climb for as long as it holds!',
     'm_pairs': 'Pairs',
     'h_pairs':
         'Move with the arrows and turn the cards with space. Find the pairs!',
@@ -242,9 +246,7 @@ void _goldSun(Canvas c, Offset at, double r, double turn) {
     final far = i.isEven ? 1.0 : .82;
     Offset o(double d, double b) =>
         at + Offset(math.cos(a + b), math.sin(a + b)) * (r * d);
-    c.drawPath(
-        Path()
-          ..addPolygon([o(.6, -.17), o(far, 0), o(.6, .17)], true),
+    c.drawPath(Path()..addPolygon([o(.6, -.17), o(far, 0), o(.6, .17)], true),
         _fill(i.isEven ? _Inca.gold : const Color(0xFFD98324)));
   }
   c.drawCircle(at, r * .62, _fill(_Inca.dark));
@@ -265,8 +267,8 @@ void _goldSun(Canvas c, Offset at, double r, double turn) {
 void _flower(Canvas c, Offset at, double r, Color petals) {
   for (var i = 0; i < 6; i++) {
     final a = i * math.pi / 3;
-    c.drawCircle(at + Offset(math.cos(a), math.sin(a)) * r * .6, r * .4,
-        _fill(petals));
+    c.drawCircle(
+        at + Offset(math.cos(a), math.sin(a)) * r * .6, r * .4, _fill(petals));
   }
   c.drawCircle(at, r * .36, _fill(_Naive.sun));
 }
@@ -408,10 +410,10 @@ class CountMini extends StyledMini {
       case 1:
         final p = Path()
           ..moveTo(at.dx, at.dy + 20)
-          ..cubicTo(at.dx - 34, at.dy - 4, at.dx - 16, at.dy - 28, at.dx,
-              at.dy - 9)
-          ..cubicTo(at.dx + 16, at.dy - 28, at.dx + 34, at.dy - 4, at.dx,
-              at.dy + 20);
+          ..cubicTo(
+              at.dx - 34, at.dy - 4, at.dx - 16, at.dy - 28, at.dx, at.dy - 9)
+          ..cubicTo(
+              at.dx + 16, at.dy - 28, at.dx + 34, at.dy - 4, at.dx, at.dy + 20);
         c.drawPath(p, _fill(_Naive.red));
         c.drawCircle(at + const Offset(-9, -7), 3.5, _fill(_Naive.cloud));
       case 2:
@@ -525,11 +527,21 @@ class CountMini extends StyledMini {
       final wide = math.min(w - 40, 800.0);
       final cell = Size(wide / _cols, 66);
       for (final t in things) {
+        // Nothing keeps still: each one wanders round its own place, the
+        // birds further than the rest, and faster for the older class.
+        final n = t.cell * 1.7 + t.dx * 9;
+        final far = (t.kind == 2 ? 1.6 : 1.0) * (big ? 1.25 : 1.0);
+        final pace = big ? 2.1 : 1.5;
         final at = Offset(
             (w - wide) / 2 +
                 (t.cell % _cols + .5) * cell.width +
-                t.dx * math.max(0, cell.width - 56),
-            124 + (t.cell ~/ _cols) * cell.height + t.dy * 10);
+                t.dx * math.max(0, cell.width - 56) +
+                math.sin(clock * pace + n) * 15 * far +
+                math.sin(clock * pace * .43 + n * 2.3) * 9 * far,
+            124 +
+                (t.cell ~/ _cols) * cell.height +
+                t.dy * 10 +
+                math.cos(clock * pace * .8 + n * 1.3) * 11 * far);
         if (reveal > 0 && t.kind == asked) {
           c.drawCircle(at, 32, _fill(_Naive.cloud));
         }
@@ -592,7 +604,8 @@ class InkMini extends StyledMini {
     do {
       ink = rnd.nextInt(4);
       // Now and then, for the little ones, the word tells the truth.
-      written = !big && rnd.nextInt(4) == 0 ? ink : (ink + 1 + rnd.nextInt(3)) % 4;
+      written =
+          !big && rnd.nextInt(4) == 0 ? ink : (ink + 1 + rnd.nextInt(3)) % 4;
     } while ((written, ink) == before);
     if (big) order.shuffle(rnd);
     age = wait = 0;
@@ -641,7 +654,8 @@ class InkMini extends StyledMini {
     void cloud(double x, double y, double len) {
       final p = _line(const Color(0x66C9D3E6), 9);
       c.drawLine(Offset(x, y), Offset(x + len, y), p);
-      c.drawLine(Offset(x + len * .2, y + 14), Offset(x + len * 1.25, y + 14), p);
+      c.drawLine(
+          Offset(x + len * .2, y + 14), Offset(x + len * 1.25, y + 14), p);
       c.drawLine(Offset(x - len * .1, y + 28), Offset(x + len * .7, y + 28), p);
     }
 
@@ -695,8 +709,10 @@ class InkMini extends StyledMini {
           _fill(_Asia.ink));
     }
     for (var i = -1; i <= 1; i++) {
-      c.drawLine(Offset(r.center.dx + i * 6, r.bottom + 6),
-          Offset(r.center.dx + i * 7 + swing, r.bottom + 24), _line(_Asia.red, 3));
+      c.drawLine(
+          Offset(r.center.dx + i * 6, r.bottom + 6),
+          Offset(r.center.dx + i * 7 + swing, r.bottom + 24),
+          _line(_Asia.red, 3));
     }
   }
 
@@ -708,8 +724,8 @@ class InkMini extends StyledMini {
         width: math.min(w - 50, 430),
         height: 186);
     _lantern(c, main, const Color(0xFFFFF9EA), -sway);
-    label(c, say(_names[written]), main.center,
-        math.min(76, main.width * .175), _inks[ink]);
+    label(c, say(_names[written]), main.center, math.min(76, main.width * .175),
+        _inks[ink]);
     final each = math.min(190.0, (w - 20) / 4);
     for (var i = 0; i < 4; i++) {
       final s = math.sin(clock * 1.7 + i) * 3;
@@ -719,7 +735,8 @@ class InkMini extends StyledMini {
           height: 104);
       var paper = const Color(0xFFF3D9A0);
       if (wait > 0 && i == answer) paper = const Color(0xFF9BD08A);
-      if (wait > 0 && i == chosen && i != answer) paper = const Color(0xFFE58E7C);
+      if (wait > 0 && i == chosen && i != answer)
+        paper = const Color(0xFFE58E7C);
       _lantern(c, r, paper, -s);
       label(c, '${i + 1}', r.center - const Offset(0, 22), 38, _Asia.ink);
       label(c, say(_names[order[i]]), r.center + const Offset(0, 18),
@@ -1035,8 +1052,11 @@ class SnakeMini extends StyledMini {
     }
     for (var i = 0; i < 44; i++) {
       final y = _hash(i + 300) * MiniGame.high;
-      leaf(Offset(i.isEven ? -6 : w + 6, y),
-          (i.isEven ? 0 : math.pi) + _hash(i + 400) * 1.4 - .7, 90, greens[i % 4]);
+      leaf(
+          Offset(i.isEven ? -6 : w + 6, y),
+          (i.isEven ? 0 : math.pi) + _hash(i + 400) * 1.4 - .7,
+          90,
+          greens[i % 4]);
     }
     for (var i = 0; i < 12; i++) {
       _flower(
@@ -1050,7 +1070,8 @@ class SnakeMini extends StyledMini {
     // The clearing where the snake lives.
     final cell = _cell(w), o = _corner(w);
     final r = Rect.fromLTWH(o.dx, o.dy, cell * cols, cell * rows);
-    c.drawRRect(RRect.fromRectAndRadius(r.inflate(8), const Radius.circular(14)),
+    c.drawRRect(
+        RRect.fromRectAndRadius(r.inflate(8), const Radius.circular(14)),
         _fill(_Naive.sun));
     for (var y = 0; y < rows; y++) {
       for (var x = 0; x < cols; x++) {
@@ -1111,8 +1132,8 @@ class SnakeMini extends StyledMini {
       }
     }
     for (var i = 1; i < body.length; i++) {
-      c.drawCircle(mid(body[i]), cell * .15,
-          _fill(i.isEven ? _Naive.pink : _Naive.sun));
+      c.drawCircle(
+          mid(body[i]), cell * .15, _fill(i.isEven ? _Naive.pink : _Naive.sun));
     }
     final h = mid(body.first);
     final f = Offset(dir.$1.toDouble(), dir.$2.toDouble());
@@ -1135,7 +1156,12 @@ class TowerMini extends StyledMini {
     _new();
   }
 
-  static const field = 560.0, tall = 11;
+  static const field = 560.0;
+
+  /// Floors that fit on the screen: above that the view climbs with the
+  /// tower, which has no top. It grows for as long as a floor holds.
+  static const _inView = 9;
+  double _climb = 0;
   static const _base = 404.0, _floor = 25.0;
 
   final floors = <({double x, double w})>[]; // x is the middle, 0 the centre
@@ -1145,8 +1171,8 @@ class TowerMini extends StyledMini {
   double fallen = 0; // time left of the message after a miss
   final chips = <({double x, double w, double y, double at})>[];
 
-  double get speed =>
-      (big ? 330.0 : 210.0) + (floors.length - 1) * (big ? 24 : 12);
+  double get speed => math.min(big ? 640.0 : 440.0,
+      (big ? 330.0 : 210.0) + (floors.length - 1) * (big ? 24 : 12));
 
   /// Where the moving floor is: from side to side.
   double get x {
@@ -1174,6 +1200,8 @@ class TowerMini extends StyledMini {
   void update(double dt) {
     fallen = math.max(0, fallen - dt);
     if (fallen <= 0) _t += dt;
+    final want = math.max(0, floors.length - _inView) * _floor;
+    _climb += (want - _climb) * math.min(1.0, dt * 5);
     chips.removeWhere((f) => clock - f.at > 1);
   }
 
@@ -1209,13 +1237,9 @@ class TowerMini extends StyledMini {
       floors.add((x: under.x + off / 2, w: keep));
       add(18);
     }
-    if (floors.length > tall) {
-      add(80);
-      fallen = .6;
-      _new();
-    } else {
-      _again();
-    }
+    // No roof: it goes on up, and every ten floors is worth a prize.
+    if ((floors.length - 1) % 10 == 0) add(60);
+    _again();
   }
 
   @override
@@ -1267,12 +1291,8 @@ class TowerMini extends StyledMini {
       final y = 398.0 + row * 13;
       for (var x = row.isEven ? 0.0 : wave; x < w + wave; x += wave * 2) {
         for (var ring = 0; ring < 4; ring++) {
-          c.drawCircle(
-              Offset(x, y + wave * .5),
-              wave - ring * 7,
-              _fill(ring.isEven
-                  ? _Asia.indigo
-                  : const Color(0xFFDCE8E4)));
+          c.drawCircle(Offset(x, y + wave * .5), wave - ring * 7,
+              _fill(ring.isEven ? _Asia.indigo : const Color(0xFFDCE8E4)));
         }
       }
     }
@@ -1306,7 +1326,7 @@ class TowerMini extends StyledMini {
   void scene(Canvas c, double w) {
     c.save();
     final k = math.min(1.0, w / field);
-    c.translate(w / 2, 0);
+    c.translate(w / 2, _climb);
     c.scale(k, 1);
     // The rock it stands on.
     c.drawPath(
@@ -1336,7 +1356,7 @@ class TowerMini extends StyledMini {
     c.drawRRect(
         RRect.fromRectAndRadius(seal.deflate(5), const Radius.circular(5)),
         _line(_Asia.paper, 2));
-    label(c, '${floors.length - 1}/$tall', seal.center - const Offset(0, 10), 30,
+    label(c, '${floors.length - 1}', seal.center - const Offset(0, 10), 34,
         _Asia.paper);
     label(c, say('floors'), seal.center + const Offset(0, 18), 16, _Asia.paper);
   }
@@ -1375,7 +1395,8 @@ class PairsMini extends StyledMini {
     } else {
       final answers = <String>{};
       while (answers.length < 6) {
-        final (a, q) = mathProblem(rnd, big ? 2 + rnd.nextInt(2) : rnd.nextInt(2));
+        final (a, q) =
+            mathProblem(rnd, big ? 2 + rnd.nextInt(2) : rnd.nextInt(2));
         if (!answers.add(a)) continue;
         cards
           ..add((pair: answers.length, text: q, animal: ''))
@@ -1529,8 +1550,9 @@ class GapMini extends StyledMini {
   bool right = false;
 
   /// The hole to fill now.
-  int get hole => (holes.where((i) => !filled.containsKey(i)).toList()..sort())
-      .firstOrNull ??
+  int get hole =>
+      (holes.where((i) => !filled.containsKey(i)).toList()..sort())
+          .firstOrNull ??
       -1;
 
   void _next() {
@@ -1557,7 +1579,8 @@ class GapMini extends StyledMini {
         i == hole
             ? RegExp.escape(k)
             : holes.contains(i)
-                ? RegExp.escape(filled[i] ?? '') + (filled[i] == null ? '.' : '')
+                ? RegExp.escape(filled[i] ?? '') +
+                    (filled[i] == null ? '.' : '')
                 : RegExp.escape(word[i])
     ].join()}\$');
     return _all.any(re.hasMatch);
@@ -1599,7 +1622,8 @@ class GapMini extends StyledMini {
 
   @override
   void backdrop(Canvas c, double w) {
-    c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(const Color(0xFFE6DDC8)));
+    c.drawRect(
+        Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(const Color(0xFFE6DDC8)));
     // Hills in watered ink.
     for (var l = 0; l < 3; l++) {
       final p = Path()..moveTo(0, MiniGame.high);
@@ -1657,8 +1681,7 @@ class GapMini extends StyledMini {
     for (final x in [sheet.left, sheet.right]) {
       c.drawRRect(
           RRect.fromRectAndRadius(
-              Rect.fromCenter(
-                  center: Offset(x, 225), width: 20, height: 290),
+              Rect.fromCenter(center: Offset(x, 225), width: 20, height: 290),
               const Radius.circular(8)),
           _fill(_Asia.ink));
       for (final y in [84.0, 366.0]) {
@@ -1782,16 +1805,20 @@ class DanceMini extends StyledMini {
     for (final s in [-1, 1]) {
       for (var i = 0; i < 7; i++) {
         final half = 190.0 - i * 24;
-        final r = Rect.fromLTWH(w / 2 + s * w * .37 - half, 392.0 - i * 34,
-            half * 2, 36);
-        c.drawRect(r, _fill(i.isEven ? const Color(0xFF7A4A33) : const Color(0xFF915B3E)));
+        final r = Rect.fromLTWH(
+            w / 2 + s * w * .37 - half, 392.0 - i * 34, half * 2, 36);
+        c.drawRect(
+            r,
+            _fill(
+                i.isEven ? const Color(0xFF7A4A33) : const Color(0xFF915B3E)));
         c.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 5),
             _fill(const Color(0xFFD9A05B)));
       }
       final x = w / 2 + s * w * .37;
       c.drawRect(Rect.fromLTWH(x - 15, 192, 30, 236), _fill(_Inca.dark));
       for (var y = 198.0; y < 428; y += 11) {
-        c.drawRect(Rect.fromLTWH(x - 12, y, 24, 6), _fill(const Color(0xFFD9A05B)));
+        c.drawRect(
+            Rect.fromLTWH(x - 12, y, 24, 6), _fill(const Color(0xFFD9A05B)));
       }
       _goldSun(c, Offset(x, 108), 62, 0);
     }
