@@ -6,8 +6,8 @@ A typing race game for learning to type, in Catalan, Spanish and English,
 made with Flutter. It opens in Catalan; the button at the top right steps
 through the languages. You ride an animal down a sunset road: every correct key moves you
 forward. It teaches touch typing step by step, practises mental maths, and
-can be played alone against a rival or online with everyone who opens the
-link.
+is played online with everyone who opens the link, all in the same race,
+which each player sees as an endless road or as a circuit with laps.
 
 It is built to teach, not to punish: mistakes slow you down but never stop
 you, gift boxes help along the way, and whoever falls behind gets a rocket
@@ -21,7 +21,7 @@ back to the front.
 - [The finger course and hand guide](#the-finger-course-and-hand-guide)
 - [Objects on the road](#objects-on-the-road)
 - [Your rider](#your-rider)
-- [Online race](#online-race)
+- [The menu and the race](#the-menu-and-the-race)
 - [Changing the game](#changing-the-game)
 - [Where things are](#where-things-are)
 
@@ -64,20 +64,17 @@ Run the tests with `flutter test`.
 | Letters (or digits in maths) | Type the word shown. Each correct key moves you one step |
 | Space | Fires the turbo once its bar is full |
 | Enter | Fires the rocket, when you have one |
-| Esc | Pauses a solo race |
 
-The on-screen keyboard works the same, for phones and tablets.
+The on-screen keyboard works the same on phones and tablets, by touch. With
+a mouse it does nothing: letters, turbo and rocket only work from the
+keyboard.
 
 - **Turbo**: 25 correct keys in a row fill the bar. Space gives 5 seconds where
   each key moves you 1.6 steps. A mistake halves the bar and ends the turbo.
 - **Mistakes**: the rider skids for a moment and your streak resets. Nothing
   is ever taken away from the distance you have made.
-- **Solo race**: beat the rival (frog 16 wpm, rabbit 28 wpm, owl 46 wpm) to the
-  finish line. Distances are short, normal or long (90, 160 or 260 letters).
-- **Results**: words per minute, accuracy, time, best streak, and the letters
-  you missed most. Those letters then come up more often in later words.
-- **Records**: your best speed is kept for each combination of practice,
-  rival and distance, on the device.
+- **Missed letters**: the letters you miss most come up more often in later
+  words.
 - **Accents**: by default `a` counts for `á` or `à`, and `c` for `ç`. Tick
   "Require accents, ñ and ç" to practise the accent key (`´`, or `` ` `` for
   the Catalan à è ò) followed by the vowel.
@@ -123,8 +120,10 @@ lesson 10 adds Ç.)
 towards the newest keys (`fjjf`, `dkfd`...). Early lessons are mostly drills,
 since few words use only those letters.
 
-**The hand guide** opens by itself before the first lesson, and any time
-from the **Hand guide** button. It shows a keyboard coloured by finger, two
+**The hand guide** opens by itself before the first lesson. Besides, the
+race page always shows, whatever you practise, a keyboard with both hands
+in place and the message "Use all your fingers, champ!"; tapping it opens
+the guide. It shows a keyboard coloured by finger, two
 hands resting on the home row with a coloured fingertip on each key, the
 thumbs on the space bar, and four steps:
 
@@ -144,16 +143,15 @@ Gift boxes with a `?` stand on the road every 35 letters, in the same places
 for everyone. Drive through one to open it:
 
 - **Shield**: a bubble around you. Your next 2 mistakes cause no skid and
-  keep your streak and turbo. They still count for accuracy, so the results
-  stay honest.
+  keep your streak and turbo. They still count for accuracy, so the figure
+  stays honest.
 - **Lightning**: the turbo bar fills at once. Press space to use it.
 - **Rocket**: only for whoever is at the tail (see below).
 
 ### The rocket: nobody stays at the back
 
-You are "at the tail" when you are 12 or more letters behind the leader (the
-rival in solo; online, the best player, and you must also be behind
-everyone else). At the tail:
+You are "at the tail" when you are 12 or more letters behind the leader and
+also behind everyone else. At the tail:
 
 - every gift box gives you a rocket, and
 - if you stay there for 8 seconds, a rocket arrives by itself.
@@ -161,7 +159,7 @@ everyone else). At the tail:
 Press **Enter** or tap the flashing rocket button. In 2 seconds it flies you to
 just ahead of the leader, over any boxes on the way. Your typing keeps
 counting during the flight. Words per minute and accuracy only count what
-you typed, so the rocket never inflates your record.
+you typed, so the rocket never inflates your speed.
 
 ## Your rider
 
@@ -174,38 +172,39 @@ online). The name, and everything below, can be changed in the menu under
   changes; all go at the same speed.
 - **Colour**: 10 colours for the vehicle, one tap each.
 
-## Online race
+## The menu and the race
 
-There are two online races, each with its own button in the menu. They are
-independent: each has its own players and ranking, and entering one starts
-your race at once.
+The menu is two pages, one after the other:
 
-**Endless road**: one road with no finish line, shared by everyone who
-enters. Each new player joins just behind the last driver (6 letters
-behind), or at the start if alone. A minimap at the top shows every driver,
-from the last to the first.
+1. **Your rider**: name, animal, vehicle and colour.
+2. **The race**: what to practise (words, maths or the finger course) and,
+   below, two pictures to pick the track. Tapping one starts the race.
 
-**Lap circuit**: the road closes into a loop of 100 letters, and what counts
-is the laps.
+There is a single race, shared by everyone connected at that moment. The
+track you pick only changes how you see it:
 
-- Everyone starts at the line with zero laps.
-- Each time you cross the line you gain a lap ("Lap done!").
-- The circuit is shown from above, with a dot for each player and the lap
-  you are on; the ranking shows everyone's laps.
-- Players who are laps ahead still ride next to you when you meet at the
-  same point of the circuit.
-- Here the rocket takes you one lap forward at most.
+- **Endless road** (a long line with the ∞ sign): the straight road, with no
+  finish line. A minimap at the top shows every driver, from the last to
+  the first.
+- **Lap circuit** (a closed circuit): the same road wound into a loop of 100
+  letters. It is shown from above with a dot for each player and the lap
+  you are on, you gain a lap each time you cross the line ("Lap done!"),
+  the ranking shows everyone's laps, and players who are laps ahead still
+  ride next to you.
 
-In both races:
+What you practise does not split anyone up either: words, maths and lessons
+all ride the same race, and only how each player speeds up changes.
 
+- Each new player joins just behind the last driver (6 letters behind), or
+  at the start if alone.
 - A live ranking in a corner lists the top 8 (top 3 on phones), with your row
   highlighted and added at the bottom if you are further back.
 - Your place is shown at the top (for example 3 / 6).
 - The other players ride on the road with their name, animal, vehicle and
-  colour. Closing the tab or pressing **Leave** takes you off the road.
-- Gift boxes and the rocket work online too, so latecomers can catch up.
-- Everyone can practise something different (words, maths or a lesson) on
-  the same road.
+  colour. Closing the tab or going back to the menu takes you off the road.
+- Gift boxes and the rocket help latecomers catch up.
+- The `−` and `+` above the keyboard (or the down and up arrows) change the
+  level without leaving the race.
 
 It runs on Supabase Realtime (free plan), with no database tables:
 
@@ -219,8 +218,8 @@ It runs on Supabase Realtime (free plan), with no database tables:
        flutter run -d chrome --dart-define-from-file=supabase.json
        flutter build web --release --dart-define-from-file=supabase.json
 
-Without keys the online button is hidden and solo races work as before.
-To try the online road with bots and no Supabase:
+Without keys the game works the same, but you ride the road alone. To try
+the race with bots and no Supabase:
 
     flutter run -d chrome -t tool/preview_online.dart
 
@@ -238,7 +237,7 @@ classes and friends rather than competitive play.
 | To change | Edit |
 | --- | --- |
 | Words | `lib/words.dart`; add words anywhere |
-| Rival speeds, distances, turbo | constants at the top of `lib/game.dart` |
+| Turbo | constants at the top of `lib/game.dart` |
 | Box spacing, tail gap, rocket, shield | `boxGap`, `tailGap`, `tailSeconds`, `rocketSeconds`, `shieldHits` in `lib/game.dart` |
 | Lessons and their extra words | `lessons` and `lessonWords` in `lib/lessons.dart` |
 | Maths levels | `mathProblem` in `lib/lessons.dart` |
@@ -252,7 +251,7 @@ classes and friends rather than competitive play.
 
 | File | What it holds |
 | --- | --- |
-| `lib/main.dart` | Menu, keyboard, guide dialog, ranking and results |
+| `lib/main.dart` | Menu, keyboard, guide dialog and ranking |
 | `lib/game.dart` | Race rules: typing, turbo, boxes, shield, rocket |
 | `lib/lessons.dart` | Finger course lessons, drills and maths problems |
 | `lib/hands.dart` | The hand guide drawing and the finger colours |

@@ -139,8 +139,8 @@ class Game extends ChangeNotifier {
   /// The endless shared road: no rival, no finish line.
   bool online = false;
 
-  /// The online circuit: the road closed into a loop of [lapLength] letters,
-  /// where what counts is the laps.
+  /// The circuit view: the same shared road, drawn as a loop of [lapLength]
+  /// letters with the laps counted. Only this player's screen changes.
   bool circuit = false;
   int _lapsSeen = 0;
 
@@ -247,8 +247,8 @@ class Game extends ChangeNotifier {
     _reset();
   }
 
-  /// Joins the endless road, or the circuit. The countdown runs while it
-  /// connects.
+  /// Joins the shared road, seen as a straight line or, with [circuit], as
+  /// a loop. The countdown runs while it connects.
   void startOnline({bool circuit = false}) {
     online = true;
     this.circuit = circuit;
@@ -310,8 +310,6 @@ class Game extends ChangeNotifier {
     plane = 0; // the rocket takes over
     rocket = rocketSeconds;
     _rocketLeft = math.max(0.0, leader + 2 - target);
-    // On the circuit a rocket is worth one lap at most.
-    if (circuit) _rocketLeft = math.min(_rocketLeft, lapLength);
     _tail = 0;
     notifyListeners();
   }

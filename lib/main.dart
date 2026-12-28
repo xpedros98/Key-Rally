@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -119,17 +120,10 @@ class _GameScreenState extends State<GameScreen>
 
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
-    if (e.logicalKey == LogicalKeyboardKey.escape &&
-        game.racing &&
-        !game.online) {
-      game.mode == Mode.paused ? game.resume() : game.pause();
-      return true;
-    }
     if (game.mode != Mode.running) return false;
-    // On the roads that never end, the arrows change the level.
-    if (game.online &&
-        (e.logicalKey == LogicalKeyboardKey.arrowUp ||
-            e.logicalKey == LogicalKeyboardKey.arrowDown)) {
+    // The road never ends, so the arrows change the level on the way.
+    if (e.logicalKey == LogicalKeyboardKey.arrowUp ||
+        e.logicalKey == LogicalKeyboardKey.arrowDown) {
       game.changeLevel(e.logicalKey == LogicalKeyboardKey.arrowUp ? 1 : -1);
       return true;
     }
@@ -262,13 +256,8 @@ class _GameScreenState extends State<GameScreen>
     if (game.course && !settings.guideSeen) await _showGuide();
   }
 
-  Future<void> _start() async {
-    await _beforeStart();
-    game.start();
-  }
-
-  /// Joins one of the two online races: the endless road or the circuit.
-  /// They are separate, each with its own players, and entering starts it.
+  /// Joins the road everyone shares and starts riding. [circuit] only
+  /// changes how this player sees it: as a loop with laps, not a line.
   Future<void> _goOnline({bool circuit = false}) async {
     await _beforeStart();
     if (!mounted) return;
@@ -278,7 +267,8 @@ class _GameScreenState extends State<GameScreen>
     final id =
         List.generate(12, (_) => chars[rnd.nextInt(chars.length)]).join();
     final r = Road(
-        widget.newLink?.call() ?? SupabaseLink(circuit ? 'circuit' : 'road'),
+        widget.newLink?.call() ??
+            (onlineConfigured ? SupabaseLink() : NoLink()),
         game,
         circuit: circuit,
         myId: id,
@@ -297,6 +287,12 @@ class _GameScreenState extends State<GameScreen>
     await r?.leave();
   }
 
+  /// The keys, the turbo and the rocket on screen are for fingers on a
+  /// touch screen. With a mouse they do nothing: you play on the keyboard.
+  void Function(PointerDownEvent) _touch(VoidCallback act) => (e) {
+        if (e.kind != PointerDeviceKind.mouse) act();
+      };
+
   void _press(String key) {
     final before = game.wrong;
     game.press(key);
@@ -312,9 +308,7 @@ class _GameScreenState extends State<GameScreen>
           if (game.mode == Mode.menu) return _menu(box.maxWidth);
           return Column(children: [
             Expanded(child: _stage(box.maxWidth)),
-            _panel(game.mode == Mode.finished
-                ? _results()
-                : _keyboard(box.maxHeight)),
+            _panel(_keyboard(box.maxHeight)),
           ]);
         }),
       ),
@@ -360,17 +354,16 @@ class _GameScreenState extends State<GameScreen>
               Column(children: [_header(narrow), _hud(narrow)]),
         ),
       ),
-      if (road != null)
-        Positioned(
-          right: 12,
-          top: (narrow ? 210 : 132) +
-              (road!.circuit ? 46 : 0) +
-              MediaQuery.of(context).padding.top,
-          child: AnimatedBuilder(
-            animation: game.frame,
-            builder: (context, _) => _ranking(narrow),
-          ),
+      Positioned(
+        right: 12,
+        top: (narrow ? 210 : 132) +
+            (road!.circuit ? 46 : 0) +
+            MediaQuery.of(context).padding.top,
+        child: AnimatedBuilder(
+          animation: game.frame,
+          builder: (context, _) => _ranking(narrow),
         ),
+      ),
     ]);
   }
 
@@ -457,15 +450,14 @@ class _GameScreenState extends State<GameScreen>
 
   String _lapsText(int n) => '${math.max(0, n)} ${t(n == 1 ? 'lap' : 'laps')}';
 
-  /// Over the race: the way home on the left, pause on the right. The
-  /// language is chosen on the menu only.
+  /// Over the race: the way home. The language is chosen on the menu only.
   Widget _header(bool narrow) => ExcludeFocus(
         excluding: game.racing, // so space fires the turbo, not a button
         child: Row(children: [
           Tooltip(
             message: t('home'),
             child: TextButton(
-              onPressed: road != null ? _leaveOnline : game.toMenu,
+              onPressed: _leaveOnline,
               style: TextButton.styleFrom(
                 backgroundColor: Palette.deep,
                 foregroundColor: Palette.cream,
@@ -493,65 +485,14 @@ class _GameScreenState extends State<GameScreen>
                         fontSize: narrow ? 28 : 42,
                         color: _skyInk)),
           ),
-          if (road == null &&
-              (game.mode == Mode.running || game.mode == Mode.paused))
-            _button(t(game.mode == Mode.paused ? 'play' : 'pause'),
-                game.mode == Mode.paused ? game.resume : game.pause,
-                color: Palette.deep),
         ]),
       );
 
+  /// The minimap of the whole road, from the last driver to the first, or
+  /// the circuit from above.
   Widget _hud(bool narrow) {
     final small =
         TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _skyInk);
-    double at(double x) => (x / game.length).clamp(0.0, 1.0).toDouble() * 2 - 1;
-    Widget dot(double x, Color color) => Align(
-          alignment: Alignment(at(x), 0),
-          child: Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(color: Palette.deep, width: 4),
-            ),
-          ),
-        );
-    if (road != null) return _onlineHud(narrow, small);
-    return Column(children: [
-      const SizedBox(height: 8),
-      SizedBox(
-        height: 26,
-        child: Stack(children: [
-          Align(
-            child: Container(
-              height: 12,
-              decoration: BoxDecoration(
-                color: _skyInk.withValues(alpha: .33),
-                borderRadius: BorderRadius.circular(9),
-              ),
-            ),
-          ),
-          dot(game.rivalPosition, rivalLooks[game.rival.id]!.scooter),
-          dot(game.position, playerLook(settings).scooter),
-        ]),
-      ),
-      const SizedBox(height: 4),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text('${game.wpm} ${t('ppm')}', style: small),
-        Text('${game.time.toStringAsFixed(1)} s', style: small),
-        Text('${game.accuracy} %', style: small),
-      ]),
-      const SizedBox(height: 10),
-      if (game.mode == Mode.countdown)
-        _big('${math.max(1, game.countdown.ceil())}'),
-      if (game.mode == Mode.paused) _big(t('pause')),
-      if (game.mode == Mode.running) _word(narrow),
-    ]);
-  }
-
-  /// The minimap of the whole road, from the last driver to the first.
-  Widget _onlineHud(bool narrow, TextStyle small) {
     final r = road!;
     final all = r.ranking;
     final lo = all.map((d) => d.pos).reduce(math.min);
@@ -572,11 +513,13 @@ class _GameScreenState extends State<GameScreen>
           ),
         );
     final place = all.indexWhere((d) => d.id == r.myId) + 1;
-    final note = switch (r.status) {
-      RoadStatus.connecting => t('connecting'),
-      RoadStatus.lost => t('lost'),
-      RoadStatus.live => r.drivers.isEmpty ? t('alone') : null,
-    };
+    final note = !canGoOnline
+        ? t('noserver')
+        : switch (r.status) {
+            RoadStatus.connecting => t('connecting'),
+            RoadStatus.lost => t('lost'),
+            RoadStatus.live => r.drivers.isEmpty ? t('alone') : null,
+          };
     return Column(children: [
       const SizedBox(height: 8),
       if (r.circuit)
@@ -721,7 +664,8 @@ class _GameScreenState extends State<GameScreen>
     }
 
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (road != null) ...[_levelPicker(), const SizedBox(height: 8)],
+      _levelPicker(),
+      const SizedBox(height: 8),
       Text(hint, style: const TextStyle(color: Palette.inkSoft, fontSize: 16)),
       const SizedBox(height: 8),
       for (final row in rows)
@@ -730,7 +674,7 @@ class _GameScreenState extends State<GameScreen>
             Flexible(
               child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) => _press(k),
+                onPointerDown: _touch(() => _press(k)),
                 child: Semantics(
                   button: true,
                   child: Container(
@@ -773,8 +717,7 @@ class _GameScreenState extends State<GameScreen>
     ]);
   }
 
-  /// On the roads that never end: step to an easier or a harder level
-  /// without leaving the race.
+  /// Steps to an easier or a harder level without leaving the road.
   Widget _levelPicker() {
     final label = game.maths
         ? t('m${settings.mathLevel}')
@@ -834,12 +777,12 @@ class _GameScreenState extends State<GameScreen>
     ]);
   }
 
-  /// The rocket, once you have one: tap it or press Enter.
+  /// The rocket, once you have one: press Enter, or tap it on a touch screen.
   Widget _rocketButton(double height) {
     final pulse = .5 + .5 * math.sin(game.clock * 8);
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => game.fireRocket(),
+      onPointerDown: _touch(game.fireRocket),
       child: Container(
         height: height,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -861,7 +804,7 @@ class _GameScreenState extends State<GameScreen>
     final level = active ? game.turbo / turboSeconds : game.charge;
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => game.fireTurbo(),
+      onPointerDown: _touch(game.fireTurbo),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -896,48 +839,52 @@ class _GameScreenState extends State<GameScreen>
 
   // ---------------------------------------------------------------- the menu
 
-  /// A slim header, then two cards: who you are (light) and what you race
-  /// (dark). Side by side on a wide screen, stacked on a phone.
+  /// The menu is two pages, one after the other: who you are, then what
+  /// you race.
+  int _page = 0;
+
+  void _toRace() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (settings.name.isEmpty || _name.text.trim() != settings.name) {
+      _saveName();
+    }
+    setState(() => _page = 1);
+  }
+
+  /// A slim header and one card with its way forward: the button to the
+  /// next page, or the two tracks. On a phone that stays in reach below
+  /// the scrolling card.
   Widget _menu(double width) {
-    if (width >= 900) {
+    final pilot = _page == 0;
+    final wide = width >= 900;
+    final forward = pilot
+        ? _bigButton(t('forward'), _toRace, width: double.infinity)
+        : _tracks();
+    final card = _card(
+        dark: !pilot,
+        title: pilot ? 'pilot' : 'race',
+        scroll: wide,
+        footer: wide ? forward : null,
+        child: pilot ? _pilot() : _raceOptions());
+    if (wide) {
       return SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1400),
+            constraints: const BoxConstraints(maxWidth: 760),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
               child: Column(children: [
                 _menuHeader(false),
                 const SizedBox(height: 14),
+                // The card is as tall as what it holds, no taller.
                 Expanded(
-                  // Each card is as tall as what it holds, no taller.
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: _card(
-                              title: 'pilot', scroll: true, child: _pilot()),
-                        ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          flex: 6,
-                          child: _card(
-                              dark: true,
-                              title: 'race',
-                              scroll: true,
-                              footer: _startButtons(),
-                              child: _raceOptions(false)),
-                        ),
-                      ]),
-                ),
+                    child: Align(alignment: Alignment.topCenter, child: card)),
               ]),
             ),
           ),
         ),
       );
     }
-    // On a phone the start buttons stay in reach below the scrolling cards.
     return Column(children: [
       Expanded(
         child: SafeArea(
@@ -947,10 +894,7 @@ class _GameScreenState extends State<GameScreen>
             child: Column(children: [
               _menuHeader(true),
               const SizedBox(height: 12),
-              _card(title: 'pilot', child: _pilot()),
-              const SizedBox(height: 14),
-              _card(
-                  dark: true, title: 'race', child: _raceOptions(width >= 640)),
+              card,
             ]),
           ),
         ),
@@ -960,7 +904,7 @@ class _GameScreenState extends State<GameScreen>
         decoration: const BoxDecoration(
           color: Palette.deep,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          // Lifts the bar off the dark card scrolling under it.
+          // Lifts the bar off the card scrolling under it.
           boxShadow: [
             BoxShadow(
                 color: Color(0x73000000),
@@ -976,7 +920,7 @@ class _GameScreenState extends State<GameScreen>
               heightFactor: 1,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: _startButtons(),
+                child: forward,
               ),
             ),
           ),
@@ -986,6 +930,23 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _menuHeader(bool narrow) => Row(children: [
+        if (_page == 1) ...[
+          Tooltip(
+            message: t('pilot'),
+            child: TextButton(
+              onPressed: () => setState(() => _page = 0),
+              style: TextButton.styleFrom(
+                backgroundColor: Palette.deep,
+                minimumSize: const Size(44, 44),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: _glyph('back', 22, Palette.cream),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           child: Text.rich(
             TextSpan(children: [
@@ -1091,9 +1052,11 @@ class _GameScreenState extends State<GameScreen>
           if (footer != null)
             Container(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-              decoration: const BoxDecoration(
-                border:
-                    Border(top: BorderSide(color: Palette.wineLight, width: 2)),
+              decoration: BoxDecoration(
+                border: Border(
+                    top: BorderSide(
+                        color: dark ? Palette.wineLight : Palette.button,
+                        width: 2)),
               ),
               child: footer,
             ),
@@ -1102,37 +1065,56 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// The solo race first, the two online ones below it.
-  Widget _startButtons() => Column(mainAxisSize: MainAxisSize.min, children: [
-        _bigButton(t('go'), _start, width: double.infinity),
+  /// The two ways to ride, as pictures: tapping one starts the race. Both
+  /// are the same shared road, so everybody plays together.
+  Widget _tracks() => Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(t('track'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Palette.soft)),
         const SizedBox(height: 8),
-        if (canGoOnline)
-          Row(children: [
-            Expanded(child: _onlineButton(t('online'), _goOnline)),
-            const SizedBox(width: 8),
-            Expanded(
-                child: _onlineButton(
-                    t('circuit'), () => _goOnline(circuit: true))),
-          ])
-        else
-          Text(t('noserver'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Palette.soft, fontSize: 14)),
+        Row(children: [
+          Expanded(child: _track(false)),
+          const SizedBox(width: 10),
+          Expanded(child: _track(true)),
+        ]),
       ]);
 
-  Widget _onlineButton(String label, VoidCallback onTap) => SizedBox(
-        height: 48,
-        child: TextButton(
-          onPressed: onTap,
-          style: TextButton.styleFrom(
-            backgroundColor: Palette.wineLight,
-            foregroundColor: Palette.cream,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            textStyle: const TextStyle(fontFamily: 'Lilita', fontSize: 19),
+  Widget _track(bool circuit) => Semantics(
+        button: true,
+        child: Material(
+          color: Palette.aqua,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _goOnline(circuit: circuit),
+            child: SizedBox(
+              height: 140,
+              child: Column(children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: CustomPaint(
+                        size: Size.infinite, painter: TrackIcon(circuit)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(t(circuit ? 'circuit' : 'online'),
+                        style: const TextStyle(
+                            fontFamily: 'Lilita',
+                            fontSize: 20,
+                            color: Palette.deep)),
+                  ),
+                ),
+              ]),
+            ),
           ),
-          child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
         ),
       );
 
@@ -1144,10 +1126,9 @@ class _GameScreenState extends State<GameScreen>
     if (_shown < n) _shown = n;
   }
 
-  /// Everything about the race itself, a step at a time; [split] puts the
-  /// distance and the record side by side.
-  Widget _raceOptions(bool split) {
-    final record = game.record;
+  /// What to practise, a step at a time. It only changes how this player
+  /// moves forward: words, sums and lessons all ride the same road.
+  Widget _raceOptions() {
     final steps = <Widget>[];
     // A row of choices as the next step: answering it reveals the one after.
     void pick<T>(String title, List<T> values, T current, void Function(T) set,
@@ -1182,43 +1163,79 @@ class _GameScreenState extends State<GameScreen>
             (v) => settings.wordLength = v, (v) => v == 0 ? t('mix') : '$v');
         language();
     }
-    // The last step: how far, with the record to beat and the accents.
-    final distance = _group(
-      'dist',
-      _choices<int>([0, 1, 2], settings.distance, (v) => settings.distance = v,
-          (v) => t('d$v'),
-          dark: true),
-      dark: true,
-    );
-    final best = _group(
-      'best',
-      Text(record == null ? t('none') : '$record ${t('ppm')}',
-          style: const TextStyle(
-              fontSize: 22, fontWeight: FontWeight.w800, color: Palette.sun)),
-      dark: true,
-    );
-    steps.add(Column(children: [
-      if (split)
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: distance),
-          const SizedBox(width: 26),
-          Expanded(child: best),
-        ])
-      else ...[
-        distance,
-        best,
-      ],
-      if (!game.maths)
-        _toggle(t('strict'), settings.strict, (v) => settings.strict = v),
-    ]));
+    if (!game.maths) {
+      steps.add(
+          _toggle(t('strict'), settings.strict, (v) => settings.strict = v));
+    }
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-      alignment: Alignment.topCenter,
-      child: Column(children: steps.take(_shown).toList()),
-    );
+    return Column(children: [
+      AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: Alignment.topCenter,
+        child: Column(children: steps.take(_shown).toList()),
+      ),
+      _handsTip(),
+    ]);
   }
+
+  /// Whatever you practise: a keyboard with both hands in place and a short
+  /// reminder to use every finger. Tapping it opens the whole guide.
+  Widget _handsTip() => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Semantics(
+          button: true,
+          child: Material(
+            color: Palette.panel,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _showGuide,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(children: [
+                  Expanded(
+                    flex: 5,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 150),
+                      child: AspectRatio(
+                        aspectRatio: 10.6 / 6.3,
+                        child: CustomPaint(
+                          painter: HandGuide(
+                              spanish: game.spanish, active: game.lessonSet),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(t('allfingers'),
+                              style: const TextStyle(
+                                  fontFamily: 'Lilita',
+                                  fontSize: 22,
+                                  height: 1.1,
+                                  color: Palette.wine)),
+                          const SizedBox(height: 6),
+                          Text(t('guide'),
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.underline,
+                                  color: Palette.inkSoft)),
+                        ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 
   /// The finger course: pick a lesson, see its keys, open the guide.
   Widget _lessons(int next) {
@@ -1276,8 +1293,6 @@ class _GameScreenState extends State<GameScreen>
                 style: const TextStyle(color: Palette.soft, fontSize: 15)),
           ),
         ]),
-        const SizedBox(height: 10),
-        _button(t('guide'), _showGuide, color: Palette.sun),
       ]),
     );
   }
@@ -1564,49 +1579,6 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // ------------------------------------------------------------- the results
-
-  Widget _results() {
-    final missed = game.topMissed;
-    final stats = [
-      ['${game.wpm}', t('wpm')],
-      ['${game.accuracy}%', t('acc')],
-      [game.time.toStringAsFixed(1), t('time')],
-      ['${game.bestStreak}', t('streak')],
-    ];
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(game.won ? t('win') : '${t('lose')}${t(game.rival.id)}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-              fontFamily: 'Lilita', fontSize: 40, color: Palette.wine)),
-      const SizedBox(height: 6),
-      Text(
-          (game.isRecord ? t('rec') : '') +
-              (missed.isEmpty
-                  ? t('clean')
-                  : '${t('miss')}${missed.join(', ')}.'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16)),
-      const SizedBox(height: 14),
-      Row(children: [
-        for (final s in stats)
-          Expanded(
-            child: Column(children: [
-              Text(s[0],
-                  style: const TextStyle(fontFamily: 'Lilita', fontSize: 34)),
-              Text(s[1],
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Palette.inkSoft, fontSize: 14)),
-            ]),
-          ),
-      ]),
-      const SizedBox(height: 16),
-      _bigButton(t('again'), game.start, autofocus: true),
-      const SizedBox(height: 10),
-      _button(t('back'), game.toMenu),
-    ]);
-  }
-
   // ----------------------------------------------------------------- buttons
 
   Widget _button(String label, VoidCallback onTap,
@@ -1626,13 +1598,11 @@ class _GameScreenState extends State<GameScreen>
         child: Text(label),
       );
 
-  Widget _bigButton(String label, VoidCallback onTap,
-          {bool autofocus = false, double width = 360}) =>
+  Widget _bigButton(String label, VoidCallback onTap, {double width = 360}) =>
       SizedBox(
         width: width,
         height: 56,
         child: TextButton(
-          autofocus: autofocus,
           onPressed: onTap,
           style: TextButton.styleFrom(
             backgroundColor: Palette.aqua,

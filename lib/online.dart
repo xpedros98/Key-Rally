@@ -36,10 +36,21 @@ abstract class RoadLink {
   Future<void> close();
 }
 
+/// No server: you ride the road by yourself.
+class NoLink extends RoadLink {
+  @override
+  Future<void> connect(String myId) async => onStatus?.call(true);
+  @override
+  Future<void> announce(Map<String, dynamic> me) async {}
+  @override
+  Future<void> move(Map<String, dynamic> update) async {}
+  @override
+  Future<void> close() async {}
+}
+
 class SupabaseLink extends RoadLink {
-  /// Each race is its own channel: 'road' (endless) or 'circuit' (laps).
-  SupabaseLink([this.room = 'road']);
-  final String room;
+  /// One channel for everybody, however each player sees the road.
+  static const room = 'road';
   RealtimeChannel? _channel;
 
   @override
@@ -108,9 +119,9 @@ class Driver extends Rider {
 
 enum RoadStatus { connecting, live, lost }
 
-/// A shared online race: who is on it, where, and the ranking. Either the
-/// endless road or, with [circuit], the circuit where laps are counted. The
-/// two are separate races, each with its own players.
+/// The shared online race: who is on it, where, and the ranking. Everyone
+/// connected rides the same road. [circuit] only changes how this player
+/// sees it: as a loop where laps are counted instead of a straight line.
 class Road extends ChangeNotifier {
   Road(this.link, this.game,
       {required this.myId,
@@ -159,10 +170,9 @@ class Road extends ChangeNotifier {
     drivers.clear();
   }
 
-  /// Where a newcomer starts: just behind the last driver. On the circuit
-  /// everyone starts their own race at the line, with no laps.
+  /// Where a newcomer starts: just behind the last driver.
   double get spawnPoint {
-    if (circuit || drivers.isEmpty) return 0;
+    if (drivers.isEmpty) return 0;
     return drivers.values.map((d) => d.pos).reduce(math.min) - spawnGap;
   }
 

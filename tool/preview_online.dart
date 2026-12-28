@@ -1,5 +1,5 @@
-// Try the online races (endless road and circuit) with bots, no Supabase
-// needed:
+// Try the shared race (seen as endless road or circuit) with bots, no
+// Supabase needed:
 //   flutter run -d chrome -t tool/preview_online.dart
 import 'dart:async';
 import 'dart:math' as math;

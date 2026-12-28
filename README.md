@@ -5,9 +5,9 @@
 Un joc de curses per aprendre a escriure amb el teclat, en català, castellà
 i anglès, fet amb Flutter. Condueixes un animal per una carretera al
 capvespre: cada tecla correcta et fa avançar. Ensenya mecanografia pas a
-pas, fa practicar el càlcul mental, i s'hi pot jugar sol contra un rival o
-en línia amb tothom qui obri l'enllaç, en una carretera infinita o en un
-circuit on es compten les voltes.
+pas, fa practicar el càlcul mental, i s'hi juga en línia amb tothom qui obri
+l'enllaç, tots a la mateixa cursa, que cadascú veu com una carretera
+infinita o com un circuit on es compten les voltes.
 
 Està fet per ensenyar, no per castigar: les errades et frenen però no
 t'aturen mai, les capses de regal ajuden pel camí, i qui es queda enrere rep
@@ -24,7 +24,7 @@ Català → Español → English.
 - [El curs de dits i la guia de mans](#el-curs-de-dits-i-la-guia-de-mans)
 - [Objectes a la carretera](#objectes-a-la-carretera)
 - [El teu pilot](#el-teu-pilot)
-- [Curses en línia](#curses-en-línia)
+- [El menú i la cursa](#el-menú-i-la-cursa)
 - [Canviar el joc](#canviar-el-joc)
 - [On és cada cosa](#on-és-cada-cosa)
 
@@ -70,23 +70,18 @@ Executa les proves amb `flutter test`.
 | Lletres (o xifres a mates) | Escriu la paraula que es mostra. Cada tecla correcta et fa avançar un pas |
 | Espai | Dispara el turbo quan la barra és plena |
 | Enter | Dispara el coet, quan en tens un |
-| Esc | Posa en pausa una cursa en solitari |
 
-El teclat en pantalla funciona igual, per a mòbils i tauletes.
+El teclat en pantalla funciona igual en mòbils i tauletes, amb el dit. Amb
+el ratolí no fa res: les lletres, el turbo i el coet només van amb el
+teclat.
 
 - **Turbo**: 25 tecles correctes seguides omplen la barra. L'espai dona
   5 segons en què cada tecla et fa avançar 1,6 passos. Una errada deixa la
   barra a la meitat i acaba el turbo.
 - **Errades**: el pilot derrapa un moment i la ratxa torna a zero. No es
   treu mai res de la distància que ja has fet.
-- **Cursa en solitari**: guanya el rival (granota 16 ppm, conill 28 ppm,
-  mussol 46 ppm) fins a la meta. Les distàncies són curta, normal o llarga
-  (90, 160 o 260 lletres).
-- **Resultats**: paraules per minut, precisió, temps, millor ratxa i les
-  lletres que més has fallat. Aquestes lletres surten més sovint a les
+- **Lletres fallades**: les lletres que més falles surten més sovint a les
   paraules següents.
-- **Rècords**: es desa la teva millor velocitat per a cada combinació de
-  pràctica, rival i distància, al dispositiu.
 - **Accents**: per defecte `a` val per `à` o `á`, i `c` val per `ç`. Marca
   «Exigeix accents, ç i ñ» per practicar la tecla de l'accent seguida de la
   vocal: l'accent obert `` ` `` per a `à è ò` i l'accent tancat `´` per a
@@ -135,8 +130,10 @@ curt que insisteix en les tecles més noves (`fjjf`, `dkfd`...). Les primeres
 lliçons són sobretot exercicis, perquè poques paraules fan servir només
 aquelles lletres.
 
-**La guia de mans** s'obre sola abans de la primera lliçó, i sempre que
-vulguis amb el botó **Guia de mans**. Mostra un teclat pintat per dits, dues
+**La guia de mans** s'obre sola abans de la primera lliçó. A més, a la
+pàgina de la cursa, practiquis el que practiquis, sempre hi ha un teclat amb
+les dues mans col·locades i el missatge «Aprofita tots els dits, vailet!»;
+tocar-lo obre la guia. Mostra un teclat pintat per dits, dues
 mans descansant a la fila del mig amb la punta de cada dit del color de la
 seva tecla, els polzes a la barra espaiadora, i quatre passos:
 
@@ -157,15 +154,14 @@ llocs per a tothom. Passa-hi per sobre per obrir-les:
 
 - **Escut**: una bombolla al teu voltant. Les 2 errades següents no fan
   derrapar i conserven la ratxa i el turbo. Sí que compten per a la
-  precisió, perquè els resultats siguin honestos.
+  precisió, perquè la xifra sigui honesta.
 - **Llamp**: la barra del turbo s'omple de cop. Prem espai per fer-lo servir.
 - **Coet**: només per a qui va a la cua (mira més avall).
 
 ### El coet: ningú es queda al darrere
 
-Ets «a la cua» quan vas 12 lletres o més per darrere del líder (el rival en
-solitari; en línia, el millor jugador, i a més has d'anar darrere de tots els
-altres). A la cua:
+Ets «a la cua» quan vas 12 lletres o més per darrere del líder i, a més,
+darrere de tots els altres. A la cua:
 
 - cada capsa de regal et dona un coet, i
 - si t'hi quedes 8 segons, arriba un coet tot sol.
@@ -174,7 +170,7 @@ Prem **Enter** o toca el botó del coet que fa pampallugues. En 2 segons et
 porta just davant del líder, per sobre de les capses que hi hagi pel camí.
 El que escrius continua comptant durant el vol. Les paraules per minut i la
 precisió només compten el que has escrit, de manera que el coet no infla mai
-el teu rècord.
+la teva velocitat.
 
 ## El teu pilot
 
@@ -187,41 +183,41 @@ canviar al menú, a **El teu pilot**, i es desa al dispositiu.
   l'aspecte; tots van a la mateixa velocitat.
 - **Color**: 10 colors per al vehicle, amb un sol toc.
 
-## Curses en línia
+## El menú i la cursa
 
-Hi ha dues curses en línia, cadascuna amb el seu botó al menú. Són
-independents: cadascuna té els seus jugadors i la seva classificació, i
-només d'entrar-hi ja comença la teva cursa.
+El menú són dues pàgines seguides:
 
-**Carretera infinita**: una carretera sense fi ni meta, compartida per tothom
-qui hi entra. Cada jugador nou surt just darrere de l'últim conductor
-(6 lletres enrere), o a la sortida si està sol. Un minimapa a dalt mostra
-tots els conductors, de l'últim al primer.
+1. **El teu pilot**: nom, animal, vehicle i color.
+2. **La cursa**: què vols practicar (paraules, mates o el curs de dits) i,
+   a sota, dos dibuixos per triar la pista. Tocar-ne un comença la cursa.
 
-**Circuit de voltes**: la carretera es tanca en un circuit de 100 lletres i
-el que compta són les voltes.
+Hi ha una sola cursa, compartida per tothom qui està connectat en aquell
+moment. La pista que tries només canvia com la veus tu:
 
-- Tothom comença a la línia de sortida, amb zero voltes.
-- Cada cop que passes per la línia sumes una volta («Volta completada!»).
-- A dalt es veu el circuit des de sobre, amb un punt per jugador i la volta
-  que estàs fent; la classificació mostra les voltes de cadascú.
-- Qui et porta voltes d'avantatge circula igualment al teu costat quan us
-  trobeu al mateix punt del circuit.
-- Aquí el coet et fa avançar com a molt una volta.
+- **Carretera infinita** (una línia llarga amb el símbol ∞): la carretera
+  recta, sense fi ni meta. Un minimapa a dalt mostra tots els conductors, de
+  l'últim al primer.
+- **Circuit de voltes** (un circuit tancat): la mateixa carretera cargolada
+  en un circuit de 100 lletres. Es veu des de sobre amb un punt per jugador
+  i la volta que estàs fent, sumes una volta cada cop que passes per la
+  línia («Volta completada!»), la classificació mostra les voltes de cadascú
+  i qui et porta voltes d'avantatge circula igualment al teu costat.
 
-A totes dues curses:
+El que practiques tampoc separa ningú: paraules, mates i lliçons corren a la
+mateixa cursa, i només canvia com accelera cadascú.
 
+- Cada jugador nou surt just darrere de l'últim conductor (6 lletres
+  enrere), o a la sortida si està sol.
 - Una classificació en directe en un racó mostra els 8 primers (els 3
   primers als mòbils), amb la teva fila destacada i afegida a baix si vas més
   enrere.
 - A dalt es veu la teva posició (per exemple 3 / 6).
 - Els altres jugadors circulen per la carretera amb el seu nom, animal,
-  vehicle i color. Tancar la pestanya o prémer **Surt** et treu de la
+  vehicle i color. Tancar la pestanya o tornar al menú et treu de la
   carretera.
-- Les capses de regal i el coet també funcionen en línia, perquè qui arriba
-  tard pugui atrapar els altres.
-- Cadascú pot practicar una cosa diferent (paraules, mates o una lliçó) a la
-  mateixa carretera.
+- Les capses de regal i el coet ajuden qui arriba tard a atrapar els altres.
+- Amb el `−` i el `+` de sobre el teclat (o les fletxes avall i amunt)
+  canvies de nivell sense sortir de la cursa.
 
 Funciona amb Supabase Realtime (pla gratuït), sense taules de base de dades:
 
@@ -235,9 +231,8 @@ Funciona amb Supabase Realtime (pla gratuït), sense taules de base de dades:
        flutter run -d chrome --dart-define-from-file=supabase.json
        flutter build web --release --dart-define-from-file=supabase.json
 
-Sense claus, els botons de les curses en línia no surten i les curses en solitari
-funcionen com sempre. Per provar les curses en línia amb bots i sense
-Supabase:
+Sense claus el joc funciona igual, però corres tu sol per la carretera. Per
+provar la cursa amb bots i sense Supabase:
 
     flutter run -d chrome -t tool/preview_online.dart
 
@@ -255,7 +250,7 @@ manera que això va bé per a classes i amics, no per a competició seriosa.
 | Per canviar | Edita |
 | --- | --- |
 | Paraules | `lib/words.dart`; afegeix paraules on vulguis |
-| Velocitat dels rivals, distàncies, turbo | les constants del principi de `lib/game.dart` |
+| Turbo | les constants del principi de `lib/game.dart` |
 | Separació de les capses, distància de la cua, coet, escut | `boxGap`, `tailGap`, `tailSeconds`, `rocketSeconds`, `shieldHits` a `lib/game.dart` |
 | Lliçons i les seves paraules extra | `lessons` i `lessonWords` a `lib/lessons.dart` |
 | Nivells de mates | `mathProblem` a `lib/lessons.dart` |
@@ -270,7 +265,7 @@ manera que això va bé per a classes i amics, no per a competició seriosa.
 
 | Fitxer | Què conté |
 | --- | --- |
-| `lib/main.dart` | Menú, teclat, quadre de la guia, classificació i resultats |
+| `lib/main.dart` | Menú, teclat, quadre de la guia i classificació |
 | `lib/game.dart` | Regles de la cursa: escriure, turbo, capses, escut, coet |
 | `lib/lessons.dart` | Lliçons del curs de dits, exercicis i problemes de mates |
 | `lib/hands.dart` | El dibuix de la guia de mans i els colors dels dits |

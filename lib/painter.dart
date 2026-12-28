@@ -662,6 +662,78 @@ class FaceIcon extends CustomPainter {
   bool shouldRepaint(FaceIcon oldDelegate) => oldDelegate.look != look;
 }
 
+/// The two ways to see the race, as pictures to tap: a straight road with
+/// an infinity sign behind it, or a closed circuit seen from above.
+class TrackIcon extends CustomPainter {
+  const TrackIcon(this.circuit);
+  final bool circuit;
+
+  @override
+  void paint(Canvas c, Size size) {
+    // Drawn in a box of 200 by 100, centred.
+    final k = math.min(size.width / 200, size.height / 100);
+    c.translate(size.width / 2 - 100 * k, size.height / 2 - 50 * k);
+    c.scale(k);
+    final road = Paint()
+      ..color = Palette.deep
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+    final dash = Paint()
+      ..color = Palette.cream
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    if (!circuit) {
+      final sign = Path();
+      for (var i = 0; i <= 72; i++) {
+        final t = 2 * math.pi * i / 72;
+        final d = 1 + math.sin(t) * math.sin(t);
+        final p = Offset(100 + 86 * math.cos(t) / d,
+            50 + 108 * math.sin(t) * math.cos(t) / d);
+        i == 0 ? sign.moveTo(p.dx, p.dy) : sign.lineTo(p.dx, p.dy);
+      }
+      c.drawPath(
+          sign,
+          Paint()
+            ..color = const Color(0xB3FFFFFF)
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = 11);
+      // The road runs off both edges of the picture: it never ends.
+      final half = size.width / k / 2;
+      c.drawLine(Offset(100 - half, 50), Offset(100 + half, 50),
+          road..strokeWidth = 22);
+      for (var x = 100 - half + 6; x < 100 + half; x += 24) {
+        c.drawLine(Offset(x, 50), Offset(x + 12, 50), dash);
+      }
+      return;
+    }
+    // A smooth closed line through these corners, from the start line.
+    const at = [
+      Offset(100, 13), Offset(145, 14), Offset(180, 24), Offset(184, 52), //
+      Offset(160, 74), Offset(128, 66), Offset(100, 62), Offset(72, 70),
+      Offset(44, 86), Offset(18, 68), Offset(22, 30), Offset(55, 14),
+    ];
+    Offset p(int i) => at[i % at.length];
+    final track = Path()..moveTo(at[0].dx, at[0].dy);
+    for (var i = 0; i < at.length; i++) {
+      final a = p(i) + (p(i + 1) - p(i + at.length - 1)) / 6;
+      final b = p(i + 1) - (p(i + 2) - p(i)) / 6;
+      track.cubicTo(a.dx, a.dy, b.dx, b.dy, p(i + 1).dx, p(i + 1).dy);
+    }
+    track.close();
+    c.drawPath(track, road..strokeWidth = 14);
+    for (final m in track.computeMetrics()) {
+      for (var d = 4.0; d < m.length; d += 12) {
+        c.drawPath(m.extractPath(d, d + 6), dash..strokeWidth = 2);
+      }
+    }
+    _rect(c, Palette.cream, at[0].dx - 2.5, at[0].dy - 8.5, 5, 16);
+  }
+
+  @override
+  bool shouldRepaint(TrackIcon oldDelegate) => oldDelegate.circuit != circuit;
+}
+
 /// The online circuit seen from above: an oval with a dot for each rider
 /// and [label] (the lap) in the middle.
 class CircuitMap extends CustomPainter {

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
@@ -124,9 +125,53 @@ void main() {
   testWidgets('the menu opens and a race starts', (tester) async {
     await tester.pumpWidget(RallyApp(settings: Settings()..name = 'Ana'));
     await tester.pump();
-    await tester.tap(find.text('A córrer!'));
+    expect(find.text('El teu pilot'), findsOneWidget); // first, who you are
+    expect(find.text('Carretera infinita'), findsNothing);
+    await tester.tap(find.text('Següent'));
+    await tester.pump();
+    expect(find.text('La cursa'), findsOneWidget); // then, what you race
+    // The hands on the keyboard show whatever you practise.
+    expect(find.text('Aprofita tots els dits, vailet!'), findsOneWidget);
+    await tester.tap(find.text('Aprofita tots els dits, vailet!'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Col·loca les mans'), findsOneWidget);
+    await tester.tap(find.text('Entesos!'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Animal'), findsNothing);
+    await tester.tap(find.byTooltip('El teu pilot')); // and back again
+    await tester.pump();
+    expect(find.text('Animal'), findsOneWidget);
+    await tester.tap(find.text('Següent'));
+    await tester.pump();
+    // No server here: the road still opens, to ride alone.
+    await tester.tap(find.text('Carretera infinita'));
     await tester.pump();
     expect(find.text('Turbo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the keys on screen answer to touch, not to the mouse',
+      (tester) async {
+    await tester.pumpWidget(RallyApp(settings: Settings()..name = 'Ana'));
+    await tester.pump();
+    await tester.tap(find.text('Següent'));
+    await tester.pump();
+    await tester.tap(find.text('Carretera infinita'));
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 50)); // the countdown
+    }
+    Future<void> allKeys(PointerDeviceKind kind) async {
+      for (final k in 'qwertyuiop'.split('')) {
+        await tester.tap(find.text(k), kind: kind);
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await allKeys(PointerDeviceKind.mouse);
+    expect(find.text('100 %'), findsOneWidget); // nothing was typed
+    await allKeys(PointerDeviceKind.touch);
+    expect(find.text('100 %'), findsNothing); // some of those were wrong
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -303,7 +348,9 @@ void main() {
       ..practice = 'lessons';
     await tester.pumpWidget(RallyApp(settings: settings));
     await tester.pump();
-    await tester.tap(find.text('A córrer!'));
+    await tester.tap(find.text('Següent'));
+    await tester.pump();
+    await tester.tap(find.text('Carretera infinita'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Col·loca les mans'), findsOneWidget);
     await tester.tap(find.text('Entesos!'));
@@ -313,7 +360,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the menu offers both online races and the circuit opens',
+  testWidgets('the menu offers both tracks and the circuit opens',
       (tester) async {
     for (final size in [const Size(1200, 900), const Size(390, 800)]) {
       tester.view
@@ -324,8 +371,9 @@ void main() {
           settings: Settings()..name = 'Ana',
           newLink: FakeLink.new));
       await tester.pump();
+      await tester.tap(find.text('Següent'));
+      await tester.pump();
       expect(find.text('Carretera infinita'), findsOneWidget);
-      await tester.ensureVisible(find.text('Circuit de voltes'));
       await tester.tap(find.text('Circuit de voltes'));
       for (var i = 0; i < 80; i++) {
         await tester.pump(const Duration(milliseconds: 50)); // the countdown
@@ -338,13 +386,13 @@ void main() {
   });
 
   group('online road', () {
-    Road road(FakeLink link, {String id = 'me'}) => Road(link, Game(Settings()),
+    Road road(RoadLink link, {String id = 'me'}) => Road(link, Game(Settings()),
         myId: id, myName: 'Jo', myLook: 'cat', myVehicle: 'bike');
 
     Future<void> race(Road r,
         [Map<String, Map<String, dynamic>>? others]) async {
       await r.join();
-      if (others != null) (r.link as FakeLink).drivers(others);
+      if (others != null) r.link.onDrivers!(others);
       while (r.game.mode == Mode.countdown) {
         r.game.tick(.05);
         r.tick(.05);
@@ -420,16 +468,18 @@ void main() {
       expect(link.moves.length, before + 1);
     });
 
-    test('the circuit counts laps and everyone starts at the line', () async {
+    test('the circuit is the same road, with its laps counted', () async {
       final link = FakeLink();
       final r =
           Road(link, Game(Settings()), circuit: true, myId: 'me', myName: 'Jo');
       await race(r, {
         'a': {'name': 'A', 'pos': lapLength * 3 + 40},
+        'b': {'name': 'B', 'pos': lapLength + 10},
       });
       expect(r.game.circuit, isTrue);
-      expect(r.game.target, 0); // not behind the last driver
-      expect(r.game.laps, 0);
+      // Behind the last driver, like everyone else on the road.
+      expect(r.game.target, lapLength + 10 - spawnGap);
+      expect(r.game.laps, 1);
       while (r.game.target < lapLength * 2 + 1) {
         r.game.press(r.game.currentLetter);
         r.game.tick(.05);
@@ -437,16 +487,22 @@ void main() {
       expect(r.game.laps, 2);
       expect(r.game.flash, 'lapdone');
       expect(r.game.mode, Mode.running); // no finish line here either
-      expect(r.ranking.first.name, 'A'); // more laps comes first
+      expect(r.ranking.map((d) => d.name), ['A', 'Jo', 'B']);
 
-      // A rocket is worth one lap at most, however far the leader is.
-      final before = r.game.target;
+      // The rocket goes past the leader, as it does on the straight road.
       r.game.hasRocket = true;
       r.game.fireRocket();
       for (var i = 0; i < 60; i++) {
         r.game.tick(.05);
       }
-      expect(r.game.target, closeTo(before + lapLength, .01));
+      expect(r.game.target, greaterThan(lapLength * 3 + 40));
+    });
+
+    test('without a server you ride the road alone', () async {
+      final r = road(NoLink());
+      await r.join();
+      expect(r.status, RoadStatus.live);
+      expect(r.ranking.map((d) => d.name), ['Jo']);
     });
 
     test('the level changes without leaving the road', () async {
