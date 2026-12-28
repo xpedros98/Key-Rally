@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'game.dart';
 import 'settings.dart';
 
+part 'characters.dart';
+
 class Palette {
   static const wine = Color(0xFF43102E);
   static const wineLight = Color(0xFF5E1A40);
@@ -42,8 +44,9 @@ const rivalLooks = {
   'owl': Look('owl', Color(0xFF9B6A48), Color(0xFFF0B429)),
 };
 
-/// Every animal a player can ride as, with its usual colours.
-/// To add one, add it here and give it ears and a face in [drawRider].
+/// Every character a player can ride as, with its usual colours.
+/// To add an animal, add it here and give it ears and a face in
+/// [_paintRider]; things go in [objectLooks] and [_objectHead].
 const allLooks = {
   'fox': fox,
   ...rivalLooks,
@@ -51,6 +54,7 @@ const allLooks = {
   'bear': Look('bear', Color(0xFF8B5A3C), Color(0xFF2E9E5B)),
   'panda': Look('panda', Color(0xFFF7F2EA), Color(0xFFE0483A)),
   'mouse': Look('mouse', Color(0xFFB7AFC4), Color(0xFFFF8FB1)),
+  ...objectLooks,
 };
 
 /// Scooter colours to choose from.
@@ -100,36 +104,51 @@ void _oval(Canvas c, Color color, double x, double y, double rx,
   c.rotate(angle);
   c.drawOval(
       Rect.fromCenter(
-          center: Offset.zero, width: rx * 2, height: (ry ?? rx) * 2),
-      Paint()..color = color);
+          center: Offset.zero,
+          width: (rx + _edge) * 2,
+          height: ((ry ?? rx) + _edge) * 2),
+      Paint()..color = _tone(color));
   c.restore();
 }
 
 void _rect(Canvas c, Color color, double x, double y, double w, double h,
     [double r = 0]) {
   c.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
-      Paint()..color = color);
+      RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h).inflate(_edge),
+          Radius.circular(r + _edge)),
+      Paint()..color = _tone(color));
 }
 
-void _fill(Canvas c, Color color, Path p) =>
-    c.drawPath(p, Paint()..color = color);
+void _fill(Canvas c, Color color, Path p) {
+  c.drawPath(p, Paint()..color = _tone(color));
+  if (_inking) _stroke(c, color, 0, p);
+}
 
-void _stroke(Canvas c, Color color, double width, Path p) => c.drawPath(
+/// How far the outline sticks out, while it is being drawn.
+double get _edge => _inking ? _brushes[_style]!.line : 0;
+
+void _stroke(Canvas c, Color color, double width, Path p) {
+  // Whiskers and the like are ink already: an outline would clog them.
+  if (_inking && width > 0 && width <= 2.5) return;
+  c.drawPath(
     p,
     Paint()
-      ..color = color
+      ..color = _tone(color)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = width
+      ..strokeWidth = width + _edge * 2
+      ..strokeJoin = _inking ? StrokeJoin.round : StrokeJoin.miter
       ..strokeCap = StrokeCap.round);
+}
 
-/// Draws one animal on its vehicle, facing right, with the wheels on [y].
-void drawRider(Canvas c, Look o, double x, double y, double scale, double roll,
+/// One coat of a character: its outline or its colours. See [drawRider].
+void _paintRider(Canvas c, Look o, double x, double y, double scale, double roll,
     double clock, RideMood mood) {
   c.save();
   c.translate(x, y);
   c.scale(scale);
-  _oval(c, const Color(0x552B071C), -8, 2, 66, 7);
+  if (_style == CharStyle.classic) {
+    _oval(c, const Color(0x552B071C), -8, 2, 66, 7);
+  }
 
   if (mood == RideMood.turbo) {
     const flames = [Color(0xFFFF5A3C), Color(0xFFFFB03A), Color(0xFFFFF3B0)];
@@ -272,6 +291,7 @@ void drawRider(Canvas c, Look o, double x, double y, double scale, double roll,
   final limb = o.id == 'panda' ? Palette.deep : o.fur;
   _oval(c, o.fur, -20, -80, 17, 23, .18);
   _oval(c, const Color(0xAAFFF3E4), -11, -79, 8, 16, .18);
+  _coat(c);
   if (ride == 'bike') {
     for (final back in const [true, false]) {
       final a = roll + (back ? math.pi : 0);
@@ -332,17 +352,7 @@ void drawRider(Canvas c, Look o, double x, double y, double scale, double roll,
             ..quadraticBezierTo(0, -74, 16, -80)));
 
   // Scarf
-  final f = math.sin(clock * 11) * 5;
-  _fill(
-      c,
-      const Color(0xFFD92347),
-      Path()
-        ..moveTo(-14, -103)
-        ..quadraticBezierTo(-40, -108 + f, -62, -98 - f)
-        ..lineTo(-60, -88 - f)
-        ..quadraticBezierTo(-38, -96 + f, -14, -94)
-        ..close());
-  _rect(c, const Color(0xFFF03C5D), -26, -105, 28, 10, 5);
+  _scarf(c, math.sin(clock * 11) * 5);
 
   // Ears, then head
   const hy = -122.0;
@@ -405,7 +415,11 @@ void drawRider(Canvas c, Look o, double x, double y, double scale, double roll,
       c.restore();
     }
   }
-  _oval(c, o.fur, -8, hy, 24, 22);
+  if (objectLooks.containsKey(o.id)) {
+    _objectHead(c, o, hy, clock);
+  } else {
+    _oval(c, o.fur, -8, hy, 24, 22);
+  }
   switch (o.id) {
     case 'fox':
       _fill(

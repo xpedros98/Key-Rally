@@ -1,7 +1,8 @@
 # Builds the web game and publishes it on GitHub Pages at every push to main.
-# For the online race, add two repository variables (Settings → Secrets and
-# variables → Actions → Variables): SUPABASE_URL and SUPABASE_ANON_KEY.
-# Without them the game is published with solo races only.
+# The game needs two repository variables (Settings → Secrets and variables
+# → Actions → Variables): SUPABASE_URL and SUPABASE_ANON_KEY. Without them
+# nobody can join a room. A third one, ADMIN_PIN, is the key the teacher's
+# page (.../admin) asks for; leave it out and the page opens to anyone.
 name: Publish to GitHub Pages
 
 on:
@@ -34,6 +35,9 @@ jobs:
           --base-href "/${{ github.event.repository.name }}/"
           --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }}
           --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+          --dart-define=ADMIN_PIN=${{ vars.ADMIN_PIN }}
+      # The teacher's page: the same app, opened at .../admin
+      - run: mkdir -p build/web/admin && cp build/web/index.html build/web/admin/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
