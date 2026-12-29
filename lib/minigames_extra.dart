@@ -770,21 +770,36 @@ class InkMini extends StyledMini {
     final sway = math.sin(clock * 1.1) * 4;
     final wide = w >= 640;
     final main = Rect.fromCenter(
-        center: Offset(w / 2 + sway, wide ? 196 : 150),
+        center: Offset(w / 2 + sway, wide ? 150 : 140),
         width: math.min(w * (wide ? .4 : .8), 420),
-        height: wide ? 200 : 170);
+        height: wide ? 170 : 150);
     _lantern(c, main, const Color(0xFFFFF9EA), sway, from: ropeAt(w / 2));
     label(c, say(_names[written]), main.center, math.min(76, main.width * .2),
         _inks[ink]);
-    // Two on each side of it, or in a row underneath on a narrow screen.
-    final ew = wide ? math.min(150.0, w * .15) : (w - 20) / 4 - 12;
-    const eh = 100.0;
+    // The four to choose from hang close together, side by side, from a
+    // second rope strung under the big one.
+    final ew = math.min(150.0, (w - 40) / 4 - 16);
+    const eh = 100.0, gapX = 18.0;
+    final span = 4 * ew + 3 * gapX + 60;
+    final x0 = w / 2 - span / 2, x1 = w / 2 + span / 2;
+    double lowAt(double x) {
+      final u = 2 * (x - x0) / span - 1;
+      return 266 + 16 * (1 - u * u);
+    }
+
+    final low = Path()..moveTo(x0, lowAt(x0));
+    for (var x = x0; x <= x1; x += 12) {
+      low.lineTo(x, lowAt(x));
+    }
+    c.drawPath(low, _line(_Asia.ink, 4));
+    for (final x in [x0, x1]) {
+      // Where the rope is tied.
+      c.drawCircle(Offset(x, lowAt(x)), 6, _fill(_Asia.ink));
+    }
     for (var i = 0; i < 4; i++) {
       final s = math.sin(clock * 1.3 + i * 1.7) * 3;
-      final x = wide
-          ? w * const [.1, .26, .74, .9][i]
-          : w / 2 + (i - 1.5) * (ew + 12);
-      final y = wide ? const [300.0, 372.0, 372.0, 300.0][i] : 360.0;
+      final x = w / 2 + (i - 1.5) * (ew + gapX);
+      const y = 352.0;
       final right = wait > 0 && i == answer;
       final wrong = wait > 0 && i == chosen && i != answer;
       final r = Rect.fromCenter(
@@ -793,7 +808,7 @@ class InkMini extends StyledMini {
           height: eh * (right ? 1.12 : 1));
       // Each one is the colour it stands for.
       final colour = _inks[order[i]];
-      _lantern(c, r, colour, s, from: ropeAt(x));
+      _lantern(c, r, colour, s, from: lowAt(x));
       if (right || wrong) {
         c.drawOval(r.inflate(7),
             _line(right ? const Color(0xFF7BE08A) : _Asia.red, 6));
@@ -836,12 +851,21 @@ class MazeMini extends StyledMini {
 
   /// The colour of this maze's floor, as an angle round the wheel; the
   /// walls take the one right across.
+  /// Strong colours, each the negative of the other: a bright floor with
+  /// deep walls, and every other maze the other way round, a dark floor
+  /// with walls that glow.
   double hue = 40;
-  Color get _floorColour => HSLColor.fromAHSL(1, hue, .6, .84).toColor();
-  Color get _wallDark =>
-      HSLColor.fromAHSL(1, (hue + 180) % 360, .65, .22).toColor();
-  Color get _wallLight =>
-      HSLColor.fromAHSL(1, (hue + 180) % 360, .7, .45).toColor();
+  bool dark = false;
+  double get _across => (hue + 180) % 360;
+  Color get _floorColour => dark
+      ? HSLColor.fromAHSL(1, _across, .75, .14).toColor()
+      : HSLColor.fromAHSL(1, hue, .9, .66).toColor();
+  Color get _wallDark => dark
+      ? HSLColor.fromAHSL(1, hue, 1, .35).toColor()
+      : HSLColor.fromAHSL(1, _across, .9, .16).toColor();
+  Color get _wallLight => dark
+      ? HSLColor.fromAHSL(1, hue, 1, .62).toColor()
+      : HSLColor.fromAHSL(1, _across, 1, .42).toColor();
   int best = 0;
   int _given = 0;
   int get _worth => cols * rows * (big ? 3 : 4);
@@ -889,6 +913,7 @@ class MazeMini extends StyledMini {
     // A new maze, new colours: a floor and walls that are each other's
     // opposite, so the change is plain to see.
     hue = (hue + 80 + rnd.nextInt(200)) % 360;
+    dark = !dark;
     best = _given = 0;
     at = 0;
     _x = _y = win = 0;
