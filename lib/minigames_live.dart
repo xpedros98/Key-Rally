@@ -100,10 +100,13 @@ class _TeamTower extends TowerMini {
   void behind(Canvas c, double w) {
     // The two big pagodas, in the teams' colours, and how many floors.
     final a = game.teamFloors(0), b = game.teamFloors(1);
+    // Who is ahead goes by floors a player, as the round does: teams may
+    // not be the same size.
+    double each(int t, int n) => n / math.max(1, game.mates(t).length);
     for (var t = 0; t < 2; t++) {
       final n = t == 0 ? a : b;
       final gx = t == 0 ? math.max(70.0, w * .12) : math.min(w - 70, w * .88);
-      final lead = n > (t == 0 ? b : a);
+      final lead = each(t, n) > each(1 - t, t == 0 ? b : a);
       ghostPagoda(c, gx, n, null, Vint.teams[t],
           scale: .55, alpha: t == game.team ? 235 : 170, count: true);
       if (lead) {

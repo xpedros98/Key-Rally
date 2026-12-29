@@ -12,6 +12,7 @@ import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
 import 'minigames_park.dart';
+import 'minigames_smash.dart';
 import 'minigames_water.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
@@ -279,6 +280,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   ...airMinis,
   ...waterMinis,
   'park': ParkMini.new,
+  'smash': SmashMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -309,7 +311,7 @@ MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
 /// are played on the keyboard alone, and most are there to practise it.
 const mouseGames = {
   'friend', 'stop', 'sea', 'draw', 'alike', 'thieves', //
-  'snake', 'labels', 'cans', 'feather', 'water',
+  'snake', 'labels', 'cans', 'feather', 'water', 'smash',
 };
 
 /// 1. The typing race: every right letter moves you along the road.
@@ -510,7 +512,8 @@ class MathsMini extends MiniGame {
 
     // The path of big stones, winding up and down the whole screen and
     // sliding under the pawn. No sheet: the sum is on the stones.
-    const gap = 172.0;
+    // (Closer together on a narrow screen, so the next stone is in sight.)
+    final gap = math.min(172.0, w * .42);
     Offset at(num i) => Offset(w * .26 + (i - shown) * gap,
         258 + math.sin(i * 1.15) * 108 + math.sin(i * .43) * 18);
     final first = math.max(0, shown.floor() - 3);
@@ -1702,6 +1705,10 @@ class DodgeMini extends MiniGame {
   double _reload = 0;
   static const _arrowSpeed = 760.0;
 
+  /// Arrows in hand: three to start with, and one more for every sun
+  /// caught, up to five. So the suns still have to be gone for.
+  int quiver = 3;
+
   @override
   void update(double dt) {
     _x += (lane - _x) * math.min(1.0, dt * 16);
@@ -1741,6 +1748,7 @@ class DodgeMini extends MiniGame {
       if (t.lane == lane && y > _meY - 62 && y < _meY + 6) {
         things.removeAt(i);
         if (t.star) {
+          quiver = math.min(5, quiver + 1);
           _points += 15;
           add(15);
         } else {
@@ -1761,8 +1769,9 @@ class DodgeMini extends MiniGame {
   void key(String k) {
     if (k == 'left') lane = math.max(0, lane - 1);
     if (k == 'right') lane = math.min(lanes - 1, lane + 1);
-    if (k == ' ' && _reload <= 0 && arrows.length < 3) {
+    if (k == ' ' && _reload <= 0 && quiver > 0) {
       // An arrow up the lane, a moment before the next one is ready.
+      quiver--;
       arrows.add((lane: lane, y: _meY - 40));
       _reload = .3;
     }
@@ -1778,6 +1787,11 @@ class DodgeMini extends MiniGame {
     for (final t in things) {
       final at = Offset(mid(t.lane), t.y);
       t.star ? sunCoin(c, at, clock) : thornStone(c, at);
+    }
+    // The arrows in hand, as dots beside the player.
+    for (var i = 0; i < quiver; i++) {
+      c.drawCircle(Offset(mid(_x) - 24 + i * 12, _meY + 46), 4,
+          Paint()..color = const Color(0xFFD12F2F));
     }
     // The arrows: a shaft, a stone head and feathers.
     for (final a in arrows) {
