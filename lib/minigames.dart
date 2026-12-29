@@ -498,54 +498,60 @@ class MathsMini extends MiniGame {
   void draw(Canvas c, double w) {
     paintArt('maths', c, w);
     final dx = shake > 0 ? math.sin(clock * 70) * 8 : 0.0;
-    final r = Rect.fromCenter(
-        center: Offset(w / 2 + dx, 112),
-        width: math.min(w - 40, 600),
-        height: 168);
-    papyrusSheet(c, r);
     final step = steps[pos];
-    label(
-        c, '$value ${step.op} =', r.center - const Offset(0, 36), 60, Art.kohl);
     // After two misses the answer shows faintly, to copy and move on.
     final hint = fails >= 2 && typed.isEmpty;
-    label(c, hint ? '${step.to}' : '${typed}_', r.center + const Offset(0, 36),
-        60, shake > 0 ? Art.brick : (hint ? Art.reed : Art.lapis));
     if (streak > 1) {
-      label(
-          c, '${ctx.t('streak')} ×$streak', Offset(w * .72, 232), 24, Art.kohl);
+      final tag = Rect.fromCenter(
+          center: Offset(w - 110, 34), width: 190, height: 40);
+      card(c, tag, Art.papyrus, radius: 20, edge: 3, drop: 3);
+      label(c, '${ctx.t('streak')} ×$streak', tag.center, 24, Art.kohl);
     }
 
-    // The path of stones, sliding under the pawn.
-    const gap = 104.0;
-    Offset at(num i) =>
-        Offset(w * .3 + (i - shown) * gap, 348 + math.sin(i * .9) * 24);
-    final first = math.max(0, shown.floor() - 4);
-    final last = math.min(steps.length, first + (w / gap).ceil() + 6);
+    // The path of big stones, winding up and down the whole screen and
+    // sliding under the pawn. No sheet: the sum is on the stones.
+    const gap = 172.0;
+    Offset at(num i) => Offset(w * .26 + (i - shown) * gap,
+        258 + math.sin(i * 1.15) * 108 + math.sin(i * .43) * 18);
+    final first = math.max(0, shown.floor() - 3);
+    final last = math.min(steps.length, first + (w / gap).ceil() + 5);
+    // A smooth curve through the stones, from midpoint to midpoint.
     final cord = Path()..moveTo(at(first).dx, at(first).dy);
     for (var i = first + 1; i <= last; i++) {
-      cord.lineTo(at(i).dx, at(i).dy);
+      final m = Offset.lerp(at(i - 1), at(i), .5)!;
+      cord.quadraticBezierTo(at(i - 1).dx, at(i - 1).dy, m.dx, m.dy);
     }
+    cord.lineTo(at(last).dx, at(last).dy);
+    c.drawPath(
+        cord,
+        Paint()
+          ..color = Art.kohl.withAlpha(90)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 22
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
     c.drawPath(
         cord,
         Paint()
           ..color = Art.reed
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
+          ..strokeWidth = 12
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round);
     for (var i = first; i <= last; i++) {
-      final o = at(i);
+      final o = at(i) + (i == pos + 1 ? Offset(dx, 0) : Offset.zero);
       final gold = golden(i), done = i < pos, next = i == pos + 1;
       final here = i == pos;
       // The stone the player is on stands out: bigger, in a ring of light.
       final grow = here
-          ? 1.32
+          ? 1.15
           : next
-              ? 1 + math.sin(clock * 6) * .05
+              ? 1.2 + math.sin(clock * 6) * .04
               : 1.0;
       if (here) {
+        final glow = Rect.fromCenter(center: o, width: 210, height: 150);
         c.drawOval(
-            Rect.fromCenter(center: o, width: 150, height: 110),
+            glow,
             Paint()
               ..shader = RadialGradient(colors: [
                 const Color(0xFFF2B632).withAlpha(200),
@@ -553,11 +559,10 @@ class MathsMini extends MiniGame {
               ], stops: const [
                 .55,
                 1
-              ]).createShader(
-                  Rect.fromCenter(center: o, width: 150, height: 110)));
+              ]).createShader(glow));
       }
       final oval =
-          Rect.fromCenter(center: o, width: 88 * grow, height: 60 * grow);
+          Rect.fromCenter(center: o, width: 128 * grow, height: 86 * grow);
       c.drawOval(oval.shift(const Offset(0, 6)), Paint()..color = Art.kohl);
       c.drawOval(
           oval,
@@ -577,54 +582,44 @@ class MathsMini extends MiniGame {
                 : next
                     ? 5
                     : 3);
-      // The number it left; on the next one, a question mark: that is what
-      // has to be worked out. Further on, only the operations to come.
+      // The number it left; on the next one, what is being typed: that is
+      // the answer to work out. Further on, only the operations to come.
       label(
           c,
           i <= pos
               ? '${valueAt(i)}'
               : next
-                  ? '?'
+                  ? (hint ? '${step.to}' : '${typed}_')
                   : steps[i - 1].op,
           o,
           here
-              ? 38
+              ? 46
               : next
-                  ? 34
-                  : 22,
+                  ? 46
+                  : 30,
           done
               ? Art.reed
               : next
-                  ? Art.lapis
+                  ? (shake > 0 ? Art.brick : (hint ? Art.reed : Art.lapis))
                   : (i > pos + 1 ? Art.reed : Art.kohl));
       if (next) {
-        // The operation, on the way from this stone to the next.
-        // (Under the path, so it does not hide the player.)
-        final from = at(pos),
-            mid = Offset.lerp(from, o, .5)! + const Offset(0, 54);
-        final tag = Rect.fromCenter(center: mid, width: 84, height: 40);
-        card(c, tag, Art.lapis, radius: 20, edge: 3, drop: 3);
-        label(c, steps[pos].op, mid, 26, Colors.white);
-        final tip = o + const Offset(4, 38);
-        c.drawPath(
-            Path()
-              ..moveTo(tag.right + 2, tag.center.dy)
-              ..quadraticBezierTo(tip.dx, tag.center.dy, tip.dx, tip.dy)
-              ..moveTo(tip.dx - 9, tip.dy + 10)
-              ..lineTo(tip.dx, tip.dy)
-              ..lineTo(tip.dx + 9, tip.dy + 10),
-            Paint()
-              ..color = Art.lapis
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 4
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round);
+        // The operation, on the way from this stone to the next, set off
+        // the path towards the middle of the screen so it hides nothing.
+        final from = at(pos), to = at(i);
+        final mid = Offset.lerp(from, to, .5)!;
+        final d = to - from;
+        var side = Offset(-d.dy, d.dx) / math.max(1.0, d.distance);
+        if ((side.dy > 0) != (mid.dy < 258)) side = -side;
+        final spot = mid + side * 62;
+        final tag = Rect.fromCenter(center: spot, width: 104, height: 50);
+        card(c, tag, Art.lapis, radius: 25, edge: 3, drop: 3);
+        label(c, step.op, spot, 32, Colors.white);
       }
       if (gold && !done) {
-        c.drawPath(starPath(o - const Offset(0, 40), 11),
+        c.drawPath(starPath(o - Offset(0, 52 * grow), 13),
             Paint()..color = const Color(0xFFF2B632));
         c.drawPath(
-            starPath(o - const Offset(0, 40), 11),
+            starPath(o - Offset(0, 52 * grow), 13),
             Paint()
               ..color = Art.kohl
               ..style = PaintingStyle.stroke
