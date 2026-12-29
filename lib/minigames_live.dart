@@ -182,13 +182,18 @@ List<Offset> circuitShape(int seed, {int points = 240, bool calm = false}) {
   // A circle whose radius swells and shrinks two, three and five times a
   // lap. It never crosses itself, and never comes close to.
   // A [calm] one bends less, and leaves more room in the middle.
-  final k = calm ? .45 : 1.0;
-  final a2 = (.10 + r.nextDouble() * .10) * k,
+  // Four and six more swells a lap give it more bends, a hairpin or two.
+  final k = calm ? .6 : 1.0;
+  final a2 = (.08 + r.nextDouble() * .08) * k,
       p2 = r.nextDouble() * math.pi * 2;
-  final a3 = (.09 + r.nextDouble() * .10) * k,
+  final a3 = (.07 + r.nextDouble() * .08) * k,
       p3 = r.nextDouble() * math.pi * 2;
-  final a5 = (.02 + r.nextDouble() * .04) * k,
+  final a4 = (.05 + r.nextDouble() * .05) * k,
+      p4 = r.nextDouble() * math.pi * 2;
+  final a5 = (.03 + r.nextDouble() * .04) * k,
       p5 = r.nextDouble() * math.pi * 2;
+  final a6 = (.03 + r.nextDouble() * .03) * k,
+      p6 = r.nextDouble() * math.pi * 2;
   final back = r.nextBool() ? 1.0 : -1.0; // which way round
   final raw = [
     for (var i = 0; i < points; i++)
@@ -197,7 +202,9 @@ List<Offset> circuitShape(int seed, {int points = 240, bool calm = false}) {
         final d = 1 +
             a2 * math.sin(2 * t + p2) +
             a3 * math.sin(3 * t + p3) +
-            a5 * math.sin(5 * t + p5);
+            a4 * math.sin(4 * t + p4) +
+            a5 * math.sin(5 * t + p5) +
+            a6 * math.sin(6 * t + p6);
         return Offset(math.cos(t) * d, math.sin(t) * d);
       }()
   ];
@@ -535,7 +542,25 @@ class RaceMini extends GroupMini with _Others {
       {bool mine = false, double turn = 0, Color? ring}) {
     final (p, dir) = place(steps);
     final at = p + Offset(-dir.dy, dir.dx) * lane;
-    final s = _wide / 30 * (mine ? 1.4 : 1.15);
+    final s = _wide / 30 * (mine ? 1.9 : 1.0);
+    if (mine) {
+      // A beating glow under this player's car, so it is easy to find.
+      final beat = .5 + .5 * math.sin(clock * 6);
+      final glow = 17 * s + 4 * beat;
+      c.drawCircle(
+          at,
+          glow,
+          Paint()
+            ..color = Vint.mustard.withAlpha((90 + 70 * beat).round())
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+      c.drawCircle(
+          at,
+          glow * .8,
+          Paint()
+            ..color = Colors.white.withAlpha(220)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3);
+    }
     c.save();
     c.translate(at.dx, at.dy);
     c.rotate(dir.direction + turn);
@@ -573,6 +598,23 @@ class RaceMini extends GroupMini with _Others {
     c.translate(at.dx - r * 1.2, at.dy - r);
     FaceIcon(look).paint(c, Size(r * 2.4, r * 2));
     c.restore();
+    if (mine) {
+      // And an arrow bobbing over it, pointing down at it.
+      final tip = at - Offset(0, r + 8 + 4 * math.sin(clock * 5).abs());
+      final arrow = Path()
+        ..moveTo(tip.dx, tip.dy)
+        ..lineTo(tip.dx - 11, tip.dy - 15)
+        ..lineTo(tip.dx + 11, tip.dy - 15)
+        ..close();
+      c.drawPath(arrow, Paint()..color = Vint.mustard);
+      c.drawPath(
+          arrow,
+          Paint()
+            ..color = Vint.ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5
+            ..strokeJoin = StrokeJoin.round);
+    }
   }
 
   @override
