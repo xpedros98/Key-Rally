@@ -157,6 +157,7 @@ les seves jugades i les regles s'apliquen a la pàgina del mestre
 | La bomba calenta | Escriviu paraules entre tots per llançar la bomba a l'altre equip abans que exploti | 2 |
 | Estira la corda | Premeu ← i → al ritme, tots alhora | 2 |
 | Tocat i enfonsat | Ataqueu junts el mar de l'altre equip: escriu la casella, com B4, o clica-hi | 2 |
+| Blocs en equip | Tot l'equip omple la mateixa caixa: cadascú hi mou la seva peça alhora i les files són de tots | 2 |
 | Lladres de tresors | Tria un cofre en secret; si dos o més trieu el mateix, us repartiu el tresor | 3 |
 | Pensem igual? | Tria el que creus que triarà la majoria del teu equip, sense parlar | 4 |
 | Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és | 4 |
@@ -247,6 +248,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |
 | `lib/board_space.dart` | El taulell a l'espai: cada casella és un planeta en una òrbita de llum, de la Terra fins al sol. Amb `spaceBoard = false` a `lib/board.dart` torna el prat de `board_scene.dart` |
 | `lib/minigames_blocks.dart` | Blocs que cauen |
+| `lib/minigames_wall.dart` | Blocs en equip: una caixa per equip, on tothom mou la seva peça alhora |
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |
 | `lib/party_strings.dart` | Els textos del joc de taulell |

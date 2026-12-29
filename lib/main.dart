@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'board.dart';
+import 'board_space.dart';
 import 'group_strings.dart';
 import 'minigames.dart';
 import 'minigames_extra.dart';
@@ -540,13 +541,26 @@ class StageView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: ValueListenableBuilder(
             valueListenable: frame,
-            builder: (_, __, ___) => CustomPaint(
-              size: Size.infinite,
-              painter: BoardPainter(s, walk.t, frame.value / 60,
-                  start: t('boardstart'),
-                  end: t('boardend'),
-                  die: s.win < 0 ? null : _dieNow(),
-                  marks: _waiting ? _reach : const {}),
+            builder: (_, __, ___) => LayoutBuilder(
+              // A click on the astronaut gets an answer.
+              builder: (context, box) => GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTapDown: (e) {
+                  final (at, r) = astronautAt(box.biggest, frame.value / 60);
+                  if ((e.localPosition - at).distance < r * 1.6) {
+                    astronautPoked = frame.value / 60;
+                  }
+                },
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: BoardPainter(s, walk.t, frame.value / 60,
+                      start: t('boardstart'),
+                      end: t('boardend'),
+                      die: s.win < 0 ? null : _dieNow(),
+                      marks: _waiting ? _reach : const {},
+                      tease: t('mindyours')),
+                ),
+              ),
             ),
           ),
         ),
@@ -573,10 +587,8 @@ class StageView extends StatelessWidget {
       calling: _waiting);
 
   /// The squares the team about to roll can get to, by the face of the die.
-  Map<int, int> get _reach => {
-        for (var n = 1; n <= 6; n++)
-          if (s.pos[s.first] + n < boardSquares) s.pos[s.first] + n: n
-      };
+  Map<int, int> get _reach =>
+      {for (var n = 1; n <= 6; n++) landing(s.pos[s.first], n): n};
 
   /// What each face of the die would bring: six little cards.
   Widget _faces() => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -601,11 +613,9 @@ class StageView extends StatelessWidget {
                         _title.copyWith(fontSize: 16, color: Vint.paperLight)),
               ),
               const SizedBox(width: 6),
-              // Past the end there is nothing: only the exact number.
+              // Past the end the team comes back from it.
               Text(
-                  s.pos[s.first] + n < boardSquares
-                      ? t('m_${s.picked.elementAtOrNull(s.pos[s.first] + n) ?? ''}')
-                      : '—',
+                  t('m_${s.picked.elementAtOrNull(landing(s.pos[s.first], n)) ?? ''}'),
                   style: _body.copyWith(fontSize: 14)),
             ]),
           ),
@@ -1078,7 +1088,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         name: name,
         look: settings.animal,
         color: settings.color,
-        ride: settings.vehicle);
+        ride: settings.vehicle,
+        age: settings.age);
   }
 
   void _lang() {
@@ -1230,8 +1241,8 @@ class _PlayerScreenState extends State<PlayerScreen>
             _stepper(
                 t('rounds'),
                 '${s.rounds}',
-                () => h.setRounds(s.rounds - 1),
-                () => h.setRounds(s.rounds + 1)),
+                () => h.setRounds((s.rounds - 5).clamp(5, 40)),
+                () => h.setRounds((s.rounds + 5).clamp(5, 40))),
             _stepper(
                 t('minutes'),
                 minutes == minutes.roundToDouble()
@@ -1372,6 +1383,42 @@ class _PlayerScreenState extends State<PlayerScreen>
                     borderSide: const BorderSide(color: Vint.ink, width: 2)),
               ),
             ),
+          ),
+          const SizedBox(height: 10),
+          // How old they are: it decides the level of the whole game.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(t('yourage'), style: _starBody.copyWith(fontSize: 20)),
+              const SizedBox(width: 12),
+              vButton(
+                  '−',
+                  () => setState(() {
+                        settings
+                          ..age = (settings.age - 1).clamp(5, 18)
+                          ..save();
+                      }),
+                  color: Vint.inkSoft,
+                  size: 18,
+                  key: const Key('age-less')),
+              SizedBox(
+                width: 60,
+                child: Text('${settings.age}',
+                    key: const Key('myage'),
+                    textAlign: TextAlign.center,
+                    style: _starTitle.copyWith(fontSize: 30)),
+              ),
+              vButton(
+                  '+',
+                  () => setState(() {
+                        settings
+                          ..age = (settings.age + 1).clamp(5, 18)
+                          ..save();
+                      }),
+                  color: Vint.inkSoft,
+                  size: 18,
+                  key: const Key('age-more')),
+            ]),
           ),
           CustomPaint(
               size: Size(wide ? 200 : 130, wide ? 160 : 104),

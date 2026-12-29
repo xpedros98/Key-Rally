@@ -39,12 +39,26 @@ const _worlds = [
 ui.Image? _kept;
 Object? _keptFor;
 BoardLayout? _layout;
+List<ui.Picture> _planets = const []; // each one apart, so they can sway
+
+/// When the astronaut was last clicked, on the board's clock: for a moment
+/// it answers back.
+double astronautPoked = -99;
+
+/// Where the astronaut floats on a board of [size] at [clock] seconds, and
+/// how big it is: slowly round and about, never in a hurry.
+(Offset, double) astronautAt(Size size, double clock) => (
+      Offset(size.width * (.5 + .41 * math.sin(clock * .083 + 1.2)),
+          size.height * (.5 + .3 * math.sin(clock * .127 + .4))),
+      math.min(size.width, size.height) * .075
+    );
 
 /// The whole board. What does not move is painted once and kept as an
 /// image, see-through enough for the galaxy behind to drift past; the three
 /// worlds, the comet and the twinkles are drawn on every frame.
 BoardLayout paintSpaceBoard(
-    Canvas c, Size size, double clock, String start, String end) {
+    Canvas c, Size size, double clock, String start, String end,
+    {String tease = ''}) {
   final ratio =
       ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
   final key = (size, ratio, start, end);
@@ -58,6 +72,17 @@ BoardLayout paintSpaceBoard(
     _kept = picture.toImageSync(
         (size.width * ratio).ceil(), (size.height * ratio).ceil());
     picture.dispose();
+    for (final p in _planets) {
+      p.dispose();
+    }
+    _planets = [
+      for (var i = 0; i < boardSquares; i++)
+        () {
+          final r = ui.PictureRecorder();
+          _planet(Canvas(r), _layout!, i, start, end);
+          return r.endRecording();
+        }()
+    ];
     _keptFor = key;
   }
   final l = _layout!;
@@ -68,6 +93,16 @@ BoardLayout paintSpaceBoard(
       Paint()..filterQuality = FilterQuality.medium);
   if (l.wheel > 24) _paintWorlds(c, l, clock);
   _twinkles(c, l, clock);
+  // The planets sway on their orbit, each at its own slow pace.
+  for (var i = 0; i < _planets.length; i++) {
+    final pace = .32 + _hash(i + 3) * .2;
+    c.save();
+    c.translate(math.sin(clock * pace * .7 + i * 1.9) * l.step * .018,
+        math.sin(clock * pace + i * 2.3) * l.step * .04);
+    c.drawPicture(_planets[i]);
+    c.restore();
+  }
+  _astronaut(c, size, clock, tease);
   return l;
 }
 
@@ -119,9 +154,6 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
     }
   }
 
-  for (var i = 0; i < boardSquares; i++) {
-    _planet(c, l, i, start, end);
-  }
   c.restore();
   // The edge of the window: dark metal with a thread of light.
   c.drawRRect(sheet, _line(const Color(0xFF1A1540), 6));
@@ -449,4 +481,85 @@ void _twinkles(Canvas c, BoardLayout l, double clock) {
           ..strokeWidth = 3
           ..strokeCap = StrokeCap.round);
   }
+}
+
+/// Someone out for a walk in space. Clicked, they say [tease].
+void _astronaut(Canvas c, Size size, double clock, String tease) {
+  final (at, r) = astronautAt(size, clock);
+  final poked = clock - astronautPoked;
+  final startled = poked >= 0 && poked < 2.6;
+  c.save();
+  c.translate(at.dx, at.dy);
+  c.rotate(
+      math.sin(clock * .23) * .5 + (startled ? math.sin(poked * 9) * .12 : 0));
+  final ink = _line(const Color(0xFF1A1540), r * .07);
+  const suit = Color(0xFFF4F1FF), shade = Color(0xFFCFCBE6);
+  // The pack on the back, then arms and legs, the body and the helmet.
+  final pack = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+          center: Offset(-r * .34, r * .1), width: r * .5, height: r * .95),
+      Radius.circular(r * .14));
+  c.drawRRect(pack, _fill(shade));
+  c.drawRRect(pack, ink);
+  final wave = math.sin(clock * (startled ? 9 : 1.6)) * .35;
+  void limb(Offset from, double angle, double len) {
+    final to = from + Offset(math.cos(angle), math.sin(angle)) * len;
+    c.drawLine(from, to, _line(const Color(0xFF1A1540), r * .36));
+    c.drawLine(from, to, _line(suit, r * .24));
+    c.drawCircle(to, r * .15, _fill(Space.aqua));
+  }
+
+  limb(Offset(r * .22, -r * .02), -.5 + wave, r * .62);
+  limb(Offset(-r * .22, -r * .02), math.pi + .5 - wave * .6, r * .55);
+  limb(Offset(r * .14, r * .52), 1.2 + wave * .4, r * .58);
+  limb(Offset(-r * .14, r * .52), 1.9 - wave * .4, r * .58);
+  final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+          center: Offset(0, r * .22), width: r * .78, height: r * .9),
+      Radius.circular(r * .26));
+  c.drawRRect(body, _fill(suit));
+  c.drawRRect(body, ink);
+  c.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromCenter(
+              center: Offset(0, r * .2), width: r * .34, height: r * .22),
+          Radius.circular(r * .05)),
+      _fill(Space.pink));
+  final head = Offset(0, -r * .5);
+  c.drawCircle(head, r * .52, _fill(suit));
+  c.drawCircle(head, r * .52, ink);
+  final visor = Rect.fromCenter(
+      center: head + Offset(r * .06, r * .02), width: r * .74, height: r * .56);
+  c.drawOval(visor, _fill(const Color(0xFF241B5C)));
+  c.drawOval(visor, _line(Space.gold, r * .06));
+  c.drawOval(
+      Rect.fromCenter(
+          center: visor.center - Offset(r * .14, r * .1),
+          width: r * .22,
+          height: r * .1),
+      _fill(const Color(0x99FFFFFF)));
+  c.restore();
+  if (!startled || tease.isEmpty) return;
+  // What it has to say about being poked.
+  final fade = (poked < .15 ? poked / .15 : (2.6 - poked).clamp(0.0, .4) / .4);
+  final left = at.dx > size.width * .6;
+  final box = Rect.fromCenter(
+      center: at + Offset((left ? -1 : 1) * r * 3.1, -r * 1.5),
+      width: r * 4.6,
+      height: r * 1.25);
+  c.saveLayer(box.inflate(r),
+      Paint()..color = Colors.white.withAlpha((255 * fade).round()));
+  final rr = RRect.fromRectAndRadius(box, Radius.circular(r * .5));
+  c.drawPath(
+      Path()
+        ..moveTo(box.center.dx + (left ? 1 : -1) * r * 1.4, box.bottom - 2)
+        ..lineTo(at.dx + (left ? -1 : 1) * r * .7, at.dy - r * .7)
+        ..lineTo(box.center.dx + (left ? 1 : -1) * r * .7, box.bottom - 2)
+        ..close(),
+      _fill(Space.star));
+  c.drawRRect(rr, _fill(Space.star));
+  c.drawRRect(rr, _line(const Color(0xFF1A1540), r * .07));
+  label(c, tease, box.center, r * .6, const Color(0xFF1A1540),
+      maxWidth: box.width - r * .4);
+  c.restore();
 }

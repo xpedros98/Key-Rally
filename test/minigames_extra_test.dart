@@ -91,7 +91,7 @@ void main() {
     '${g.count}'.split('').forEach(g.key);
     expect(g.score, 50 + 5 * g.count);
     final before = g.score;
-    run(g, 1);
+    run(g, 1.3);
     '${g.count == 9 ? 8 : g.count + 1}'.split('').forEach(g.key);
     if (g.count < 9) expect(g.score, lessThan(before));
   });

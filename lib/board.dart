@@ -12,6 +12,10 @@ import 'party.dart';
 /// board_scene.dart again, with its stones and its wooden wheels.
 const spaceBoard = true;
 
+/// How many of a team's players are drawn on the board; the rest are a
+/// number beside them.
+const groupShown = 8;
+
 /// The piece each team moves: a key of [allLooks].
 const teamPieces = ['hat', 'teapot'];
 
@@ -20,7 +24,14 @@ const teamPieces = ['hat', 'teapot'];
 /// board_scene.dart.
 class BoardPainter extends CustomPainter {
   BoardPainter(this.state, this.move, this.clock,
-      {this.start = '', this.end = '', this.die, this.marks = const {}});
+      {this.start = '',
+      this.end = '',
+      this.die,
+      this.marks = const {},
+      this.tease = ''});
+
+  /// What the astronaut says when someone clicks on it.
+  final String tease;
 
   /// Little numbered flags on some squares: what each face of the die
   /// would take the team that is about to roll to.
@@ -40,7 +51,7 @@ class BoardPainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
     final board = spaceBoard
-        ? paintSpaceBoard(c, size, clock, start, end)
+        ? paintSpaceBoard(c, size, clock, start, end, tease: tease)
         : paintMeadow(c, size, clock, start, end);
     final side = board.step;
     Offset centre(int i) => board.stones[i];
@@ -63,32 +74,103 @@ class BoardPainter extends CustomPainter {
       label(c, '${e.value}', at, side * .26, Vint.paperLight);
     }
 
-    // The pawns walk square by square, then take the bonus in one hop.
-    final t = Curves.easeInOut.transform(move.clamp(0.0, 1.0));
+    // Each team walks as a group: everyone in it, small, one behind the
+    // other, hopping from square to square and now and then turning a
+    // trick in the air.
     for (var team = 1; team >= 0; team--) {
       final from = state.from[team].toDouble();
       final landed = (state.pos[team] - state.bonus[team]).toDouble();
       final to = state.pos[team].toDouble();
-      // They move one at a time: the other one waits where it is.
+      // They move one at a time: the other team waits where it is.
       final still = state.mover >= 0 && state.mover != team;
-      final walk = still
+      double walkAt(double t) => still
           ? to
           : t < .75 || state.bonus[team] == 0
               ? from +
                   (landed - from) *
                       math.min(1.0, t / (state.bonus[team] == 0 ? 1 : .75))
               : landed + (to - landed) * ((t - .75) / .25);
-      final i = walk.floor().clamp(0, boardSquares - 1);
-      final j = math.min(boardSquares - 1, i + 1);
-      final at = Offset.lerp(centre(i), centre(j), walk - i)! +
-          Offset((team == 0 ? -1 : 1) * side * .25, 0);
-      final hop =
-          move < 1 ? (math.sin(walk * math.pi).abs()) * side * .18 : 0.0;
-      // The first team stands in front, so both can be seen on one square.
-      final ground = at + Offset(0, side * (team == 0 ? .44 : .2));
-      final left = board.looksLeft(i);
-      _pawn(c, team, ground, hop, side / 172, walk * 6, left);
+      Offset placeAt(double walk) {
+        final i = walk.floor().clamp(0, boardSquares - 1);
+        final j = math.min(boardSquares - 1, i + 1);
+        return Offset.lerp(centre(i), centre(j), walk - i)! +
+            Offset((team == 0 ? -1 : 1) * side * .25, 0);
+      }
+
+      final here = state.team(team).where((m) => m.on).toList();
+      final all = here.isEmpty ? state.team(team) : here;
+      if (all.isEmpty) {
+        // Nobody in the team yet: its piece stands in for it.
+        final walk = walkAt(Curves.easeInOut.transform(move.clamp(0.0, 1.0)));
+        final hop =
+            move < 1 ? (math.sin(walk * math.pi).abs()) * side * .18 : 0.0;
+        final i = walk.floor().clamp(0, boardSquares - 1);
+        _pawn(c, team, placeAt(walk) + Offset(0, side * (team == 0 ? .44 : .2)),
+            hop, side / 172, walk * 6, board.looksLeft(i));
+        continue;
+      }
+      final shown = all.take(groupShown).toList();
+      final n = shown.length;
+      const lag = .07;
+      // The back row first, so the front one is drawn over it.
+      for (var k = n - 1; k >= 0; k--) {
+        final m = shown[k];
+        final late = (move.clamp(0.0, 1.0) * (1 + lag * (n - 1)) - lag * k)
+            .clamp(0.0, 1.0);
+        final walk = walkAt(Curves.easeInOut.transform(late));
+        final i = walk.floor().clamp(0, boardSquares - 1);
+        final moving = move < 1 && !still && late > 0 && late < 1;
+        final row = k ~/ 4, inRow = math.min(4, n - row * 4);
+        final spot = Offset((k % 4 - (inRow - 1) / 2) * side * .21,
+            side * (team == 0 ? .44 : .2) - row * side * .15);
+        final ground = placeAt(walk) + spot;
+        final step = walk - walk.floorToDouble();
+        final hop = moving
+            ? math.sin(step * math.pi).abs() * side * .26
+            : math.max(0, math.sin(clock * 2.2 + k * 1.3 + team)) * side * .015;
+        // On some hops, a trick: once right round in the air.
+        final trick = moving && (i * 7 + k * 3 + team) % 3 == 0;
+        final turn = trick
+            ? step * math.pi * 2 * ((k + i).isEven ? 1 : -1)
+            : moving
+                ? math.sin(step * math.pi) * -.18
+                : 0.0;
+        _member(c, m, team, ground, hop, side / 172 * .54, walk * 6 + k,
+            board.looksLeft(i), turn);
+      }
+      if (all.length > n) {
+        final at =
+            placeAt(walkAt(Curves.easeInOut.transform(move.clamp(0.0, 1.0)))) +
+                Offset(side * .5, side * (team == 0 ? .5 : .26));
+        c.drawCircle(at, side * .13, Paint()..color = Vint.teams[team]);
+        label(c, '+${all.length - n}', at, side * .14, Vint.paperLight);
+      }
     }
+  }
+
+  /// One of a team's players on the board: small, on a spot of the team's
+  /// colour, [hop] above the ground and turned [turn] in the air.
+  void _member(Canvas c, Member m, int team, Offset ground, double hop,
+      double scale, double roll, bool left, double turn) {
+    final base =
+        Rect.fromCenter(center: ground, width: 118 * scale, height: 30 * scale);
+    final shrink = 1 - (hop / (160 * scale)).clamp(0.0, .45);
+    final spot = Rect.fromCenter(
+        center: ground,
+        width: base.width * shrink,
+        height: base.height * shrink);
+    c.drawOval(spot.shift(Offset(0, 5 * scale)), Paint()..color = Vint.ink);
+    c.drawOval(spot, Paint()..color = Vint.teams[team]);
+    const mid = 62.0; // the middle of rider and wheels, to turn about
+    c.save();
+    c.translate(ground.dx, ground.dy - hop - mid * scale);
+    c.rotate(turn);
+    c.translate(0, mid * scale);
+    if (left) c.scale(-1, 1);
+    drawRider(c, lookOf(m.look, m.color, m.ride), 5 * scale, 0, scale, roll,
+        clock, RideMood.normal,
+        style: CharStyle.naive);
+    c.restore();
   }
 
   /// A team's piece, riding on a base of the team's colour. [ground] is

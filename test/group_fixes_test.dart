@@ -91,7 +91,7 @@ void main() {
 
   test('sea: the cannon loads on the teacher\'s page too', () async {
     final (host, _, _) = await playing('sea');
-    final g = SeaRules(1, host.state);
+    final g = SeaRules(1, host.state)..run(SeaRules.placeSeconds + 1);
     final me = g.team(0).first;
     for (var c = 0; c < 64; c++) {
       g.move(me, {'c': c, 'k': g.beaten[0]});
@@ -483,7 +483,7 @@ void main() {
   test('sea: a shot on its way is not fired twice', () async {
     final (host, pupils, _) = await playing('sea');
     final p = pupils.first, mini = p.mini! as SeaMini;
-    await pass(host, pupils, .5);
+    await pass(host, pupils, SeaRules.placeSeconds + 1); // the fleets go in
     mini.fire(5);
     expect(mini.out.length + mini.flying.length, greaterThan(0));
     expect(mini.flying.containsKey(5), isTrue);
@@ -608,7 +608,7 @@ void main() {
       for (var i = 0; i < size + 2; i++) {
         party.members['m$i'] = Member('m$i')..team = i < size ? 0 : 1;
       }
-      final g = SeaRules(5, party);
+      final g = SeaRules(5, party)..run(SeaRules.placeSeconds + 1);
       final cells = [for (final ship in g.seas[1].ships) ...ship];
       final team = g.team(0);
       for (var i = 0; i < cells.length; i++) {

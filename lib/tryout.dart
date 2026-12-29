@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'group.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
+import 'minigames_wall.dart';
 import 'party.dart';
 
 /// What the computer's players look like, in the order they come in.
@@ -111,6 +112,17 @@ void cpuPlay(PartyClient p, math.Random r) {
       m.choose(r.nextInt(m.options));
     }
   } else if (m is SeaMini) {
+    if (m.placing) {
+      // A few moves, then down it goes wherever there is room.
+      if (m.shipNow == null) return;
+      final x = r.nextDouble();
+      if (x < .06) {
+        m.key(const ['left', 'right', 'up', 'down', ' '][r.nextInt(5)]);
+      } else if (x < .09) {
+        m.key('enter');
+      }
+      return;
+    }
     if (m.sum.isNotEmpty) {
       if (r.nextDouble() < .012) m.answer.split('').forEach(m.key);
     } else if (m.ready && r.nextDouble() < .02) {
@@ -121,6 +133,25 @@ void cpuPlay(PartyClient p, math.Random r) {
   } else if (m is CourseMini) {
     // Good, but it nods off now and then.
     if (r.nextDouble() < .93) cpuCourse(m);
+  } else if (m is WallMini) {
+    // Towards the column where the brick falls deepest, then down.
+    if (m.piece.isEmpty || r.nextDouble() > .22) return;
+    var best = m.px, deep = m.landingAt();
+    for (var x = 0; x < m.box.wide; x++) {
+      if (!m.box.fits(m.piece, x, m.py)) continue;
+      final y = m.landingAt(x);
+      if (y > deep) {
+        deep = y;
+        best = x;
+      }
+    }
+    if (best != m.px) {
+      m.key(best < m.px ? 'left' : 'right');
+    } else if (r.nextDouble() < .1) {
+      m.key('up');
+    } else {
+      m.key(' ');
+    }
   } else if (m is DrawMini) {
     if (m.shown) return;
     if (m.drawing) {

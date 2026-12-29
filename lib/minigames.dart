@@ -619,81 +619,474 @@ class RainMini extends MiniGame {
   }
 }
 
-/// 4. Ride and jump: space (or the up arrow) clears the logs.
+/// What comes along the path in the jumping game.
+enum JumpKind { log, stack, pond, platform, bird, star }
+
+class JumpThing {
+  JumpThing(this.kind, this.x, this.w, this.h, {this.up = 0});
+  final JumpKind kind;
+  double x; // its left edge on the sheet
+  final double w, h;
+
+  /// How far above the ground its underside is.
+  final double up;
+  bool hit = false, taken = false, passed = false;
+  double tip = 0; // how far a log that was hit has gone over, 0 to 1
+}
+
+/// How the rider came off: over a log, into a pond, or knocked back by a
+/// bird.
+enum JumpFall { none, trip, splash, knock }
+
+class _Bit {
+  _Bit(this.at, this.v, this.color, this.size, this.life);
+  Offset at, v;
+  final Color color;
+  final double size;
+  double life;
+}
+
+/// 4. Jump the logs. The older ones also get stacks of logs, ponds,
+/// hanging planks to ride along and birds to duck under.
 class JumpMini extends MiniGame {
   JumpMini(super.seed, super.ctx);
 
   static const _floor = 372.0, _me = 150.0;
-  final logs = <({double x, double h, bool hit})>[];
+  static const _tall = 72.0, _low = 40.0; // the rider, up and ducking
+  static const fallSeconds = 1.25;
+
+  final things = <JumpThing>[];
+  final _bits = <_Bit>[];
+  final _fx = math.Random(4);
   double y = 0, vy = 0; // height above the ground
-  double travelled = 0, _gap = 500, stumble = 0;
+  double support = 0; // the height of whatever is underfoot
+  double travelled = 0, _gap = 500;
   double _points = 0;
+  double duck = 0;
+  double _landed = 9; // seconds since the wheels last came down
+
+  /// Off the scooter: which way, and for how long now.
+  JumpFall fall = JumpFall.none;
+  double fallTime = 0;
+
+  /// Seconds the rider is off balance: still falling or getting up.
+  double get stumble => fall == JumpFall.none ? 0 : fallSeconds - fallTime;
+
+  bool get grounded => y <= support + .01 && vy <= 0;
 
   double get speed => ctx.older
       ? math.min(600, 320 + clock * 3)
       : math.min(520, 250 + clock * 2.4);
 
+  /// How fast the path really goes by: a fall all but stops it, and then
+  /// it picks up again.
+  double get pace {
+    if (fall == JumpFall.none) return speed;
+    final f = fallTime / fallSeconds;
+    final k = fall == JumpFall.splash
+        ? .3
+        : f < .3
+            ? 1 - f * 2
+            : f < .8
+                ? .12
+                : .12 + (f - .8) * 3;
+    return speed * k;
+  }
+
+  void _crash(JumpFall how, Color chips) {
+    fall = how;
+    fallTime = 0;
+    duck = 0;
+    vy = 0;
+    _points = math.max(0, _points - 30);
+    add(-30);
+    final water = how == JumpFall.splash;
+    for (var i = 0; i < (water ? 22 : 12); i++) {
+      final a = -math.pi * (.15 + _fx.nextDouble() * .7);
+      final v = (water ? 170 : 120) + _fx.nextDouble() * 200;
+      _bits.add(_Bit(
+          Offset(_me + 20, _floor - (water ? 4 : 24)),
+          Offset(math.cos(a) * v + 60, math.sin(a) * v),
+          chips,
+          2.5 + _fx.nextDouble() * 3.5,
+          .5 + _fx.nextDouble() * .5));
+    }
+  }
+
+  void _dust(double x, int n) {
+    for (var i = 0; i < n; i++) {
+      _bits.add(_Bit(
+          Offset(x + _fx.nextDouble() * 30 - 15, _floor - 3),
+          Offset(-40 - _fx.nextDouble() * 90, -20 - _fx.nextDouble() * 50),
+          const Color(0xFFE9D8B4),
+          4 + _fx.nextDouble() * 5,
+          .35 + _fx.nextDouble() * .3));
+    }
+  }
+
+  /// What comes next along the path.
+  void _spawn() {
+    const x = 1100.0;
+    final roll = ctx.older ? rnd.nextDouble() : 0.0;
+    var long = 0.0;
+    if (roll < .34) {
+      things.add(JumpThing(JumpKind.log, x, 30, 30 + rnd.nextDouble() * 22));
+    } else if (roll < .5) {
+      things.add(JumpThing(JumpKind.stack, x, 34, 66));
+    } else if (roll < .66) {
+      long = 95 + rnd.nextDouble() * 40;
+      things.add(JumpThing(JumpKind.pond, x, long, 0));
+    } else if (roll < .82) {
+      // A plank over a long pond, with stars along it.
+      long = 250 + rnd.nextDouble() * 110;
+      things.add(JumpThing(JumpKind.pond, x + 45, long - 80, 0));
+      things.add(JumpThing(JumpKind.platform, x, long, 14, up: 74));
+      for (var sx = 60.0; sx < long - 40; sx += 70) {
+        things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: 74 + 58));
+      }
+    } else {
+      things.add(JumpThing(JumpKind.bird, x, 40, 26, up: 46));
+    }
+    _gap = long + speed * (.85 + rnd.nextDouble() * .9);
+  }
+
   @override
   void update(double dt) {
-    final v = speed * (stumble > 0 ? .45 : 1);
-    stumble = math.max(0, stumble - dt);
+    final v = pace;
+    if (fall != JumpFall.none) {
+      fallTime += dt;
+      if (fallTime >= fallSeconds) fall = JumpFall.none;
+      if (fall == JumpFall.trip && fallTime > .45 && fallTime < .9) {
+        if (_fx.nextDouble() < dt * 30) _dust(_me + 50, 1); // sliding along
+      }
+    }
+    duck = math.max(0, duck - dt);
+    _landed += dt;
     travelled += v * dt;
     _points += v * dt / 25;
+
+    // What is underfoot: a plank, if the rider came down onto it.
+    final before = y;
+    support = 0;
+    for (final t in things) {
+      if (t.kind != JumpKind.platform) continue;
+      if (_me > t.x - 12 && _me < t.x + t.w + 12 && before >= t.up - 1) {
+        support = t.up;
+      }
+    }
+    final wasUp = y > support + .01;
     vy -= 1500 * dt;
-    y = math.max(0, y + vy * dt);
-    if (y == 0) vy = 0;
+    y += vy * dt;
+    if (y <= support) {
+      y = support;
+      vy = 0;
+      if (wasUp) {
+        _landed = 0;
+        if (support == 0) _dust(_me, 4);
+      }
+    }
+
     _gap -= v * dt;
-    if (_gap <= 0) {
-      logs.add((x: 1100.0, h: 30 + rnd.nextDouble() * 22, hit: false));
-      _gap = speed * (.85 + rnd.nextDouble() * .9);
-    }
-    for (var i = logs.length - 1; i >= 0; i--) {
-      final l = logs[i];
-      final x = l.x - v * dt;
-      var hit = l.hit;
-      if (!hit && x < _me + 34 && x + 30 > _me - 30 && y < l.h - 8) {
-        hit = true;
-        stumble = .7;
-        _points = math.max(0, _points - 30);
-        add(-30);
-      } else if (!hit && l.x + 30 >= _me - 30 && x + 30 < _me - 30) {
-        _points += 10;
+    if (_gap <= 0) _spawn();
+
+    final safe = fall != JumpFall.none;
+    final tall = duck > 0 ? _low : _tall;
+    for (final t in things) {
+      t.x -= (v + (t.kind == JumpKind.bird ? 150 : 0)) * dt;
+      if (t.hit && t.tip < 1) t.tip = math.min(1, t.tip + dt * 4);
+      final over = t.x < _me + 30 && t.x + t.w > _me - 30;
+      switch (t.kind) {
+        case JumpKind.log:
+        case JumpKind.stack:
+          if (!safe && !t.hit && over && y < t.h - 8) {
+            t.hit = true;
+            _crash(JumpFall.trip, const Color(0xFFB97B45));
+          } else if (!t.hit && !t.passed && t.x + t.w < _me - 30) {
+            t.passed = true;
+            _points += t.kind == JumpKind.stack ? 16 : 10;
+          }
+        case JumpKind.pond:
+          if (!safe &&
+              !t.hit &&
+              y <= 0 &&
+              _me > t.x + 14 &&
+              _me < t.x + t.w - 14) {
+            t.hit = true;
+            _crash(JumpFall.splash, const Color(0xFFBFE6F2));
+          } else if (!t.hit && !t.passed && t.x + t.w < _me - 30) {
+            t.passed = true;
+            _points += 12;
+          }
+        case JumpKind.bird:
+          if (!safe && !t.hit && over && y < t.up + t.h && y + tall > t.up) {
+            t.hit = true;
+            _crash(JumpFall.knock, const Color(0xFFF4F0FF));
+          } else if (!t.hit && !t.passed && t.x + t.w < _me - 30) {
+            t.passed = true;
+            _points += 14;
+          }
+        case JumpKind.star:
+          if (!t.taken && over && (y + tall / 2 - t.up).abs() < 48) {
+            t.taken = true;
+            _points += 20;
+            add(20);
+          }
+        case JumpKind.platform:
+          break;
       }
-      if (x < -60) {
-        logs.removeAt(i);
-      } else {
-        logs[i] = (x: x, h: l.h, hit: hit);
-      }
     }
+    things.removeWhere((t) => t.x + t.w < -80);
+
+    for (final b in _bits) {
+      b.life -= dt;
+      b.v += Offset(0, 620 * dt);
+      b.at += b.v * dt - Offset(v * dt * .4, 0);
+    }
+    _bits.removeWhere((b) => b.life <= 0);
     score = _points.round();
   }
 
   @override
   void key(String k) {
-    if ((k == ' ' || k == 'up') && y == 0) vy = 560;
+    if (fall != JumpFall.none) return;
+    if (k == ' ' || k == 'up') {
+      if (grounded) {
+        vy = 560;
+        duck = 0;
+      }
+    } else if (k == 'down' && ctx.older) {
+      // On the ground it ducks; in the air it comes down at once.
+      if (grounded) {
+        duck = .6;
+      } else {
+        vy = math.min(vy, -620);
+      }
+    }
+  }
+
+  // ---- the picture
+
+  static Paint _p(Color c) => Paint()..color = c;
+  static Paint _s(Color c, double w) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeCap = StrokeCap.round;
+
+  void _thing(Canvas c, JumpThing t) {
+    switch (t.kind) {
+      case JumpKind.log:
+      case JumpKind.stack:
+        // A log that was hit goes over, the way it was pushed.
+        c.save();
+        c.translate(t.x + t.w, _floor);
+        c.rotate(Curves.easeOut.transform(t.tip) * math.pi / 2);
+        final n = t.kind == JumpKind.stack ? 2 : 1;
+        for (var i = 0; i < n; i++) {
+          naiveLog(
+              c,
+              Rect.fromLTWH(-t.w + (i == 1 ? t.tip * 8 : 0),
+                  -t.h / n * (i + 1) + (i == 1 ? 3 : 0), t.w, t.h / n),
+              false);
+        }
+        c.restore();
+      case JumpKind.pond:
+        final r = Rect.fromLTWH(t.x, _floor - 7, t.w, 24);
+        c.drawOval(r.inflate(4), _p(const Color(0xFF6B8E4E)));
+        c.drawOval(r, _p(const Color(0xFF3B7C96)));
+        c.drawOval(r.deflate(3), _p(const Color(0xFF5DA9C4)));
+        for (var i = 0; i < 3; i++) {
+          final x =
+              r.left + r.width * (.25 + i * .25) + math.sin(clock * 2 + i) * 4;
+          c.drawArc(
+              Rect.fromCenter(
+                  center: Offset(x, r.center.dy), width: 22, height: 7),
+              math.pi,
+              math.pi,
+              false,
+              _s(const Color(0xAAFFFFFF), 1.6));
+        }
+        for (final x in [r.left + 4, r.right - 6]) {
+          for (var i = 0; i < 3; i++) {
+            c.drawLine(
+                Offset(x + i * 4, _floor + 4),
+                Offset(x + i * 4 + math.sin(clock * 1.5 + i) * 2,
+                    _floor - 16 - i * 5),
+                _s(const Color(0xFF3F7D45), 2.2));
+          }
+        }
+      case JumpKind.platform:
+        final top = _floor - t.up;
+        for (final x in [t.x + 14, t.x + t.w - 14]) {
+          c.drawLine(
+              Offset(x, top), Offset(x, -10), _s(const Color(0xFFB98B4E), 3.5));
+        }
+        final r = RRect.fromRectAndRadius(
+            Rect.fromLTWH(t.x, top, t.w, t.h), const Radius.circular(5));
+        c.drawRRect(r.shift(const Offset(0, 4)), _p(const Color(0x55203A1C)));
+        c.drawRRect(r, _p(const Color(0xFF9A6430)));
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromLTWH(t.x, top, t.w, 5), const Radius.circular(5)),
+            _p(const Color(0xFFD9A35B)));
+        for (var x = t.x + 40; x < t.x + t.w - 10; x += 46) {
+          c.drawLine(Offset(x, top + 1), Offset(x, top + t.h - 1),
+              _s(const Color(0x66503C28), 1.5));
+        }
+        c.drawRRect(r, _s(Vint.ink, 2));
+      case JumpKind.bird:
+        final at = Offset(t.x + t.w / 2,
+            _floor - t.up - t.h / 2 + math.sin(clock * 5 + t.w) * 3);
+        final flap = math.sin(clock * 16) * 13;
+        c.save();
+        c.translate(at.dx, at.dy);
+        if (t.hit) c.rotate(t.tip * 2.4);
+        c.drawPath(
+            Path()
+              ..moveTo(4, -2)
+              ..lineTo(18, -4 - flap)
+              ..lineTo(-6, -2)
+              ..close(),
+            _p(const Color(0xFF2F5F7F)));
+        c.drawOval(Rect.fromCenter(center: Offset.zero, width: 38, height: 20),
+            _p(const Color(0xFF4C93B8)));
+        c.drawOval(
+            Rect.fromCenter(center: const Offset(-2, 4), width: 24, height: 10),
+            _p(const Color(0xFFF4F0FF)));
+        c.drawPath(
+            Path()
+              ..moveTo(-18, -2)
+              ..lineTo(-29, 2)
+              ..lineTo(-18, 5)
+              ..close(),
+            _p(const Color(0xFFF2A33C)));
+        c.drawPath(
+            Path()
+              ..moveTo(16, 0)
+              ..lineTo(30, -7)
+              ..lineTo(30, 6)
+              ..close(),
+            _p(const Color(0xFF2F5F7F)));
+        c.drawCircle(const Offset(-11, -3), 3.2, _p(Colors.white));
+        c.drawCircle(const Offset(-12, -3), 1.6, _p(Vint.ink));
+        c.restore();
+      case JumpKind.star:
+        if (t.taken) return;
+        final at = Offset(
+            t.x + t.w / 2, _floor - t.up + math.sin(clock * 4 + t.x * .02) * 4);
+        c.drawPath(starPath(at, 15), _p(const Color(0xFFB9791F)));
+        c.drawPath(
+            starPath(at - const Offset(0, 2), 13), _p(const Color(0xFFF2C14B)));
+    }
+  }
+
+  /// Where the rider is and how it is turned, standing or mid-fall:
+  /// (forward, up, angle, squash).
+  (double, double, double, double) get _pose {
+    final t = fallTime;
+    double arc(double from, double to, double high) {
+      final f = ((t - from) / (to - from)).clamp(0.0, 1.0);
+      return math.sin(f * math.pi) * high;
+    }
+
+    double ease(double from, double to) =>
+        Curves.easeInOut.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
+    switch (fall) {
+      case JumpFall.trip:
+        // Pitched over the log, down on its face, a bounce, a slide, and
+        // back onto the wheels.
+        final down = ease(0, .38), up = ease(.9, 1.2);
+        return (
+          56 * down - 56 * up,
+          arc(0, .38, 44) + arc(.38, .6, 13) + arc(.9, 1.2, 16),
+          1.62 * down - 1.62 * up + arc(.38, .6, -.16),
+          1
+        );
+      case JumpFall.knock:
+        // Thrown onto its back by the bird, then up again.
+        final down = ease(0, .4), up = ease(.85, 1.2);
+        return (
+          -34 * down + 34 * up,
+          arc(0, .4, 30) + arc(.4, .58, 9) + arc(.85, 1.2, 14),
+          -1.5 * down + 1.5 * up,
+          1
+        );
+      case JumpFall.splash:
+        // Wading through: low in the water and rocking.
+        final f = t / fallSeconds;
+        final deep = math.sin(f.clamp(0.0, 1.0) * math.pi);
+        return (0, -12 * deep, math.sin(t * 16) * .13 * deep, 1);
+      case JumpFall.none:
+        // Wheels just down: it gives a little. Going up: it stretches.
+        final give =
+            _landed < .16 ? math.sin(_landed / .16 * math.pi) * .13 : 0;
+        return (0, 0, -vy * .0003, 1 - give + (vy > 0 ? .05 : 0));
+    }
   }
 
   @override
   void draw(Canvas c, double w) {
     paintArt('jump', c, w);
     movingFields(c, w, _floor, travelled);
-    for (final l in logs) {
-      final r = Rect.fromLTWH(l.x, _floor - l.h, 30, l.h);
-      naiveLog(c, r, l.hit);
+    for (final t in things) {
+      if (t.kind != JumpKind.bird && t.kind != JumpKind.star) _thing(c, t);
     }
+    final (dx, lift, angle, squash) = _pose;
+    final ground = _floor - support;
     c.drawOval(
         Rect.fromCenter(
-            center: const Offset(_me, _floor + 4),
-            width: 90 - y * .3,
+            center: Offset(_me + dx, ground + 4),
+            width: 90 - (y - support + lift) * .3,
             height: 9),
         Paint()..color = Art.dusk.withAlpha(70));
+    final low = duck > 0 ? .6 : 1.0;
+    // It turns about its middle, so lying down it rests on the ground.
+    const mid = 34.0;
+    final lying = math.sin(angle.abs().clamp(0.0, math.pi / 2));
     c.save();
-    c.translate(_me, _floor - y);
-    c.rotate(stumble > 0 ? math.sin(clock * 30) * .12 : -vy * .0003);
+    c.translate(_me + dx, _floor - y - lift - mid + lying * 14);
+    c.rotate(angle);
+    c.translate(0, mid);
+    c.scale(1 / math.sqrt(squash * low), squash * low);
     drawRider(c, ctx.look, 0, 0, .62, travelled / 14, clock,
-        stumble > 0 ? RideMood.skid : RideMood.normal,
+        fall != JumpFall.none ? RideMood.skid : RideMood.normal,
         style: CharStyle.naive);
     c.restore();
+    if (fall == JumpFall.splash) {
+      // The water in front of the wheels, and rings going out.
+      final f = fallTime / fallSeconds;
+      for (var i = 0; i < 2; i++) {
+        final p = (f * 1.6 - i * .3).clamp(0.0, 1.0);
+        if (p <= 0 || p >= 1) continue;
+        c.drawOval(
+            Rect.fromCenter(
+                center: const Offset(_me, _floor + 4),
+                width: 50 + p * 90,
+                height: 8 + p * 12),
+            _s(Colors.white.withAlpha((220 * (1 - p)).round()), 2.5));
+      }
+    } else if (fall != JumpFall.none && fallTime > .35) {
+      // Seeing stars.
+      for (var i = 0; i < 3; i++) {
+        final a = clock * 7 + i * math.pi * 2 / 3;
+        final head = Offset(
+            _me + dx + (fall == JumpFall.trip ? 34 : -30) * lying,
+            _floor - y - lift - 62 + lying * 44);
+        c.drawPath(
+            starPath(head + Offset(math.cos(a) * 20, math.sin(a) * 7), 6),
+            _p(const Color(0xFFF2C14B)));
+      }
+    }
+    for (final t in things) {
+      if (t.kind == JumpKind.bird || t.kind == JumpKind.star) _thing(c, t);
+    }
+    for (final b in _bits) {
+      c.drawCircle(b.at, b.size,
+          _p(b.color.withAlpha((255 * (b.life * 2).clamp(0.0, 1.0)).round())));
+    }
+    if (ctx.older && clock < 7) {
+      label(c, ctx.t('jumpkeys'), Offset(w / 2, 34), 22, Vint.ink);
+    }
   }
 }
 
@@ -722,11 +1115,14 @@ class MemoryMini extends MiniGame {
   double _litTime = 0;
   double _cheer = 0; // seconds left of the wave after a whole sequence
   double _turn = 0; // seconds since it became the player's turn
+  bool grown = false; // the sequence on show is the last one plus an arrow
+  int _wins = 0;
 
-  static const _press = .28, _oops = 1.3;
+  static const _press = .28, _oops = 1.3, _cheerLong = .9;
 
   void _new(int length) {
     seq = [for (var i = 0; i < length; i++) rnd.nextInt(4)];
+    grown = false;
     _watch();
   }
 
@@ -775,15 +1171,15 @@ class MemoryMini extends MiniGame {
     }
     if (wrong > 0) {
       // The one that should have been pressed blinks.
+      // The one that should have been pressed shines, calmly: no blinking.
       if (at < seq.length && seq[at] == i) {
-        g = math.max(g, .5 + .5 * math.sin(clock * 18));
+        g = math.max(g, .35 + .5 * math.sin((wrong / _oops) * math.pi));
       }
       return g;
     }
     if (_cheer > 0) {
-      // A wave round the four of them.
-      final turn = (1 - _cheer / .7) * 2.5 - [0, 3, 2, 1][i] * .22;
-      g = math.max(g, math.max(0, math.sin(turn * math.pi * 2)) * .9);
+      // All four swell softly, once: well done.
+      g = math.max(g, math.sin((1 - _cheer / _cheerLong) * math.pi) * .45);
     }
     if (watching && _t >= 0) {
       final n = (_t / _step).floor();
@@ -808,16 +1204,22 @@ class MemoryMini extends MiniGame {
     at++;
     if (at == seq.length) {
       add(15 * seq.length);
+      // The same sequence again, with one more arrow at the end.
       seq.add(rnd.nextInt(4));
-      _cheer = .7;
-      _watch(1.1); // time for the wave before the next, longer one
+      grown = true;
+      _wins++;
+      _cheer = _cheerLong;
+      _watch(1.5); // a breath before the next, longer one
     }
   }
 
   @override
   void draw(Canvas c, double w) {
     paintArt('memory', c, w);
-    final shake = wrong > 0 ? math.sin(clock * 55) * 7 * (wrong / _oops) : 0.0;
+    // A short, small shudder on a mistake: nothing that flickers.
+    final shake = wrong > _oops - .3
+        ? math.sin(clock * 24) * 3 * ((wrong - (_oops - .3)) / .3)
+        : 0.0;
     final mid = Offset(w / 2 + shake, 250);
     final colours = [Art.tiles[3], Art.tiles[0], Art.tiles[2], Art.tiles[4]];
     const places = [
@@ -870,16 +1272,31 @@ class MemoryMini extends MiniGame {
     final say = wrong > 0
         ? ctx.t('oops')
         : watching
-            ? ctx.t('watch')
+            ? ctx.t(grown && _t < 0 ? 'memmore' : 'watch')
             : ctx.t('repeat');
     // "Your turn!" jumps in; the rest just sits there.
     final pop = mine ? 1 + .25 * math.max(0, 1 - _turn / .35) : 1.0;
     label(c, say, Offset(w / 2, 52), 36 * pop,
         wrong > 0 ? Art.tiles[3] : Art.navy);
+    if (_wins < 3) {
+      // How the game goes, while it is new.
+      label(c, ctx.t('memhow'), Offset(w / 2, 420), 19, Art.navy,
+          font: 'Rubik', weight: FontWeight.w600, maxWidth: w - 40);
+    }
     // One dot for each arrow of the sequence; the one going on is bigger.
     for (var i = 0; i < seq.length; i++) {
       final done = watching ? i < shown : i < at;
       final now = wrong <= 0 && (watching ? i == shown && _t >= 0 : i == at);
+      if (grown && i == seq.length - 1) {
+        // The arrow that has just been added to the ones already known.
+        c.drawCircle(
+            Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92),
+            11.5,
+            Paint()
+              ..color = Art.tiles[2]
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.5);
+      }
       c.drawCircle(
           Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92),
           now ? 8.5 + math.sin(clock * 9) * 1.5 : 7,

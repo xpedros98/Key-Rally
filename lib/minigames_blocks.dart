@@ -18,7 +18,7 @@ class BlocksMini extends MiniGame {
   static const wide = 8, tall = 13;
 
   /// The bricks: threes, fours and, for the older class, a few fives.
-  static const _shapes = <List<(int, int)>>[
+  static const shapes = <List<(int, int)>>[
     [(0, 0), (1, 0), (2, 0)], // a bar of three
     [(0, 0), (1, 0), (0, 1)], // a corner
     [(0, 0), (1, 0), (0, 1), (1, 1)], // a square
@@ -55,7 +55,7 @@ class BlocksMini extends MiniGame {
     return math.max(ctx.older ? .12 : .2, quick - clock * .004);
   }
 
-  int _draw() => rnd.nextInt(ctx.older ? _shapes.length : 9);
+  int _draw() => rnd.nextInt(ctx.older ? shapes.length : 9);
 
   bool _fits(List<(int, int)> p, int x, int y) {
     for (final (dx, dy) in p) {
@@ -69,7 +69,7 @@ class BlocksMini extends MiniGame {
   void _spawn() {
     kind = _next;
     _next = _draw();
-    piece = List.of(_shapes[kind]);
+    piece = List.of(shapes[kind]);
     final w = piece.fold<int>(0, (m, c) => math.max(m, c.$1)) + 1;
     px = (wide - w) ~/ 2;
     py = 0;
@@ -187,29 +187,6 @@ class BlocksMini extends MiniGame {
 
   // ---- drawing: a toy box on a playroom floor
 
-  void _brick(Canvas c, Rect r, Color colour, {double alpha = 1}) {
-    Color a(Color x) => x.withAlpha((255 * alpha).round());
-    final rr =
-        RRect.fromRectAndRadius(r.deflate(1), Radius.circular(r.width * .16));
-    c.drawRRect(rr, Paint()..color = a(Color.lerp(colour, Vint.ink, .35)!));
-    c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTRB(
-                r.left + 1, r.top + 1, r.right - 1, r.bottom - r.height * .14),
-            Radius.circular(r.width * .16)),
-        Paint()..color = a(colour));
-    // The grain of the wood and a shine on the corner.
-    c.drawLine(
-        Offset(r.left + r.width * .25, r.top + r.height * .62),
-        Offset(r.right - r.width * .25, r.top + r.height * .62),
-        Paint()
-          ..color = a(Color.lerp(colour, Vint.ink, .18)!)
-          ..strokeWidth = r.width * .05
-          ..strokeCap = StrokeCap.round);
-    c.drawCircle(Offset(r.left + r.width * .3, r.top + r.height * .28),
-        r.width * .1, Paint()..color = a(const Color(0x88FFFFFF)));
-  }
-
   @override
   void draw(Canvas c, double w) {
     const h = MiniGame.high;
@@ -238,7 +215,7 @@ class BlocksMini extends MiniGame {
       (.9, 404.0, 1),
       (.82, 380.0, 6)
     ]) {
-      _brick(c, Rect.fromLTWH(fx * w, fy, 34, 34), colours[n]);
+      paintBrick(c, Rect.fromLTWH(fx * w, fy, 34, 34), colours[n]);
     }
 
     final side = math.min((h - 40) / tall, (w - 230) / wide).clamp(14.0, 32.0);
@@ -266,7 +243,7 @@ class BlocksMini extends MiniGame {
       for (var x = 0; x < wide; x++) {
         final v = cells[y * wide + x];
         if (v == 0) continue;
-        _brick(
+        paintBrick(
             c,
             at(x, y),
             going
@@ -302,7 +279,8 @@ class BlocksMini extends MiniGame {
       c.save();
       c.clipRect(box);
       for (final (dx, dy) in piece) {
-        _brick(c, at(px + dx, py + dy).shift(Offset(0, slide)), colours[kind]);
+        paintBrick(
+            c, at(px + dx, py + dy).shift(Offset(0, slide)), colours[kind]);
       }
       c.restore();
     }
@@ -314,12 +292,12 @@ class BlocksMini extends MiniGame {
     label(c, ctx.t('nextbrick'), panel.topCenter + const Offset(0, 18), 16,
         Vint.inkSoft,
         font: 'Rubik', weight: FontWeight.w800);
-    final next = _shapes[_next];
+    final next = shapes[_next];
     final nw = next.fold<int>(0, (m, e) => math.max(m, e.$1)) + 1;
     final nh = next.fold<int>(0, (m, e) => math.max(m, e.$2)) + 1;
     const ns = 24.0;
     for (final (dx, dy) in next) {
-      _brick(
+      paintBrick(
           c,
           Rect.fromLTWH(panel.center.dx - nw * ns / 2 + dx * ns,
               panel.center.dy + 10 - nh * ns / 2 + dy * ns, ns, ns),
@@ -336,4 +314,28 @@ class BlocksMini extends MiniGame {
           font: 'Rubik', weight: FontWeight.w800, maxWidth: 150);
     }
   }
+}
+
+/// A wooden toy brick.
+void paintBrick(Canvas c, Rect r, Color colour, {double alpha = 1}) {
+  Color a(Color x) => x.withAlpha((255 * alpha).round());
+  final rr =
+      RRect.fromRectAndRadius(r.deflate(1), Radius.circular(r.width * .16));
+  c.drawRRect(rr, Paint()..color = a(Color.lerp(colour, Vint.ink, .35)!));
+  c.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+              r.left + 1, r.top + 1, r.right - 1, r.bottom - r.height * .14),
+          Radius.circular(r.width * .16)),
+      Paint()..color = a(colour));
+  // The grain of the wood and a shine on the corner.
+  c.drawLine(
+      Offset(r.left + r.width * .25, r.top + r.height * .62),
+      Offset(r.right - r.width * .25, r.top + r.height * .62),
+      Paint()
+        ..color = a(Color.lerp(colour, Vint.ink, .18)!)
+        ..strokeWidth = r.width * .05
+        ..strokeCap = StrokeCap.round);
+  c.drawCircle(Offset(r.left + r.width * .3, r.top + r.height * .28),
+      r.width * .1, Paint()..color = a(const Color(0x88FFFFFF)));
 }

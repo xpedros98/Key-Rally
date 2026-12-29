@@ -35,7 +35,7 @@ const Map<String, Map<String, String>> extraStrings = {
         'De quin color està pintada la paraula? No la llegeixis! Prem 1, 2, 3 o 4.',
     'm_maze': 'El laberint del sol',
     'h_maze': 'Porta el teu animal fins al sol d\'or amb les fletxes.',
-    'm_snake': 'La serp lletrera',
+    'm_snake': 'Snake',
     'h_snake':
         'Guia la serp amb les fletxes i menja les lletres de la paraula en ordre.',
     'm_tower': 'La pagoda',
@@ -67,7 +67,7 @@ const Map<String, Map<String, String>> extraStrings = {
         '¿De qué color está pintada la palabra? ¡No la leas! Pulsa 1, 2, 3 o 4.',
     'm_maze': 'El laberinto del sol',
     'h_maze': 'Lleva a tu animal hasta el sol de oro con las flechas.',
-    'm_snake': 'La serpiente letrera',
+    'm_snake': 'Snake',
     'h_snake':
         'Guía la serpiente con las flechas y come las letras de la palabra en orden.',
     'm_tower': 'La pagoda',
@@ -99,7 +99,7 @@ const Map<String, Map<String, String>> extraStrings = {
         'What colour is the word painted in? Don\'t read it! Press 1, 2, 3 or 4.',
     'm_maze': 'The maze of the sun',
     'h_maze': 'Take your animal to the golden sun with the arrow keys.',
-    'm_snake': 'The spelling snake',
+    'm_snake': 'Snake',
     'h_snake':
         'Steer the snake with the arrows and eat the letters of the word in order.',
     'm_tower': 'The pagoda',
@@ -346,6 +346,8 @@ class CountMini extends StyledMini {
   String typed = '';
   double showing = 0, reveal = 0;
   bool right = false;
+  double _stopped = 0; // when the answer came: everything keeps still
+  String _said = ''; // the answer given
 
   void _next() {
     asked = rnd.nextInt(4);
@@ -400,7 +402,10 @@ class CountMini extends StyledMini {
       add(-10);
     }
     showing = 0;
-    reveal = right ? .8 : 1.8;
+    _stopped = clock;
+    _said = typed;
+    // Long enough to count them again, most of all after a mistake.
+    reveal = right ? 1.1 : 2.4;
   }
 
   void _thing(Canvas c, int kind, Offset at) {
@@ -526,52 +531,84 @@ class CountMini extends StyledMini {
     if (showing > 0 || reveal > 0) {
       final wide = math.min(w - 40, 800.0);
       final cell = Size(wide / _cols, 66);
-      for (final t in things) {
+      // Once the answer is in, everything keeps still to be counted.
+      final now = reveal > 0 ? _stopped : clock;
+      final mark = right ? const Color(0xFF2E9E5B) : _Naive.red;
+      final sorted = [...things]..sort((a, b) => a.cell.compareTo(b.cell));
+      var n = 0;
+      for (final t in sorted) {
         // Nothing keeps still: each one wanders round its own place, the
         // birds further than the rest, and faster for the older class.
-        final n = t.cell * 1.7 + t.dx * 9;
+        final k = t.cell * 1.7 + t.dx * 9;
         final far = (t.kind == 2 ? 1.6 : 1.0) * (big ? 1.25 : 1.0);
         final pace = big ? 2.1 : 1.5;
         final at = Offset(
             (w - wide) / 2 +
                 (t.cell % _cols + .5) * cell.width +
                 t.dx * math.max(0, cell.width - 56) +
-                math.sin(clock * pace + n) * 15 * far +
-                math.sin(clock * pace * .43 + n * 2.3) * 9 * far,
+                math.sin(now * pace + k) * 15 * far +
+                math.sin(now * pace * .43 + k * 2.3) * 9 * far,
             124 +
                 (t.cell ~/ _cols) * cell.height +
                 t.dy * 10 +
-                math.cos(clock * pace * .8 + n * 1.3) * 11 * far);
-        if (reveal > 0 && t.kind == asked) {
-          c.drawCircle(at, 32, _fill(_Naive.cloud));
+                math.cos(now * pace * .8 + k * 1.3) * 11 * far);
+        final counted = reveal > 0 && t.kind == asked;
+        if (counted) {
+          // A ring round each one that counted: green for a right answer,
+          // red for a wrong one.
+          c.drawCircle(at, 33, _fill(Color.lerp(mark, Colors.white, .72)!));
+          c.drawCircle(at, 33, _line(mark, 5));
         }
         _thing(c, t.kind, at);
+        if (counted) {
+          // And its number, so the count can be followed.
+          n++;
+          final tag = at + const Offset(25, -25);
+          c.drawCircle(tag, 12.5, _fill(mark));
+          label(c, '$n', tag, 16, Colors.white);
+        }
       }
     }
     if (showing <= 0) {
-      final box =
-          Rect.fromCenter(center: Offset(w / 2, 380), width: 170, height: 92);
+      final wrong = reveal > 0 && !right;
+      final box = Rect.fromCenter(
+          center: Offset(w / 2, 380), width: wrong ? 280 : 170, height: 92);
       final rr = RRect.fromRectAndRadius(box, const Radius.circular(24));
-      c.drawRRect(rr, _fill(_Naive.cloud));
+      final mark = right ? const Color(0xFF2E9E5B) : _Naive.red;
       c.drawRRect(
           rr,
-          _line(
-              reveal > 0
-                  ? right
-                      ? _Naive.leaf
-                      : _Naive.red
-                  : _Naive.ink,
-              6));
-      label(
-          c,
-          reveal > 0
-              ? '$count'
-              : typed.isEmpty
-                  ? '?'
-                  : typed,
-          box.center,
-          60,
-          _Naive.ink);
+          _fill(
+              reveal > 0 ? Color.lerp(mark, Colors.white, .8)! : _Naive.cloud));
+      c.drawRRect(rr, _line(reveal > 0 ? mark : _Naive.ink, 6));
+      if (wrong) {
+        // What was said, crossed out, and what it really was.
+        final was = box.center - const Offset(72, 0);
+        label(c, _said, was, 50, _Naive.red);
+        c.drawLine(was + const Offset(-30, 14), was + const Offset(30, -14),
+            _line(_Naive.red, 5));
+        final arrow = box.center;
+        c.drawPath(
+            Path()
+              ..moveTo(arrow.dx - 18, arrow.dy)
+              ..lineTo(arrow.dx + 16, arrow.dy)
+              ..moveTo(arrow.dx + 6, arrow.dy - 9)
+              ..lineTo(arrow.dx + 16, arrow.dy)
+              ..lineTo(arrow.dx + 6, arrow.dy + 9),
+            _line(_Naive.ink, 4));
+        label(c, '$count', box.center + const Offset(74, 0), 60,
+            const Color(0xFF2E9E5B));
+      } else {
+        label(
+            c,
+            reveal > 0
+                ? '$count'
+                : typed.isEmpty
+                    ? '?'
+                    : typed,
+            box.center,
+            60,
+            reveal > 0 ? mark : _Naive.ink);
+      }
     }
   }
 }
@@ -925,7 +962,7 @@ class SnakeMini extends StyledMini {
   double _step = 0, hurt = 0;
 
   double get pace =>
-      math.max(big ? .105 : .17, (big ? .16 : .25) - solved * .006);
+      math.max(big ? .135 : .21, (big ? .2 : .3) - solved * .006);
 
   void _next() {
     var w = word;

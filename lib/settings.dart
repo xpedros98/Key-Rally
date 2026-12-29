@@ -16,6 +16,7 @@ class Settings {
   bool strict = false; // require accents and ñ
   String uiLang;
   String name = ''; // shown to others on the online road
+  int age = 9; // what the player says at the door: it sets the level
   String animal = 'fox';
   int? color; // vehicle colour as 0xAARRGGBB; null for the animal's own
   String vehicle = 'scooter'; // scooter, bike or skate
@@ -52,6 +53,7 @@ class Settings {
       s.uiLang = j['uiLang'] as String;
       if (!strings.containsKey(s.uiLang)) s.uiLang = 'ca';
       s.name = (j['name'] as String?) ?? '';
+      s.age = ((j['age'] as num?)?.toInt() ?? 9).clamp(5, 18);
       s.animal = (j['animal'] as String?) ?? 'fox';
       s.color = j['color'] as int?;
       s.vehicle = (j['vehicle'] as String?) ?? 'scooter';
@@ -82,6 +84,7 @@ class Settings {
           'strict': strict,
           'uiLang': uiLang,
           'name': name,
+          'age': age,
           'animal': animal,
           'color': color,
           'vehicle': vehicle,

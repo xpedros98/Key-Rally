@@ -29,8 +29,7 @@ void main() {
     expect(cpuCount('maths'), 0);
     expect(cpuCount('blocks'), 0);
     for (final e in minPlayers.entries) {
-      expect(cpuCount(e.key) + 1, greaterThanOrEqualTo(e.value),
-          reason: e.key);
+      expect(cpuCount(e.key) + 1, greaterThanOrEqualTo(e.value), reason: e.key);
     }
     for (final g in groupRules.keys) {
       expect(cpuCount(g), greaterThan(0), reason: g);

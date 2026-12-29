@@ -126,9 +126,8 @@ void main() {
     expect(s.pos[a], 0);
     // The winners keep their own square if it is further on.
     final third = play(b);
-    expect(third, lessThan(second));
     expect(s.pos[a], 0);
-    expect(s.pos[b], second);
+    expect(s.pos[b], math.max(second, third));
     // And the team that rolled stays on its square when it wins.
     host.state.first = a;
     final fourth = play(a);
@@ -227,11 +226,15 @@ void main() {
     expect(host.state.played.length, greaterThan(4));
   });
 
-  test('only the exact number gets to the last square', () async {
+  test('past the last square a team comes back from it', () async {
+    expect(landing(3, 4), 7);
+    expect(landing(boardSquares - 3, 2), boardSquares - 1);
+    expect(landing(boardSquares - 3, 5), boardSquares - 4);
+    expect(landing(boardSquares - 1, 6), boardSquares - 7);
     final (host, _) = await after(2);
     final s = host.state;
     const last = boardSquares - 1;
-    var past = 0, onto = 0;
+    var back = 0, onto = 0;
     for (var i = 0; i < 80; i++) {
       s
         ..phase = Phase.board
@@ -239,30 +242,21 @@ void main() {
         ..rolled = 0
         ..claim = -1
         ..target = -1
-        ..over = -1
         ..round = 1
         ..pos = [last - 2, 5];
-      final round = s.round;
       host
         ..tick(6)
         ..roll();
-      if (s.over == 0) {
-        past++;
-        expect(s.dice[0], greaterThan(2));
-        expect(s.pos, [last - 2, 5]); // it stays where it was
-        expect(s.claim, -1);
-        expect(s.first, 1); // and the other team rolls
-        expect(s.round, round + 1);
-        expect(s.arrived, isFalse);
-      } else {
-        onto++;
-        expect(s.target, last - 2 + s.dice[0]);
-        expect(s.target, lessThanOrEqualTo(last));
-        // Standing on the last square is not winning yet: its minigame is.
-        expect(s.arrived, isFalse);
-      }
+      // It always moves, and always plays for the square it comes to.
+      expect(s.claim, 0);
+      expect(s.target, landing(last - 2, s.dice[0]));
+      expect(s.pos[0], s.target);
+      expect(s.game, s.picked[s.target]);
+      expect(s.arrived, isFalse); // even on the last square: not yet
+      s.dice[0] > 2 ? back++ : onto++;
+      if (s.dice[0] > 2) expect(s.target, lessThan(last));
     }
-    expect(past, greaterThan(20));
+    expect(back, greaterThan(20));
     expect(onto, greaterThan(5));
     // The exact number, and then the minigame won: that is the end.
     while (s.target != last) {

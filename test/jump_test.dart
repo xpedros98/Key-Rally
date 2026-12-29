@@ -1,0 +1,156 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joc_rally/minigames.dart';
+
+/// Someone who plays well: jumps what must be jumped, ducks under birds.
+void play(JumpMini g) {
+  const me = 150.0;
+  final reach = g.speed * .28;
+  for (final t in g.things) {
+    if (t.hit || t.x + t.w < me - 30) continue;
+    final ahead = t.x - me;
+    switch (t.kind) {
+      case JumpKind.log:
+      case JumpKind.stack:
+        if (ahead < reach + 30 && ahead > 0) g.key(' ');
+      case JumpKind.pond:
+        // Over it in one jump, unless a plank goes across.
+        final plank = g.things.any((p) =>
+            p.kind == JumpKind.platform &&
+            p.x <= t.x &&
+            p.x + p.w >= t.x + t.w);
+        if (!plank && ahead < 34 && ahead > -10) g.key(' ');
+      case JumpKind.platform:
+        if (ahead < g.speed * .5 && ahead > 0) g.key(' ');
+      case JumpKind.bird:
+        if (ahead < 130 && ahead > -40 && g.grounded) g.key('down');
+      case JumpKind.star:
+        break;
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('at 9 there are only logs; at 13 everything comes along', () {
+    final young = JumpMini(1, MiniCtx()), old = JumpMini(1, MiniCtx(age: 13));
+    final kinds = <JumpKind>{}, oldKinds = <JumpKind>{};
+    for (var i = 0; i < 20 * 90; i++) {
+      young.tick(.05);
+      old.tick(.05);
+      kinds.addAll(young.things.map((t) => t.kind));
+      oldKinds.addAll(old.things.map((t) => t.kind));
+    }
+    expect(kinds, {JumpKind.log});
+    expect(oldKinds, JumpKind.values.toSet());
+  });
+
+  test('a fall takes its time, costs points and ends back on the wheels', () {
+    final g = JumpMini(2, MiniCtx());
+    while (g.fall == JumpFall.none) {
+      g.tick(.02);
+    }
+    expect(g.fall, JumpFall.trip);
+    for (var i = 0; i < 10; i++) {
+      g.tick(.02);
+    }
+    final slow = g.pace;
+    expect(slow, lessThan(g.speed));
+    g.key(' '); // no jumping while down
+    expect(g.vy, 0);
+    var t = 0.0;
+    while (g.fall != JumpFall.none) {
+      g.tick(.02);
+      t += .02;
+    }
+    expect(t, closeTo(JumpMini.fallSeconds - .2, .05));
+    expect(g.pace, g.speed);
+  });
+
+  test('played well it can be done, at both levels', () {
+    for (final age in [9, 13]) {
+      var falls = 0, total = 0;
+      for (var seed = 0; seed < 6; seed++) {
+        final g = JumpMini(seed, MiniCtx(age: age));
+        var was = JumpFall.none;
+        for (var i = 0; i < 50 * 90; i++) {
+          play(g);
+          g.tick(.02);
+          if (g.fall != JumpFall.none && was == JumpFall.none) falls++;
+          was = g.fall;
+        }
+        total += g.score;
+        expect(g.score, greaterThan(age == 13 ? 900 : 1200),
+            reason: '$age $seed');
+      }
+      // ignore: avoid_print
+      print('age $age: $falls falls, ${total ~/ 6} points');
+      expect(falls, lessThan(age == 13 ? 40 : 6));
+    }
+  });
+
+  test('a plank carries the rider over the pond under it', () {
+    for (var seed = 0; seed < 40; seed++) {
+      final g = JumpMini(seed, MiniCtx(age: 13));
+      for (var i = 0; i < 50 * 60; i++) {
+        play(g);
+        g.tick(.02);
+        if (g.support > 0 && g.grounded) {
+          expect(g.y, g.support);
+          return;
+        }
+      }
+    }
+    fail('never stood on a plank');
+  });
+
+  testWidgets('pictures', (tester) async {
+    final l = FontLoader('Lilita')
+      ..addFont(Future.value(ByteData.view(
+          File('assets/fonts/LilitaOne-Regular.ttf')
+              .readAsBytesSync()
+              .buffer)));
+    await l.load();
+    await tester.runAsync(() async {
+      var n = 0;
+      Future<void> shot(JumpMini g) async {
+        final rec = ui.PictureRecorder();
+        g.paint(Canvas(rec), const Size(1000, 450));
+        final pic = rec.endRecording();
+        if (Platform.environment['SHOTS'] == '1') {
+          final img = await pic.toImage(1000, 450);
+          final d = await img.toByteData(format: ui.ImageByteFormat.png);
+          File('build/jump_${n++}.png')
+              .writeAsBytesSync(d!.buffer.asUint8List());
+        }
+        pic.dispose();
+      }
+
+      // A fall, moment by moment.
+      final g = JumpMini(2, MiniCtx());
+      while (g.fall == JumpFall.none) {
+        g.tick(.02);
+      }
+      for (var i = 0; i < 8; i++) {
+        await shot(g);
+        for (var k = 0; k < 8; k++) {
+          g.tick(.02);
+        }
+      }
+      // The older ones' path, played well and played by nobody.
+      for (final hands in [true, false]) {
+        final o = JumpMini(3, MiniCtx(age: 13));
+        for (var i = 0; i < 50 * 40; i++) {
+          if (hands) play(o);
+          o.tick(.02);
+          if (i % 250 == 249) await shot(o);
+        }
+      }
+    });
+  });
+}

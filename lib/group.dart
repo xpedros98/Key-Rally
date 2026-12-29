@@ -28,6 +28,7 @@ const minPlayers = {
   'sea': 2,
   'draw': 4,
   'race': 2,
+  'wall': 2,
 };
 
 /// Seconds between the teacher's messages while a group game has news.
@@ -237,7 +238,7 @@ class TugRules extends GroupRules {
 abstract class ChoiceRules extends GroupRules {
   ChoiceRules(super.seed, super.party);
 
-  static const askSeconds = 9.0, showSeconds = 5.0;
+  static const askSeconds = 9.0, showSeconds = 3.0;
   double left = askSeconds;
   bool shown = false;
   int turn = 0;
@@ -409,9 +410,36 @@ class Sea {
     }
   }
 
+  /// A sea with nothing in it yet: the team puts its own ships there.
+  Sea.empty(this.n);
+
   final int n;
   final ships = <List<int>>[];
   final shots = <int>{};
+
+  /// The squares of a ship [size] long from [cell], lying [flat] or
+  /// standing, or null if it would stick out of the sea.
+  List<int>? shipAt(int cell, int size, bool flat) {
+    if (cell < 0 || cell >= n * n) return null;
+    final x = cell % n, y = cell ~/ n;
+    if ((flat ? x : y) + size > n) return null;
+    return [for (var i = 0; i < size; i++) flat ? cell + i : cell + i * n];
+  }
+
+  /// Whether nothing is on any of [cells] yet.
+  bool free(List<int> cells) => !ships.any((s) => s.any(cells.contains));
+
+  /// Puts a ship of [size] wherever there is room.
+  void drop(int size, math.Random r) {
+    for (var tries = 0; tries < 400; tries++) {
+      final cells = shipAt(r.nextInt(n * n), size, r.nextBool());
+      if (cells == null || !free(cells)) continue;
+      // Away from the others if it can be, at least at first.
+      if (tries < 200 && cells.any(_near)) continue;
+      ships.add(cells);
+      return;
+    }
+  }
 
   bool _near(int cell) => ships.any((s) => s.any(
       (c) => (c % n - cell % n).abs() <= 1 && (c ~/ n - cell ~/ n).abs() <= 1));
@@ -447,13 +475,59 @@ class Sea {
 /// Hit and sunk: the whole team fires at the other team's sea.
 class SeaRules extends GroupRules {
   SeaRules(super.seed, super.party) {
-    seas = [_new(), _new()];
+    final most = math.max(team(0).length, team(1).length);
+    size = older || most > 5 ? 10 : 8;
+    seas = [Sea.empty(size), Sea.empty(size)];
+    // Everyone gets a ship to place; two each in a small team, three for
+    // someone alone. The first ones are the big ones.
+    for (var t = 0; t < 2; t++) {
+      final ms = team(t);
+      final each = ms.length >= 4
+          ? 1
+          : ms.length >= 2
+              ? 2
+              : 3;
+      var k = 0;
+      for (var i = 0; i < each; i++) {
+        for (final m in ms) {
+          (toPlace[m.id] ??= []).add(k < _sizes.length ? _sizes[k] : 2);
+          k++;
+        }
+      }
+    }
   }
 
-  int get size => older ? 10 : 8;
+  late final int size;
   List<int> get _sizes =>
-      older ? const [5, 4, 3, 3, 2, 2] : const [4, 3, 3, 2, 2];
-  Sea _new() => Sea(size, _sizes, rnd);
+      size == 10 ? const [5, 4, 3, 3, 2, 2, 3, 2] : const [4, 3, 3, 2, 2, 3];
+  Sea _new() => Sea(size, _sizes.take(size == 10 ? 6 : 5).toList(), rnd);
+
+  /// Seconds the teams have to put their ships in their sea. Whatever is
+  /// not placed by then is placed for them.
+  static const placeSeconds = 22.0;
+  bool placing = true;
+  double placeLeft = placeSeconds;
+
+  /// The ships each player has to place, by size, and how many of them
+  /// they have placed.
+  final toPlace = <String, List<int>>{};
+  final placed = <String, int>{};
+
+  void _begin() {
+    placing = false;
+    dirty = true;
+    for (var t = 0; t < 2; t++) {
+      for (final m in party.team(t)) {
+        final sizes = toPlace[m.id] ?? const [];
+        for (var i = placed[m.id] ?? 0; i < sizes.length; i++) {
+          seas[t].drop(sizes[i], rnd);
+        }
+        placed[m.id] = sizes.length;
+      }
+      // Nobody there to place anything: a fleet all the same.
+      if (seas[t].ships.isEmpty) seas[t] = _new();
+    }
+  }
 
   /// What a team shares out for a ship sunk and for a whole fleet.
   static const shipPrize = 100, fleetPrize = 400;
@@ -470,10 +544,33 @@ class SeaRules extends GroupRules {
   ];
 
   @override
-  void tick(double dt) {}
+  void tick(double dt) {
+    if (!placing) return;
+    placeLeft -= dt;
+    final done =
+        toPlace.entries.every((e) => (placed[e.key] ?? 0) >= e.value.length);
+    if (placeLeft <= 0 || done) _begin();
+  }
 
   @override
   void move(Member who, Map<String, dynamic> m) {
+    if (placing) {
+      // A ship: where it starts, which way it lies, and which of this
+      // player's ships it is.
+      final s = m['s'];
+      if (s is! List || s.length != 3) return;
+      final at = intOf(s[0]), flat = intOf(s[1]), i = intOf(s[2]);
+      final sizes = toPlace[who.id];
+      if (at == null || flat == null || sizes == null) return;
+      if (i != (placed[who.id] ?? 0) || i! >= sizes.length) return;
+      final sea = seas[who.team.clamp(0, 1)];
+      final cells = sea.shipAt(at, sizes[i], flat == 1);
+      if (cells == null || !sea.free(cells)) return;
+      sea.ships.add(cells);
+      placed[who.id] = i + 1;
+      dirty = true;
+      return;
+    }
     final cell = intOf(m['c']);
     if (cell == null || cell < 0 || cell >= size * size) return;
     final t = who.team;
@@ -482,7 +579,7 @@ class SeaRules extends GroupRules {
     final sea = seas[1 - t];
     if (sea.shots.contains(cell)) return;
     // The cannon takes its time to load, here as on the pupil's page.
-    final rate = older ? 1.2 : .7;
+    const rate = .7;
     if (allow(who, rate, rate * 5) == 0) return;
     sea.shots.add(cell);
     dirty = true;
@@ -522,6 +619,12 @@ class SeaRules extends GroupRules {
         ],
         'k': beaten,
         'e': last,
+        'ph': placing ? 0 : 1,
+        if (placing) ...{
+          'l': _tenths(placeLeft),
+          'q': toPlace,
+          'n': placed,
+        },
       };
 }
 
@@ -560,7 +663,17 @@ class DrawRules extends GroupRules {
     _start();
   }
 
-  static const showSeconds = 4.0;
+  /// A moment to read what the word was, with the drawing still there:
+  /// nothing else stops the game between one drawing and the next.
+  static const showSeconds = 1.2;
+
+  /// A game is about this many drawings (more, if they are guessed fast),
+  /// and its last seconds show them all side by side.
+  static const drawings = 3, gallerySeconds = 9.0;
+
+  /// The drawing is over: the gallery is on show until time is up.
+  bool over = false;
+  late final double _total = party.left > 0 ? party.left : party.dur;
   static const mostInk = 6000; // letters of drawing that one turn may send
 
   /// Seconds between two sendings of a whole drawing. In between only what
@@ -612,9 +725,8 @@ class DrawRules extends GroupRules {
 
   void _start() {
     // Long enough to draw, and short enough for everyone to have a go.
-    final most = math.max(team(0).length, team(1).length);
-    length = (party.dur / math.max(1, most) - showSeconds - .5)
-        .clamp(18, 40)
+    length = ((_total - gallerySeconds) / drawings - showSeconds)
+        .clamp(15, 60)
         .toDouble();
     left = length;
     shown = false;
@@ -669,8 +781,15 @@ class DrawRules extends GroupRules {
 
   @override
   void tick(double dt) {
+    if (over) return;
     left -= dt;
     _whole -= dt;
+    if (clock >= _total - gallerySeconds) {
+      // Time for the gallery: whatever was being drawn is the last one.
+      over = shown = true;
+      dirty = true;
+      return;
+    }
     if (shown) {
       if (left > 0) return;
       turn++;
@@ -771,6 +890,7 @@ class DrawRules extends GroupRules {
       'l': _tenths(left),
       't': _tenths(length),
       's': shown,
+      if (over) 'x': true,
       'w': word,
       'd': drawer,
       'i': [_ink(0, whole), _ink(1, whole)],

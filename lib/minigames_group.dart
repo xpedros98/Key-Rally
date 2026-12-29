@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'group.dart';
 import 'group_art.dart';
 import 'group_strings.dart';
-import 'lessons.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
@@ -913,7 +912,9 @@ class SeaMini extends GroupMini {
 
   int column = -1; // the letter already typed
   double load = 0; // seconds until the cannon is ready
-  String sum = '', answer = '', typed = ''; // what loads it, for the older
+  /// Nothing has to be solved to load the cannon any more: these stay
+  /// empty.
+  final String sum = '', answer = '';
   String _note = '';
   Color _noteColor = Vint.ink;
   double _noteTime = 0;
@@ -921,12 +922,12 @@ class SeaMini extends GroupMini {
   int _seenShot = 0;
   double _splash = 0;
   Rect _grid = Rect.zero;
-  math.Random? _own;
 
   /// The lesson the game opens with: how a letter and a number name a
   /// square, shown twice on the board itself. Any key or click ends it.
   bool teach = true;
   double _lesson = 0;
+
   static const lessonLap = 3.8, lessonSeconds = lessonLap * 2;
 
   /// This player's shots that the sea does not show yet, and when each was
@@ -950,20 +951,93 @@ class SeaMini extends GroupMini {
     _noteTime = 1.6;
   }
 
-  void _reload() {
-    if (!ctx.older) {
-      load = 1.6;
-      return;
+  void _reload() => load = 1.6;
+
+  // ---- before the battle: everyone puts a ship in the team's sea
+
+  /// The teams are still placing their ships.
+  bool get placing => v['ph'] == 0;
+
+  /// The sizes of the ships this player places, and how many are in.
+  List<int> get myShips => [
+        for (final x in ((v['q'] as Map?)?[me] as List?) ?? const [])
+          intOf(x) ?? 2
+      ];
+  int get placedCount => intOf((v['n'] as Map?)?[me]) ?? 0;
+
+  /// The ship to place now: how long it is, or null when there is none.
+  int? get shipNow {
+    final all = myShips, done = placedCount;
+    return placing && done < all.length ? all[done] : null;
+  }
+
+  int gx = 0, gy = 0; // where the ship being placed starts
+  bool gflat = true;
+  int _sentShip = -1;
+  double _sentAt = 0;
+  bool _spread = false;
+
+  void _keepIn() {
+    final len = shipNow ?? 1;
+    gx = gx.clamp(0, size - (gflat ? len : 1));
+    gy = gy.clamp(0, size - (gflat ? 1 : len));
+  }
+
+  /// The squares the ship would take where it is now.
+  List<int> get ghost {
+    final len = shipNow;
+    if (len == null) return const [];
+    return [
+      for (var i = 0; i < len; i++)
+        gflat ? gy * size + gx + i : (gy + i) * size + gx
+    ];
+  }
+
+  /// Whether there is room for it there.
+  bool get ghostFits {
+    final fleet = '${_seaOf(team)['f'] ?? ''}';
+    return ghost.every((i) => i < fleet.length && fleet[i] != '1');
+  }
+
+  void _placeKey(String k) {
+    if (shipNow == null) return;
+    final digit = int.tryParse(k);
+    switch (k) {
+      case 'left':
+        gx--;
+      case 'right':
+        gx++;
+      case 'up':
+        gy--;
+      case 'down':
+        gy++;
+      case ' ':
+        gflat = !gflat;
+      case 'enter':
+        if (_sentShip == placedCount) return; // on its way already
+        if (!ghostFits) {
+          _say2(say('noroom'), Vint.red);
+          return;
+        }
+        _sentShip = placedCount;
+        _sentAt = clock;
+        send({
+          's': [gy * size + gx, gflat ? 1 : 0, placedCount]
+        }, now: true);
+      default:
+        // A letter and a number move it too: the same names as in battle.
+        if (digit != null) {
+          gy = size == 10 ? digit : digit - 1;
+        } else if (k.length == 1) {
+          final i = k.codeUnitAt(0) - 97;
+          if (i >= 0 && i < size) gx = i;
+        }
     }
-    load = .4;
-    final p = mathProblem(_own ??= math.Random(me.hashCode), 3);
-    answer = p.$1;
-    sum = p.$2;
-    typed = '';
+    _keepIn();
   }
 
   void fire(int cell) {
-    if (v.isEmpty || !ready) return;
+    if (v.isEmpty || placing || !ready) return;
     teach = false;
     column = -1;
     final seen = '${_seaOf(1 - team)['c'] ?? ''}';
@@ -979,6 +1053,14 @@ class SeaMini extends GroupMini {
 
   @override
   void heard() {
+    if (placing && !_spread) {
+      // Everyone starts somewhere else, so they do not get in the way.
+      _spread = true;
+      final i = math.max(0, mates(team).indexWhere((m) => m.id == me));
+      gy = (i * 2 + 1) % size;
+      gx = (i * 3) % math.max(1, size - 3);
+    }
+    if (placing) _keepIn();
     final enemy = '${_seaOf(1 - team)['c'] ?? ''}';
     flying.removeWhere((cell, at) =>
         clock - at > 6 || (cell < enemy.length && enemy[cell] != '.'));
@@ -999,7 +1081,10 @@ class SeaMini extends GroupMini {
   @override
   void step(double dt) {
     load = math.max(0, load - dt);
-    if (teach && v.isNotEmpty) {
+    // A ship sent and not seen in the sea: it got lost, or a teammate was
+    // there first. It can be placed again.
+    if (_sentShip >= 0 && clock - _sentAt > 2.5) _sentShip = -1;
+    if (teach && v.isNotEmpty && !placing) {
       _lesson += dt;
       if (_lesson >= lessonSeconds) teach = false;
     }
@@ -1010,21 +1095,12 @@ class SeaMini extends GroupMini {
   @override
   void key(String k) {
     if (v.isEmpty) return;
-    teach = false;
-    final digit = int.tryParse(k);
-    if (sum.isNotEmpty) {
-      if (k == 'back') {
-        if (typed.isNotEmpty) typed = typed.substring(0, typed.length - 1);
-      } else if (digit != null) {
-        typed += k;
-        if (typed == answer) {
-          sum = typed = '';
-        } else if (typed.length >= answer.length) {
-          typed = '';
-        }
-      }
+    if (placing) {
+      _placeKey(k);
       return;
     }
+    teach = false;
+    final digit = int.tryParse(k);
     if (k == 'back') {
       column = -1;
     } else if (digit != null) {
@@ -1047,9 +1123,12 @@ class SeaMini extends GroupMini {
 
   @override
   void pointer(String kind, Offset at) {
-    _over = _cellAt(at);
+    if (placing) return;
     if (kind == 'down') teach = false;
-    if (kind == 'down' && _over >= 0) fire(_over);
+    // The mouse gives the square's name away, but it does not fire: the
+    // name has to be typed.
+    _over = _cellAt(at);
+    if (kind == 'down' && _over >= 0) _say2(say('typeit'), Vint.red);
   }
 
   String _row(int i) => '${size == 10 ? i : i + 1}';
@@ -1171,20 +1250,6 @@ class SeaMini extends GroupMini {
           down: press(1.2), dim: l.p < 1.2);
       return;
     }
-    if (sum.isNotEmpty) {
-      _fit(c, say('solve'), Offset(x, r.top + 22), 20, Vint.paperLight, max);
-      paintReadout(
-          c,
-          Rect.fromCenter(
-              center: mid + const Offset(0, 4),
-              width: math.min(max, 210),
-              height: 56),
-          '',
-          SeaInk.glow);
-      _fit(c, '$sum = ${typed.isEmpty ? '?' : typed}', mid + const Offset(0, 5),
-          34, SeaInk.glow, math.min(max, 210) - 16);
-      return;
-    }
     _fit(c, say(ready ? 'aim' : 'load'), Offset(x, r.top + 20), 20,
         ready ? SeaInk.glow : Vint.paperLight, max);
     final n = size, over = column < 0 && _over >= 0 && _over < n * n;
@@ -1227,6 +1292,123 @@ class SeaMini extends GroupMini {
     }
   }
 
+  /// Letters along the top and numbers down the side of the big board,
+  /// with those of column [col] and row [row] lit.
+  void _headers(Canvas c, int col, int row, {bool wantRow = false}) {
+    final n = size, cell = _grid.width / n;
+    final font = math.min(20.0, cell * .56);
+    for (var i = 0; i < n; i++) {
+      final top = Offset(_grid.left + (i + .5) * cell, _grid.top - 14);
+      final lead = Offset(_grid.left - 14, _grid.top + (i + .5) * cell);
+      if (i == col) {
+        c.drawCircle(top, font * .68, Paint()..color = SeaInk.column);
+        c.drawCircle(top, font * .68, _ink(2));
+      }
+      label(c, _letter(i), top, font, i == col ? Vint.ink : Vint.paperLight);
+      if (i == row) {
+        c.drawCircle(lead, font * .68, Paint()..color = SeaInk.row);
+        c.drawCircle(lead, font * .68, _ink(2));
+      }
+      label(
+          c,
+          _row(i),
+          lead,
+          font * (wantRow ? 1 + .12 * math.sin(clock * 6 - i * .7) : 1),
+          i == row
+              ? Vint.ink
+              : wantRow
+                  ? SeaInk.row
+                  : Vint.paperLight);
+    }
+  }
+
+  /// Before the battle: our own sea, big, and the ship to put in it.
+  void _placeScene(Canvas c, double w, bool wide) {
+    final n = size, cell = _grid.width / n;
+    _fit(c, say('placefleet'), Offset(_grid.center.dx, 16), 22,
+        Vint.teams[team], _grid.width + 40);
+    paintSeaFrame(c, _grid, left: 28, top: 28);
+    _sea(c, _grid, _seaOf(team), ours: true);
+    final len = shipNow;
+    final sent = _sentShip == placedCount;
+    if (len != null) {
+      c.drawRect(
+          Rect.fromLTWH(_grid.left + gx * cell, _grid.top, cell, _grid.height),
+          Paint()..color = SeaInk.column.withAlpha(70));
+      c.drawRect(
+          Rect.fromLTWH(_grid.left, _grid.top + gy * cell, _grid.width, cell),
+          Paint()..color = SeaInk.row.withAlpha(60));
+      final r = Rect.fromLTWH(_grid.left + gx * cell, _grid.top + gy * cell,
+          (gflat ? len : 1) * cell, (gflat ? 1 : len) * cell);
+      final fits = ghostFits;
+      // The ship in hand bobs a little; red where there is no room.
+      c.saveLayer(r.inflate(cell),
+          Paint()..color = Colors.white.withAlpha(sent ? 255 : 215));
+      paintShip(
+          c, r.shift(Offset(0, sent ? 0 : math.sin(clock * 5) * 2)), gflat);
+      c.restore();
+      c.drawRRect(
+          RRect.fromRectAndRadius(r.deflate(1.5), Radius.circular(cell * .2)),
+          _ink(3.5)
+            ..color = fits ? const Color(0xFF7BE08A) : const Color(0xFFFF6B5E));
+      if (!fits) {
+        c.drawRect(r, Paint()..color = const Color(0x66FF3B30));
+      }
+      _tag(
+          c,
+          r.topLeft +
+              Offset(cell / 2, gy == 0 ? r.height + cell * .55 : -cell * .55),
+          gx,
+          gy,
+          size: 18);
+    }
+    _headers(c, len == null ? -1 : gx, len == null ? -1 : gy);
+
+    final x = wide ? w * .8 : w / 2;
+    final max = wide ? math.min(w * .36, 300.0) : w - 24;
+    if (!wide) {
+      if (_noteTime > 0) {
+        _fit(c, _note, Offset(x, 440), 22, _noteColor, max);
+      }
+      return;
+    }
+    // The clock, the ships still to place and the keys.
+    label(
+        c, '${left.ceil()}', Offset(x, 54), 62, left < 6 ? Vint.red : Vint.ink);
+    final r = Rect.fromCenter(center: Offset(x, 240), width: max, height: 250);
+    card(c, r, SeaInk.steel, radius: 10);
+    if (len == null) {
+      _fit(c, say('placedone'), r.center, 24, SeaInk.glow, max - 20);
+    } else {
+      _fit(
+          c, say('yourship'), Offset(x, r.top + 24), 21, SeaInk.glow, max - 16);
+      final todo = myShips.skip(placedCount).toList();
+      var sx = x - todo.fold<double>(0, (a, s) => a + s * 13 + 10) / 2;
+      for (final s in todo) {
+        paintSilhouette(c, Offset(sx, r.top + 58), 13, s);
+        sx += s * 13 + 10;
+      }
+      final rows = [
+        ('← ↑ ↓ →', say('placemove')),
+        (say('spacekey'), say('placeturn')),
+        ('ENTER', say('placeput')),
+      ];
+      for (var i = 0; i < rows.length; i++) {
+        final y = r.top + 110 + i * 46.0;
+        final key = Rect.fromCenter(
+            center: Offset(r.left + 62, y), width: 100, height: 34);
+        card(c, key, Vint.paperLight, radius: 8, edge: 2.5, drop: 3);
+        _fit(c, rows[i].$1, key.center, 17, Vint.ink, 88);
+        _fit(c, rows[i].$2, Offset(r.left + 124 + (r.width - 136) / 2, y), 18,
+            Vint.paperLight, r.width - 140,
+            font: 'Rubik');
+      }
+    }
+    if (_noteTime > 0) {
+      _fit(c, _note, Offset(x, 400), 24, _noteColor, max);
+    }
+  }
+
   @override
   void scene(Canvas c, double w) {
     final wide = w > 620;
@@ -1234,6 +1416,10 @@ class SeaMini extends GroupMini {
     final side = math.max(80.0, math.min(area - 70, 366.0));
     final left = (area - side) / 2 + 16;
     _grid = Rect.fromLTWH(left, 60, side, side);
+    if (placing) {
+      _placeScene(c, w, wide);
+      return;
+    }
     final n = size, cell = side / n;
     final enemy = _seaOf(1 - team);
     _fit(c, say('enemy'), Offset(_grid.center.dx, 16), 22, Vint.teams[1 - team],
@@ -1280,33 +1466,8 @@ class SeaMini extends GroupMini {
       if (teach) paintAim(c, here, cell, clock);
     }
 
-    // The letters along the top and the numbers down the side. With a
-    // letter typed, the numbers ask to be next.
-    final font = math.min(20.0, cell * .56);
-    final wantRow = !teach && column >= 0;
-    for (var i = 0; i < n; i++) {
-      final top = Offset(_grid.left + (i + .5) * cell, _grid.top - 14);
-      final lead = Offset(_grid.left - 14, _grid.top + (i + .5) * cell);
-      if (i == col) {
-        c.drawCircle(top, font * .68, Paint()..color = SeaInk.column);
-        c.drawCircle(top, font * .68, _ink(2));
-      }
-      label(c, _letter(i), top, font, i == col ? Vint.ink : Vint.paperLight);
-      if (i == row) {
-        c.drawCircle(lead, font * .68, Paint()..color = SeaInk.row);
-        c.drawCircle(lead, font * .68, _ink(2));
-      }
-      label(
-          c,
-          _row(i),
-          lead,
-          font * (wantRow ? 1 + .12 * math.sin(clock * 6 - i * .7) : 1),
-          i == row
-              ? Vint.ink
-              : wantRow
-                  ? SeaInk.row
-                  : Vint.paperLight);
-    }
+    // With a letter typed, the numbers ask to be next.
+    _headers(c, col, row, wantRow: !teach && column >= 0);
 
     if (teach) {
       // The shot of the lesson, and the name of its square.
@@ -1340,19 +1501,20 @@ class SeaMini extends GroupMini {
     final x = wide ? w * .8 : w / 2;
     final max = wide ? math.min(w * .36, 300.0) : w - 24;
     if (wide) {
-      final own = math.min(max, 176.0);
+      // Small now: it was looked at closely while the ships went in.
+      final own = math.min(max, 132.0);
       _fit(c, say('oursea'), Offset(x, 16), 22, Vint.teams[team], max);
       final r = Rect.fromLTWH(x - own / 2, 38, own, own);
       paintSeaFrame(c, r);
       _sea(c, r, _seaOf(team), ours: true);
-      _fleet(c, enemy['a'], Offset(x, 246), max);
+      _fleet(c, enemy['a'], Offset(x, 206), max);
       _console(
-          c, Rect.fromCenter(center: Offset(x, 330), width: max, height: 118));
-    } else if (teach || sum.isNotEmpty) {
+          c, Rect.fromCenter(center: Offset(x, 290), width: max, height: 124));
+    } else if (teach) {
       _console(
           c, Rect.fromCenter(center: Offset(x, 330), width: max, height: 118));
     }
-    final note = Offset(x, wide ? 418 : 432);
+    final note = Offset(x, wide ? 392 : 432);
     if (teach) {
       if ((clock * 1.6).floor().isEven || _lesson < 1) {
         _fit(c, say('seago'), note, 17, Vint.inkSoft, max, font: 'Rubik');
@@ -1433,6 +1595,28 @@ class DrawMini extends GroupMini {
 
   bool get shown => v['s'] == true;
 
+  /// The drawing is over: the last seconds show every drawing side by side.
+  bool get over => v['x'] == true;
+
+  /// The drawings of the turns gone by: the word, and what each team drew
+  /// of it and who held the pen (nobody, if that team did not draw).
+  final gallery =
+      <({String word, List<List<PenLine>> lines, List<String> by})>[];
+  String _wordWas = '';
+  List<String> _byWas = ['', ''];
+  bool _kept = false; // the turn on show is already in the gallery
+
+  void _keep() {
+    if (_kept || _wordWas.isEmpty) return;
+    _kept = true;
+    if (lines.every((l) => l.isEmpty)) return; // nothing was drawn
+    gallery.add((
+      word: _wordWas,
+      lines: [List.of(lines[0]), List.of(lines[1])],
+      by: _byWas
+    ));
+  }
+
   /// How much ink this team's drawer has used, out of 100.
   int get inkUsed {
     final u = v['u'];
@@ -1460,6 +1644,8 @@ class DrawMini extends GroupMini {
   @override
   void heard() {
     if (number('n') != _turn) {
+      if (_turn >= 0) _keep();
+      _kept = false;
       _turn = number('n');
       typed = _packed = _guess = '';
       _sentRight = _down = false;
@@ -1491,6 +1677,11 @@ class DrawMini extends GroupMini {
               )
         ]
     ];
+    _wordWas = word;
+    _byWas = [
+      for (var t = 0; t < 2; t++) party?.members[drawerOf(t)]?.name ?? ''
+    ];
+    if (over) _keep();
   }
 
   /// A team's drawing as it arrives: all of it now and then ('f'), and in
@@ -1796,33 +1987,39 @@ class DrawMini extends GroupMini {
     c.restore();
   }
 
-  void _drawerName(Canvas c, int t, Offset at, double max) {
-    final m = party?.members[drawerOf(t)];
-    if (m == null) return;
-    _fit(c, say('whodraws', m.name), at, 26, Vint.teams[t], max);
+  /// Every drawing of the game, side by side: just to look at them.
+  void _gallery(Canvas c, double w) {
+    _fit(c, say('gallery'), Offset(w / 2, 30), 34, Vint.ink, w - 30);
+    final shots = [
+      for (final g in gallery.reversed.take(4).toList().reversed)
+        for (var t = 0; t < 2; t++)
+          if (g.by[t].isNotEmpty) (g.word, g.lines[t], g.by[t], t)
+    ];
+    if (shots.isEmpty) return;
+    final cols = shots.length <= 3 ? shots.length : (shots.length / 2).ceil();
+    final rows = (shots.length / cols).ceil();
+    const top = 62.0, gap = 14.0;
+    final bw = math.min((w - gap * (cols + 1)) / cols,
+        ((MiniGame.high - top - 8) / rows - 34 - gap) / .625);
+    final bh = bw * .625;
+    final left = (w - cols * bw - (cols - 1) * gap) / 2;
+    for (var i = 0; i < shots.length; i++) {
+      final (word, lines, by, t) = shots[i];
+      final r = Rect.fromLTWH(left + (i % cols) * (bw + gap),
+          top + (i ~/ cols) * (bh + 34 + gap), bw, bh);
+      c.drawRRect(
+          RRect.fromRectAndRadius(r.inflate(5), const Radius.circular(12)),
+          Paint()..color = Vint.teams[t]);
+      _drawing(c, r, lines);
+      _fit(c, '${word.toUpperCase()} · $by', Offset(r.center.dx, r.bottom + 20),
+          19, Vint.teams[t], bw);
+    }
   }
 
   @override
   void scene(Canvas c, double w) {
-    if (shown) {
-      _fit(c, say('itwas', word), Offset(w / 2, 42), 44, Vint.red, w - 30);
-      final bw = math.min(w / 2 - 24, 380.0);
-      for (var t = 0; t < 2; t++) {
-        final x = w / 2 + (t == 0 ? -1 : 1) * (bw / 2 + 10);
-        _drawerName(c, t, Offset(x, 90), bw);
-        final r = Rect.fromCenter(
-            center: Offset(x, 112 + bw * .3125), width: bw, height: bw * .625);
-        _drawing(c, r, lines[t]);
-        _faces(
-            c,
-            [
-              for (final m in mates(t))
-                if (gotOf(t).contains(m.id)) m
-            ],
-            Offset(x, r.bottom + 34),
-            bw,
-            me);
-      }
+    if (over) {
+      _gallery(c, w);
       return;
     }
     final bw = math.min(w - 150, 480.0).clamp(80.0, 480.0).toDouble();
@@ -1924,6 +2121,16 @@ class DrawMini extends GroupMini {
           center: at, width: math.min(_board.width - 16, 420), height: 40);
       card(c, r, Vint.red, radius: 20, drop: 3);
       _fit(c, _hint, at, 21, Vint.paperLight, r.width - 24);
+    }
+    if (shown) {
+      // Time is up for this one: what it was, with the drawing still there.
+      final r = Rect.fromCenter(
+          center: _board.center,
+          width: math.min(_board.width - 20, 400),
+          height: 70);
+      card(c, r, Vint.paperLight, radius: 16, edge: 4);
+      _fit(c, say('itwas', word.toUpperCase()), r.center, 36, Vint.red,
+          r.width - 24);
     }
     if (intro > 0) _introCard(c, w);
   }

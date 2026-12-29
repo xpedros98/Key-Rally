@@ -13,6 +13,19 @@ import 'painter.dart';
 /// square but the first holds a minigame.
 const boardSquares = 40;
 
+/// With anyone this old or younger in the room, every minigame is played
+/// at its easy level; with everyone older, at the hard one.
+const easyUpTo = 10;
+
+/// Where a team on square [from] goes with [die]: on along the path, and
+/// if that is past the end, back from the end by what is left over. Only
+/// the exact number stays on the last square.
+int landing(int from, int die) {
+  const last = boardSquares - 1;
+  final at = from + die;
+  return (at > last ? last - (at - last) : at).clamp(0, last);
+}
+
 /// Squares used to push forward or pull back; now every square is a
 /// minigame and the prize is the square itself. Kept at 0 for the drawing
 /// of the board, which paints each kind its own way.
@@ -30,6 +43,14 @@ const firstGame = 'sea';
 
 /// Minigames that last less than the others, in seconds at most.
 const shortGames = {'quiz': 75.0};
+
+/// Extra seconds for the 13-year-olds in the minigames where their level
+/// takes longer: in Battleships their sea is bigger.
+const olderExtra = {'sea': 45.0};
+
+/// Extra seconds for everyone in the minigames that open with something
+/// to do before the game itself: in Battleships, placing the fleet.
+const extraSeconds = {'sea': 25.0};
 
 /// Seconds the instructions stay up before a minigame starts.
 const introSeconds = 12.0;
@@ -177,6 +198,7 @@ class Member {
   String look = 'fox';
   int? color;
   String ride = 'scooter';
+  int? age; // as they said at the door
   int team = 0;
   int total = 0; // points from the rounds already settled
   int pts = 0; // points in the round being played
@@ -188,6 +210,7 @@ class Member {
         'l': look,
         'c': color,
         'r': ride,
+        if (age != null) 'a': age,
         't': team,
         's': total,
         'p': pts,
@@ -200,6 +223,7 @@ class Member {
     ..look = '${j['l'] ?? 'fox'}'
     ..color = (j['c'] as num?)?.toInt()
     ..ride = '${j['r'] ?? 'scooter'}'
+    ..age = (j['a'] as num?)?.toInt()
     ..team = (j['t'] as num?)?.toInt() ?? 0
     ..total = (j['s'] as num?)?.toInt() ?? 0
     ..pts = (j['p'] as num?)?.toInt() ?? 0
@@ -406,6 +430,7 @@ class PartyHost extends ChangeNotifier {
   final _gone = <String, double>{}; // who has just left, and for how long
   List<String> _lastPlayed = [];
   Map<String, dynamic>? _me; // the teacher as a player, once they join
+  bool _ageFixed = false; // the teacher has chosen the level by hand
   _Seat? _seat;
 
   /// Opens the room. [saved] is what [store] last kept, if anything.
@@ -479,7 +504,19 @@ class PartyHost extends ChangeNotifier {
         ..name = '${p['name'] ?? '?'}'
         ..look = '${p['look'] ?? 'fox'}'
         ..color = (p['color'] as num?)?.toInt()
-        ..ride = '${p['ride'] ?? 'scooter'}';
+        ..ride = '${p['ride'] ?? 'scooter'}'
+        ..age = (p['age'] as num?)?.toInt();
+    }
+    // The level follows the youngest in the room, unless the teacher has
+    // chosen it by hand: with anyone of [easyUpTo] or under, the easy one.
+    if (state.phase == Phase.lobby && !_ageFixed) {
+      final ages = [
+        for (final m in state.members.values)
+          if (m.age != null) m.age!
+      ];
+      if (ages.isNotEmpty) {
+        state.age = ages.any((a) => a <= easyUpTo) ? 9 : 13;
+      }
     }
     if (state.phase == Phase.lobby) {
       state.members.removeWhere((_, m) => !m.on);
@@ -563,6 +600,7 @@ class PartyHost extends ChangeNotifier {
   void setAge(int age) {
     if (state.phase != Phase.lobby) return;
     state.age = age >= 13 ? 13 : 9;
+    _ageFixed = true;
     _push();
   }
 
@@ -697,7 +735,9 @@ class PartyHost extends ChangeNotifier {
     state
       ..left = state.round == 0 && openers.contains(state.game)
           ? math.min(state.dur, openingSeconds)
-          : math.min(state.dur, shortGames[state.game] ?? state.dur)
+          : math.min(state.dur, shortGames[state.game] ?? state.dur) +
+              (extraSeconds[state.game] ?? 0) +
+              (state.age >= 13 ? olderExtra[state.game] ?? 0 : 0)
       ..phase = Phase.play;
     _rules = groupRules[state.game]?.call(state.seed, state);
     _push();
@@ -749,25 +789,8 @@ class PartyHost extends ChangeNotifier {
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
     final die = 1 + _random.nextInt(6);
-    final at = s.pos[t] + die;
+    final at = landing(s.pos[t], die);
     s.members[s.rollers[t]]?.rolls++;
-    if (at > boardSquares - 1) {
-      // Past the end: only the exact number gets there. The team stays
-      // where it is and the other one rolls.
-      s
-        ..dice = [0, 0]
-        ..from = List.of(s.pos)
-        ..over = t
-        ..round = s.round + 1
-        ..first = 1 - t;
-      s.dice[t] = die;
-      if (s.lastRoundDone) s.rolled = 2;
-      _rest = rollRest;
-      _auto = rollRest + 2;
-      _openTurn();
-      _push();
-      return;
-    }
     s.over = -1;
     _home = s.pos[t];
     s
@@ -1065,8 +1088,15 @@ class PartyClient extends ChangeNotifier {
       {required String name,
       required String look,
       int? color,
-      String ride = 'scooter'}) async {
-    me = {'name': name, 'look': look, 'color': color, 'ride': ride};
+      String ride = 'scooter',
+      int? age}) async {
+    me = {
+      'name': name,
+      'look': look,
+      'color': color,
+      'ride': ride,
+      if (age != null) 'age': age
+    };
     joined = true;
     notifyListeners();
     await link.track(me);

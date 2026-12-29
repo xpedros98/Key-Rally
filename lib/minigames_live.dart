@@ -7,6 +7,7 @@ import 'group.dart';
 import 'hands.dart';
 import 'minigames.dart';
 import 'minigames_group.dart';
+import 'minigames_wall.dart';
 import 'painter.dart';
 import 'party.dart';
 import 'runner.dart';
@@ -18,11 +19,13 @@ import 'runner.dart';
 final Map<String, MiniGame Function(int seed, MiniCtx ctx)> liveMinis = {
   'race': RaceMini.new,
   'course': CourseMini.new,
+  'wall': WallMini.new,
 };
 
 final Map<String, GroupRules Function(int seed, PartyState party)> liveRules = {
   'race': RaceRules.new,
   'course': CourseRules.new,
+  'wall': WallRules.new,
 };
 
 // ------------------------------------------------------------------- rules

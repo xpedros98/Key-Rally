@@ -155,6 +155,7 @@ number of players.
 | The hot bomb | Type words together to throw the bomb to the other team before it goes off | 2 |
 | Tug of war | Press ← and → to the beat, all together | 2 |
 | Battleships | Attack the other team's sea together: type a square, like B4, or click on it | 2 |
+| Team blocks | The whole team fills the same box: everyone moves a brick of their own at once and the rows are everybody's | 2 |
 | Treasure thieves | Pick a chest in secret; if two or more pick the same one, you share the treasure | 3 |
 | Think alike | Pick what you think most of your team will pick, no talking | 4 |
 | Draw it! | One player of each team draws with the mouse and the others type what it is | 4 |
@@ -244,6 +245,7 @@ serious competition.
 | `lib/sea_art.dart` | What Battleships is painted with: the steel board, the water and the radar, the ships, fire, splashes and the keys of the coordinates lesson |
 | `lib/board_space.dart` | The board out in space: every square is a planet on an orbit of light, from the Earth to the sun. `spaceBoard = false` in `lib/board.dart` brings back the meadow of `board_scene.dart` |
 | `lib/minigames_blocks.dart` | Falling blocks |
+| `lib/minigames_wall.dart` | Team blocks: one box for each team, where everyone moves a brick of their own at once |
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |
 | `lib/party_strings.dart` | The board game's texts |

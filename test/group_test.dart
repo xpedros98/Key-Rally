@@ -11,7 +11,9 @@ import 'package:joc_rally/minigames.dart';
 import 'package:joc_rally/minigames_group.dart';
 import 'package:joc_rally/minigames_live.dart';
 import 'package:joc_rally/painter.dart';
+import 'package:joc_rally/minigames_wall.dart';
 import 'package:joc_rally/party.dart';
+import 'package:joc_rally/tryout.dart';
 
 const names = [
   'Laia', 'Marc', 'Aisha', 'Jordi', 'Kenji', //
@@ -125,6 +127,8 @@ void bot(PartyClient p, math.Random r) {
     if (r.nextDouble() < .1) m.key(m.currentLetter);
   } else if (m is CourseMini) {
     courseBot(m);
+  } else if (m is WallMini) {
+    cpuPlay(p, r);
   } else if (m is DrawMini) {
     if (m.drawing) {
       m.touch('down', Offset(300 + r.nextDouble() * 200, 200));
@@ -162,7 +166,9 @@ void main() {
         final (host, pupils) = await playing(id, age: age);
         final r = math.Random(2);
         var frame = 0;
-        await pass(host, pupils, 149, (_) {
+        final extra = (extraSeconds[id] ?? 0.0) +
+            (age == 13 ? olderExtra[id] ?? 0.0 : 0.0);
+        await pass(host, pupils, 149 + extra, (_) {
           if (frame++ % 40 == 0) {
             for (final p in pupils) {
               paint(p.mini!, const Size(400, 700));
@@ -178,7 +184,7 @@ void main() {
         // ignore: avoid_print
         print('$id $age: ${a.round()} ${b.round()}');
         for (final v in [a, b]) {
-          expect(v, inInclusiveRange(200, 4500), reason: '$id $age');
+          expect(v, inInclusiveRange(200, 6000), reason: '$id $age');
         }
         expect(pupils.first.mini!.score, pupils.first.mine!.pts);
         await pass(host, pupils, 2);
@@ -322,7 +328,7 @@ void main() {
       expect({for (final ship in s.ships) ...ship}.length, 19);
     }
     final (host, _) = await playing('sea');
-    final g = SeaRules(1, host.state);
+    final g = SeaRules(1, host.state)..run(SeaRules.placeSeconds + 1);
     final red = g.team(0);
     final ship = g.seas[1].ships.last;
     g.move(red[0], {'c': ship[0], 'k': 0});
@@ -389,7 +395,8 @@ void main() {
         if ((p.mini as DrawMini?)?.drawing ?? false) drew.add(p.id);
       }
     });
-    expect(drew.length, 10);
+    // A few drawings in a game, and never the same hand twice in a team.
+    expect(drew.length, inInclusiveRange(DrawRules.drawings * 2, 10));
   });
 
   test('friend: a click on the right one scores, on another does not',
