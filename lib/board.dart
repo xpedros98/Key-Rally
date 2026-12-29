@@ -3,9 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'board_scene.dart';
+import 'board_space.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
+
+/// The board is out in space. With false it is the meadow of
+/// board_scene.dart again, with its stones and its wooden wheels.
+const spaceBoard = true;
 
 /// The piece each team moves: a key of [allLooks].
 const teamPieces = ['hat', 'teapot'];
@@ -34,7 +39,9 @@ class BoardPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
-    final board = paintMeadow(c, size, clock, start, end);
+    final board = spaceBoard
+        ? paintSpaceBoard(c, size, clock, start, end)
+        : paintMeadow(c, size, clock, start, end);
     final side = board.step;
     Offset centre(int i) => board.stones[i];
     if (die != null) {

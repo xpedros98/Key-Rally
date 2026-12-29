@@ -242,6 +242,7 @@ serious competition.
 | `lib/minigames_live.dart`, `lib/runner.dart` | The finger circuit (a new circuit every time, with two or four keys that take turns) and the obstacle course, where everyone sees the others run, and the runner seen from behind |
 | `lib/tryout.dart` | Trying the minigames out from the teacher's page (the "Try the games" button in the waiting room): one by one, on this computer only, with computer players in the games played together |
 | `lib/sea_art.dart` | What Battleships is painted with: the steel board, the water and the radar, the ships, fire, splashes and the keys of the coordinates lesson |
+| `lib/board_space.dart` | The board out in space: every square is a planet on an orbit of light, from the Earth to the sun. `spaceBoard = false` in `lib/board.dart` brings back the meadow of `board_scene.dart` |
 | `lib/minigames_blocks.dart` | Falling blocks |
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |

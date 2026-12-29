@@ -1411,6 +1411,26 @@ class DrawMini extends GroupMini {
   final _raw = [<String>[], <String>[]]; // the lines as they travel
   final _sheet = [-1, -1]; // which sheet of paper each team's lines are on
 
+  /// Seconds left of the card that says, at the start of each turn, whether
+  /// this player draws or guesses. Any key or click puts it away.
+  double intro = 0;
+  static const introSeconds = 3.4;
+  String _role = '';
+  String _hint = '';
+  double _hintTime = 0;
+
+  void _remind(String key) {
+    _hint = say(key);
+    _hintTime = 2;
+  }
+
+  /// Whose drawing this player looks at: their own team's drawer, or the
+  /// other team's if this one is too small to draw for itself.
+  Member? get artist {
+    final own = drawerOf(team);
+    return party?.members[own.isNotEmpty ? own : drawerOf(1 - team)];
+  }
+
   bool get shown => v['s'] == true;
 
   /// How much ink this team's drawer has used, out of 100.
@@ -1446,6 +1466,13 @@ class DrawMini extends GroupMini {
       _fresh = true;
       _wiped = -9;
       mine.clear();
+    }
+    // A new turn, or the pen has changed hands: say again who does what.
+    final role = '$_turn/$drawing';
+    if (role != _role) {
+      _role = role;
+      intro = shown ? 0 : introSeconds;
+      _hintTime = 0;
     }
     final all = v['i'];
     if (all is! List || all.length != 2) return;
@@ -1508,6 +1535,8 @@ class DrawMini extends GroupMini {
   @override
   void step(double dt) {
     _bad = math.max(0, _bad - dt);
+    intro = math.max(0, intro - dt);
+    _hintTime = math.max(0, _hintTime - dt);
     _wait += dt;
     if (_wait >= .35) _flush();
     // A right guess that does not show among those who have it got lost on
@@ -1523,7 +1552,14 @@ class DrawMini extends GroupMini {
 
   @override
   void key(String k) {
-    if (v.isEmpty || shown || drawing || _sentRight) return;
+    if (v.isEmpty || shown) return;
+    intro = 0;
+    if (drawing) {
+      // Typing does nothing for whoever draws: say so.
+      if (k.length == 1 && k != ' ') _remind('usemouse');
+      return;
+    }
+    if (_sentRight) return;
     if (k == 'back') {
       if (typed.isNotEmpty) typed = typed.substring(0, typed.length - 1);
       return;
@@ -1551,7 +1587,13 @@ class DrawMini extends GroupMini {
 
   @override
   void pointer(String kind, Offset at) {
-    if (!drawing || shown || _board.isEmpty) return;
+    if (shown || _board.isEmpty) return;
+    if (kind == 'down') intro = 0;
+    if (!drawing) {
+      // A click on the sheet from someone who guesses: say what to do.
+      if (kind == 'down' && _board.contains(at)) _remind('notyou');
+      return;
+    }
     if (kind == 'up') {
       _down = false;
       _flush();
@@ -1587,8 +1629,9 @@ class DrawMini extends GroupMini {
     _packed += packPoint(p);
   }
 
-  void _drawing(Canvas c, Rect r, List<PenLine> all) {
-    card(c, r, const Color(0xFFFFFDF6), radius: 8);
+  void _drawing(Canvas c, Rect r, List<PenLine> all,
+      {Color paper = const Color(0xFFFFFDF6)}) {
+    card(c, r, paper, radius: 8);
     c.save();
     c.clipRect(r);
     for (final line in all) {
@@ -1608,6 +1651,148 @@ class DrawMini extends GroupMini {
       }
       c.drawPath(path, _ink(width)..color = line.color);
     }
+    c.restore();
+  }
+
+  /// A pencil, point down to the left.
+  void _pencil(Canvas c, Offset at, double s) {
+    c.save();
+    c.translate(at.dx, at.dy);
+    c.rotate(-math.pi / 4);
+    c.scale(s);
+    final body = Rect.fromLTWH(-5, -16, 10, 24);
+    c.drawRect(body, Paint()..color = const Color(0xFFF2B93B));
+    c.drawRect(Rect.fromLTWH(-5, -20, 10, 5),
+        Paint()..color = const Color(0xFFE58A9C));
+    final tip = Path()
+      ..moveTo(-5, 8)
+      ..lineTo(5, 8)
+      ..lineTo(0, 18)
+      ..close();
+    c.drawPath(tip, Paint()..color = const Color(0xFFF3DDB8));
+    c.drawPath(
+        Path()
+          ..moveTo(-2, 14)
+          ..lineTo(2, 14)
+          ..lineTo(0, 18)
+          ..close(),
+        Paint()..color = Vint.ink);
+    c.drawPath(
+        Path()
+          ..moveTo(-5, -20)
+          ..lineTo(5, -20)
+          ..lineTo(5, 8)
+          ..lineTo(0, 18)
+          ..lineTo(-5, 8)
+          ..close(),
+        _ink(2));
+    c.restore();
+  }
+
+  /// An eye, wide open.
+  void _eye(Canvas c, Offset at, double s) {
+    final lid = Path()
+      ..moveTo(at.dx - 17 * s, at.dy)
+      ..quadraticBezierTo(at.dx, at.dy - 17 * s, at.dx + 17 * s, at.dy)
+      ..quadraticBezierTo(at.dx, at.dy + 17 * s, at.dx - 17 * s, at.dy)
+      ..close();
+    c.drawPath(lid, Paint()..color = Colors.white);
+    c.drawCircle(at, 6.5 * s, Paint()..color = Vint.blue);
+    c.drawCircle(at, 3 * s, Paint()..color = Vint.ink);
+    c.drawCircle(
+        at - Offset(2 * s, 2 * s), 1.4 * s, Paint()..color = Colors.white);
+    c.drawPath(lid, _ink(2.2 * s));
+  }
+
+  /// The strip along the top that says what this player does: yellow with
+  /// a pencil for whoever draws, blue with an eye for whoever guesses.
+  void _banner(Canvas c, double w, bool draws) {
+    final r = Rect.fromCenter(
+        center: Offset(w / 2, 41), width: math.min(w - 16, 600), height: 36);
+    card(c, r, draws ? Vint.mustard : Vint.blue, radius: 18, drop: 3);
+    final icon = r.centerLeft + const Offset(26, 0);
+    draws ? _pencil(c, icon, .78) : _eye(c, icon, .8);
+    if (!draws) {
+      final who = artist;
+      _fit(
+          c,
+          who == null
+              ? say('guessrole')
+              : '${say('guessrole')} · ${say('whodraws', who.name)}',
+          r.center + const Offset(18, 0),
+          23,
+          Vint.paperLight,
+          r.width - 76);
+      return;
+    }
+    // The word, on its own white label: it is what matters most.
+    final tp = TextPainter(
+      text: TextSpan(children: [
+        TextSpan(
+            text: '${say('drawrole')}:  ',
+            style: const TextStyle(color: Vint.ink)),
+        TextSpan(
+            text: word.toUpperCase(),
+            style: const TextStyle(
+                color: Vint.red, decoration: TextDecoration.underline)),
+      ], style: const TextStyle(fontFamily: 'Lilita', fontSize: 24)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final k = math.min(1.0, (r.width - 76) / tp.width);
+    c.save();
+    c.translate(r.center.dx + 18, r.center.dy);
+    c.scale(k);
+    tp.paint(c, Offset(-tp.width / 2, -tp.height / 2));
+    c.restore();
+    tp.dispose();
+  }
+
+  /// The card a turn opens with: what this player does now, in big.
+  void _introCard(Canvas c, double w) {
+    final a = math.min(1.0, intro / .35);
+    c.saveLayer(Rect.fromLTWH(0, 0, w, MiniGame.high),
+        Paint()..color = Colors.white.withAlpha((255 * a).round()));
+    c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high),
+        Paint()..color = const Color(0xB03B2A20));
+    final draws = drawing;
+    final r = Rect.fromCenter(
+        center: Offset(w / 2, 222), width: math.min(w - 20, 470), height: 262);
+    card(c, r, draws ? Vint.mustard : Vint.blue, radius: 22, edge: 4);
+    final x = r.center.dx, max = r.width - 30;
+    final light = draws ? Vint.ink : Vint.paperLight;
+    draws
+        ? _pencil(c, Offset(x, r.top + 48), 1.9)
+        : _eye(c, Offset(x, r.top + 48), 1.9);
+    _fit(c, say(draws ? 'drawturn' : 'guessturn'), Offset(x, r.top + 106), 38,
+        light, max);
+    final tag = Rect.fromCenter(
+        center: Offset(x, r.top + 163), width: math.min(max, 330), height: 56);
+    card(c, tag, Vint.paperLight, radius: 12, drop: 3);
+    final who = artist;
+    _fit(
+        c,
+        draws
+            ? word.toUpperCase()
+            : who == null
+                ? '…'
+                : say('whodraws', who.name),
+        tag.center,
+        draws ? 38 : 28,
+        draws ? Vint.red : Vint.ink,
+        tag.width - 20);
+    _fit(c, say(draws ? 'drawhow' : 'guesshow'), Offset(x, r.top + 222), 19,
+        light, max,
+        font: 'Rubik');
+    // What is left of it, as a line that runs out.
+    final f = (intro / introSeconds).clamp(0.0, 1.0);
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromCenter(
+                center: Offset(x, r.bottom - 12),
+                width: (r.width - 60) * f,
+                height: 5),
+            const Radius.circular(3)),
+        Paint()..color = light.withAlpha(150));
     c.restore();
   }
 
@@ -1643,13 +1828,22 @@ class DrawMini extends GroupMini {
     final bw = math.min(w - 150, 480.0).clamp(80.0, 480.0).toDouble();
     _board = Rect.fromLTWH((w - bw) / 2, 66, bw, bw * .625);
     _timeBar(c, w, 12, left / math.max(1, (v['t'] as num?) ?? 30));
+    _banner(c, w, drawing);
+    // The sheet wears the colour of what this player does with it.
+    c.drawRRect(
+        RRect.fromRectAndRadius(_board.inflate(6), const Radius.circular(13)),
+        Paint()..color = drawing ? Vint.mustard : Vint.blue);
     if (drawing) {
-      _fit(c, say('youdraw', word), Offset(w / 2, 42), 34, Vint.red, w - 20);
       // What the team sees, under what is being drawn right now: after a
       // reload of the page the drawing is still there. Not the lines just
       // thrown in the bin, which the team stops seeing in a moment.
       _drawing(
           c, _board, [if (_sheet[team] != _wiped) ...lines[team], ...mine]);
+      if (mine.isEmpty && (lines[team].isEmpty || _sheet[team] == _wiped)) {
+        _pencil(c, _board.center - const Offset(0, 34), 1.3);
+        _fit(c, say('drawhere'), _board.center + const Offset(0, 22), 24,
+            const Color(0x883B2A20), _board.width - 30);
+      }
       // The ink left, as a line under the sheet that shortens.
       final bottle =
           Rect.fromLTWH(_board.left, _board.bottom + 16, _board.width, 10);
@@ -1674,8 +1868,20 @@ class DrawMini extends GroupMini {
       c.drawLine(bin - const Offset(7, 7), bin + const Offset(7, 7), _ink(4));
       c.drawLine(bin - const Offset(7, -7), bin + const Offset(7, -7), _ink(4));
     } else {
-      _drawerName(c, team, Offset(w / 2, 42), w - 20);
-      _drawing(c, _board, lines[team]);
+      _drawing(c, _board, lines[team], paper: const Color(0xFFF1F5F8));
+      if (lines[team].isEmpty) {
+        final who = artist;
+        if (who != null) {
+          _face(c, who, _board.center - const Offset(0, 30), 30);
+          _fit(
+              c,
+              say('isdrawing', who.name),
+              _board.center + const Offset(0, 28),
+              24,
+              const Color(0x993B2A20),
+              _board.width - 30);
+        }
+      }
       final right = _sentRight || gotOf(team).contains(me);
       final box = Rect.fromCenter(
           center:
@@ -1711,5 +1917,14 @@ class DrawMini extends GroupMini {
       _face(c, got[i], Offset(_board.right + 34, _board.top + 24 + i * 42), 18,
           me: got[i].id == me);
     }
+    if (_hintTime > 0) {
+      // A reminder for whoever tried the other one's job.
+      final at = Offset(_board.center.dx, _board.bottom - 30);
+      final r = Rect.fromCenter(
+          center: at, width: math.min(_board.width - 16, 420), height: 40);
+      card(c, r, Vint.red, radius: 20, drop: 3);
+      _fit(c, _hint, at, 21, Vint.paperLight, r.width - 24);
+    }
+    if (intro > 0) _introCard(c, w);
   }
 }

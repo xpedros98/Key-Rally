@@ -261,6 +261,9 @@ final _starTitle = _title.copyWith(color: Space.star, shadows: const [
 ]);
 final _starBody = _body.copyWith(color: Space.star);
 
+/// The two teams' colours, bright enough to read against the night sky.
+const _teamGlow = [Color(0xFFFF9580), Color(0xFF7FCBF5)];
+
 /// Walks the pawns each time the board comes back with a new move.
 class BoardWalk {
   String _seen = '';
@@ -372,13 +375,13 @@ class StageView extends StatelessWidget {
     final mine = s.members[myId];
     return Column(children: [
       const SizedBox(height: 10),
-      Text(t('teams'), style: _title.copyWith(fontSize: 44)),
+      Text(t('teams'), style: _starTitle.copyWith(fontSize: 44)),
       if (mine != null)
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(_fill('yourteam', [t('t${mine.team}')]),
-              style:
-                  _title.copyWith(fontSize: 26, color: Vint.teams[mine.team])),
+              style: _starTitle.copyWith(
+                  fontSize: 26, color: _teamGlow[mine.team])),
         ),
       const SizedBox(height: 6),
       Expanded(
@@ -412,7 +415,7 @@ class StageView extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(t('welcome'),
                     textAlign: TextAlign.center,
-                    style: _title.copyWith(fontSize: 44, color: Vint.red)),
+                    style: _title.copyWith(fontSize: 44, color: Space.gold)),
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(
@@ -514,7 +517,7 @@ class StageView extends StatelessWidget {
               !s.rolling && s.lastRoundDone && walk.still
                   ? t('final')
                   : _roundText,
-              style: _title.copyWith(fontSize: 34)),
+              style: _starTitle.copyWith(fontSize: 34)),
           if (!s.rolling &&
               walk.still &&
               !s.lastRoundDone &&
@@ -527,7 +530,7 @@ class StageView extends StatelessWidget {
                         ])} · '}'
                   '${t('nextgame')}: ${t('m_${s.game}')}',
                   overflow: TextOverflow.ellipsis,
-                  style: _body.copyWith(fontSize: 20, color: Vint.red)),
+                  style: _starBody.copyWith(fontSize: 20, color: Space.gold)),
             ),
           ],
         ]),
@@ -623,18 +626,18 @@ class StageView extends StatelessWidget {
     } else if (who != null && (s.rolling || !walk.still)) {
       turn = Row(mainAxisSize: MainAxisSize.min, children: [
         Text(t(waiting ? 'turnof' : 'rolls'),
-            style: _title.copyWith(fontSize: 22)),
+            style: _starTitle.copyWith(fontSize: 22)),
         const SizedBox(width: 10),
         ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 220),
             child: memberChip(who, me: who.id == myId)),
         if (waiting && left() <= 10)
           Text('  ${left().ceil()}',
-              style: _title.copyWith(fontSize: 26, color: Vint.red)),
+              style: _starTitle.copyWith(fontSize: 26, color: Space.pink)),
       ]);
     } else if (s.claim >= 0) {
       turn = Text(t('m_${s.game}'),
-          style: _title.copyWith(fontSize: 30, color: Vint.red));
+          style: _starTitle.copyWith(fontSize: 30, color: Space.gold));
     } else {
       turn = Text(
           s.round <= 1
@@ -642,20 +645,20 @@ class StageView extends StatelessWidget {
               : s.lastRoundDone
                   ? t('final')
                   : '',
-          style: _title.copyWith(fontSize: 26, color: Vint.teams[s.first]));
+          style: _starTitle.copyWith(fontSize: 26, color: _teamGlow[s.first]));
     }
     final Widget below;
     if (waiting) {
       below = _faces();
     } else if (s.over >= 0 && walk.spin <= 0) {
       below = Text('${s.dice[s.over]}:  ${_fill('toofar', [t('t${s.over}')])}',
-          style: _body.copyWith(fontSize: 18, color: Vint.teams[s.over]));
+          style: _starBody.copyWith(fontSize: 18, color: _teamGlow[s.over]));
     } else if (s.claim >= 0 && walk.spin <= 0) {
       // Not before the die stops: it would spoil the surprise.
       below = Text(
           '${s.dice[s.claim]}:  '
           '${_fill('goesto', [t('t${s.claim}'), s.target])}',
-          style: _body.copyWith(fontSize: 18, color: Vint.teams[s.claim]));
+          style: _starBody.copyWith(fontSize: 18, color: _teamGlow[s.claim]));
     } else {
       below = const SizedBox();
     }
@@ -675,11 +678,11 @@ class StageView extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(_roundText,
-                style: _body.copyWith(fontSize: 22, color: Vint.inkSoft)),
+                style: _starBody.copyWith(fontSize: 22, color: Space.moon)),
             const SizedBox(height: 4),
             Text(t('m_${s.game}'),
                 textAlign: TextAlign.center,
-                style: _title.copyWith(fontSize: 64, color: Vint.red)),
+                style: _starTitle.copyWith(fontSize: 64, color: Space.gold)),
             const SizedBox(height: 16),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
@@ -690,11 +693,11 @@ class StageView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 22),
-            Text(t('getready'), style: _title.copyWith(fontSize: 28)),
+            Text(t('getready'), style: _starTitle.copyWith(fontSize: 28)),
             ValueListenableBuilder(
               valueListenable: frame,
               builder: (_, __, ___) => Text('${left().ceil()}',
-                  style: _title.copyWith(fontSize: 96, color: Vint.blue)),
+                  style: _starTitle.copyWith(fontSize: 96, color: Space.aqua)),
             ),
           ]),
         ),
@@ -710,8 +713,8 @@ class StageView extends StatelessWidget {
             SizedBox(
               width: 150,
               child: Text(t('t$team'),
-                  style: _title.copyWith(
-                      fontSize: height * .62, color: Vint.teams[team])),
+                  style: _starTitle.copyWith(
+                      fontSize: height * .62, color: _teamGlow[team])),
             ),
             Expanded(
               child: Align(
@@ -723,7 +726,7 @@ class StageView extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Vint.teams[team],
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Vint.ink, width: 2.5),
+                      border: Border.all(color: _teamGlow[team], width: 2.5),
                     ),
                   ),
                 ),
@@ -733,7 +736,7 @@ class StageView extends StatelessWidget {
               width: 80,
               child: Text('${v.round()}',
                   textAlign: TextAlign.right,
-                  style: _title.copyWith(fontSize: height * .7)),
+                  style: _starTitle.copyWith(fontSize: height * .7)),
             ),
           ]),
         );
@@ -756,7 +759,7 @@ class StageView extends StatelessWidget {
               width: 44,
               child: Text('${i + 1}.',
                   textAlign: TextAlign.right,
-                  style: _title.copyWith(fontSize: 22)),
+                  style: _starTitle.copyWith(fontSize: 22)),
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -775,11 +778,11 @@ class StageView extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(children: [
           Text(t('m_${s.game}'),
-              style: _title.copyWith(fontSize: 44, color: Vint.red)),
+              style: _starTitle.copyWith(fontSize: 44, color: Space.gold)),
           ValueListenableBuilder(
             valueListenable: frame,
-            builder: (_, __, ___) =>
-                Text(clockText(left()), style: _title.copyWith(fontSize: 72)),
+            builder: (_, __, ___) => Text(clockText(left()),
+                style: _starTitle.copyWith(fontSize: 72)),
           ),
           ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),
@@ -802,11 +805,12 @@ class StageView extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(children: [
         Text('${t('results')} · ${t('m_${s.game}')}',
-            textAlign: TextAlign.center, style: _title.copyWith(fontSize: 34)),
+            textAlign: TextAlign.center,
+            style: _starTitle.copyWith(fontSize: 34)),
         const SizedBox(height: 6),
         Text(win == 2 ? t('draw') : _fill('wins', [t('t$win')]),
-            style: _title.copyWith(
-                fontSize: 46, color: win == 2 ? Vint.ink : Vint.teams[win])),
+            style: _starTitle.copyWith(
+                fontSize: 46, color: win == 2 ? Space.star : _teamGlow[win])),
         // Whoever wins the minigame keeps the square it was played for; a
         // draw goes to the team that rolled.
         if (s.claim >= 0)
@@ -816,13 +820,13 @@ class StageView extends StatelessWidget {
                 s.target,
               ]),
               textAlign: TextAlign.center,
-              style: _body.copyWith(
-                  fontSize: 22, color: Vint.teams[win == 2 ? s.claim : win])),
+              style: _starBody.copyWith(
+                  fontSize: 22, color: _teamGlow[win == 2 ? s.claim : win])),
         ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
             child: teamBars(height: 36)),
         Text('(${t('average')} ${t('points')})',
-            style: _body.copyWith(fontSize: 14, color: Vint.inkSoft)),
+            style: _starBody.copyWith(fontSize: 14, color: Space.moon)),
         const SizedBox(height: 10),
         Expanded(
           child: SingleChildScrollView(child: _rankList(s.ranking(), 8)),
@@ -840,8 +844,8 @@ class StageView extends StatelessWidget {
         const SizedBox(height: 8),
         Text(w == 2 ? t('bothwin') : _fill('champions', [t('t$w')]),
             textAlign: TextAlign.center,
-            style: _title.copyWith(
-                fontSize: 56, color: w == 2 ? Vint.ink : Vint.teams[w])),
+            style: _starTitle.copyWith(
+                fontSize: 56, color: w == 2 ? Space.star : _teamGlow[w])),
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var team = 0; team < 2; team++)
@@ -858,7 +862,7 @@ class StageView extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 18),
-        Text(t('best'), style: _title.copyWith(fontSize: 28)),
+        Text(t('best'), style: _starTitle.copyWith(fontSize: 28)),
         const SizedBox(height: 6),
         Expanded(
           child:
@@ -1111,15 +1115,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       Expanded(child: body),
       if (h != null && (client.joined || _watching)) _controls(h),
     ]);
-    return Scaffold(body: _inSpace ? galaxy(page, frame) : sheet(page));
-  }
-
-  /// Before the game starts everything floats in the galaxy.
-  bool get _inSpace {
-    final s = host?.state ?? client.state;
-    return (!client.joined && !_watching) ||
-        s == null ||
-        s.phase == Phase.lobby;
+    // Everything floats in the galaxy: the way in, the board and whatever
+    // comes between one minigame and the next.
+    return Scaffold(body: galaxy(page, frame));
   }
 
   /// In the waiting room, with nothing to run yet: time for the dinosaur.
@@ -1802,85 +1800,92 @@ class _TryScreenState extends State<TryScreen>
     final r = run, game = games[at];
     final mini = r?.me.mini;
     return Scaffold(
-      body: sheet(Column(children: [
-        Container(
-          width: double.infinity,
-          color: Vint.ink,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: ValueListenableBuilder(
-            valueListenable: frame,
-            builder: (_, __, ___) => Row(children: [
-              Text(clockText(r?.me.left ?? 0),
-                  style: _title.copyWith(fontSize: 34, color: Vint.paperLight)),
-              Expanded(
-                child: Text('${at + 1}/${games.length} · ${t('m_$game')}',
-                    key: const Key('trytitle'),
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        _title.copyWith(fontSize: 24, color: Vint.paperLight)),
-              ),
-              Text('${mini?.score ?? 0} ${t('points')}',
-                  style: _title.copyWith(fontSize: 30, color: Vint.mustard)),
-            ]),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Text(
-              [
-                t('h_$game'),
-                if (cpuCount(game) > 0)
-                  t('trycpu').replaceFirst('{}', '${cpuCount(game)}'),
-              ].join('  ·  '),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: _body.copyWith(fontSize: 15)),
-        ),
-        Expanded(
-          child: mini == null || r == null
-              ? const SizedBox()
-              : Stack(fit: StackFit.expand, children: [
-                  RepaintBoundary(
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (e) => r.me.touch('down', e.localPosition),
-                      onPointerMove: (e) => r.me.touch('move', e.localPosition),
-                      onPointerUp: (e) => r.me.touch('up', e.localPosition),
-                      onPointerCancel: (e) => r.me.touch('up', e.localPosition),
-                      onPointerHover: (e) =>
-                          r.me.touch('hover', e.localPosition),
-                      child: CustomPaint(painter: MiniPainter(mini, frame)),
-                    ),
+      body: galaxy(
+          Column(children: [
+            Container(
+              width: double.infinity,
+              color: Vint.ink,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: ValueListenableBuilder(
+                valueListenable: frame,
+                builder: (_, __, ___) => Row(children: [
+                  Text(clockText(r?.me.left ?? 0),
+                      style: _title.copyWith(
+                          fontSize: 34, color: Vint.paperLight)),
+                  Expanded(
+                    child: Text('${at + 1}/${games.length} · ${t('m_$game')}',
+                        key: const Key('trytitle'),
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: _title.copyWith(
+                            fontSize: 24, color: Vint.paperLight)),
                   ),
-                  ValueListenableBuilder(
-                    valueListenable: frame,
-                    builder: (_, __, ___) => r.me.left > 0
-                        ? const SizedBox()
-                        : Container(
-                            color: const Color(0xAA3B2A20),
-                            alignment: Alignment.center,
-                            child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(t('timeup'),
-                                      style: _title.copyWith(
-                                          fontSize: 90,
-                                          color: Vint.paperLight)),
-                                  for (final m in r.host.state.ranking())
-                                    Text('${m.name}: ${m.pts}',
-                                        style: _body.copyWith(
-                                            fontSize: 22,
-                                            color: Vint.paperLight)),
-                                ]),
-                          ),
-                  ),
+                  Text('${mini?.score ?? 0} ${t('points')}',
+                      style:
+                          _title.copyWith(fontSize: 30, color: Vint.mustard)),
                 ]),
-        ),
-        _games(),
-        _bar(),
-      ])),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Text(
+                  [
+                    t('h_$game'),
+                    if (cpuCount(game) > 0)
+                      t('trycpu').replaceFirst('{}', '${cpuCount(game)}'),
+                  ].join('  ·  '),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _starBody.copyWith(fontSize: 15)),
+            ),
+            Expanded(
+              child: mini == null || r == null
+                  ? const SizedBox()
+                  : Stack(fit: StackFit.expand, children: [
+                      RepaintBoundary(
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: (e) =>
+                              r.me.touch('down', e.localPosition),
+                          onPointerMove: (e) =>
+                              r.me.touch('move', e.localPosition),
+                          onPointerUp: (e) => r.me.touch('up', e.localPosition),
+                          onPointerCancel: (e) =>
+                              r.me.touch('up', e.localPosition),
+                          onPointerHover: (e) =>
+                              r.me.touch('hover', e.localPosition),
+                          child: CustomPaint(painter: MiniPainter(mini, frame)),
+                        ),
+                      ),
+                      ValueListenableBuilder(
+                        valueListenable: frame,
+                        builder: (_, __, ___) => r.me.left > 0
+                            ? const SizedBox()
+                            : Container(
+                                color: const Color(0xAA3B2A20),
+                                alignment: Alignment.center,
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(t('timeup'),
+                                          style: _title.copyWith(
+                                              fontSize: 90,
+                                              color: Vint.paperLight)),
+                                      for (final m in r.host.state.ranking())
+                                        Text('${m.name}: ${m.pts}',
+                                            style: _body.copyWith(
+                                                fontSize: 22,
+                                                color: Vint.paperLight)),
+                                    ]),
+                              ),
+                      ),
+                    ]),
+            ),
+            _games(),
+            _bar(),
+          ]),
+          frame),
     );
   }
 

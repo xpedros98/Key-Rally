@@ -245,6 +245,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/minigames_live.dart`, `lib/runner.dart` | El circuit dels dits (un circuit nou cada vegada, amb dues o quatre tecles que s'alternen) i la cursa d'obstacles, on tothom es veu córrer, i el corredor vist d'esquena |
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |
+| `lib/board_space.dart` | El taulell a l'espai: cada casella és un planeta en una òrbita de llum, de la Terra fins al sol. Amb `spaceBoard = false` a `lib/board.dart` torna el prat de `board_scene.dart` |
 | `lib/minigames_blocks.dart` | Blocs que cauen |
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |
