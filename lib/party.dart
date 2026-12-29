@@ -38,7 +38,7 @@ const sceneGames = <String, Set<String>>{
   },
   'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans', 'dodge'},
   'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
-  'andes': {'maze', 'pairs', 'dance', 'blocks', 'alike', 'thieves'},
+  'andes': {'density', 'maze', 'pairs', 'dance', 'blocks', 'alike', 'thieves'},
   'volcano': {'smash', 'stop', 'wall', 'bomb', 'tug', 'memory'},
 };
 
@@ -77,7 +77,7 @@ const resultsSeconds = 9.0, boardSeconds = 4.0;
 const firstGame = 'sea';
 
 /// Minigames that last less than the others, in seconds at most.
-const shortGames = {'quiz': 75.0, 'stop': 46.0};
+const shortGames = {'quiz': 60.0, 'stop': 46.0};
 
 /// Extra seconds for the 13-year-olds in the minigames where their level
 /// takes longer: in Battleships their sea is bigger.
@@ -85,7 +85,7 @@ const olderExtra = {'sea': 45.0};
 
 /// Extra seconds for everyone in the minigames that open with something
 /// to do before the game itself: in Battleships, placing the fleet.
-const extraSeconds = {'sea': 35.0};
+const extraSeconds = {'sea': 35.0, 'density': 45.0};
 
 /// Extra seconds for the younger ones, who aim and type more slowly.
 const youngerExtra = {'sea': 40.0};

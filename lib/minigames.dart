@@ -11,6 +11,7 @@ import 'minigames_blocks.dart';
 import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
+import 'minigames_density.dart';
 import 'minigames_park.dart';
 import 'minigames_smash.dart';
 import 'minigames_water.dart';
@@ -281,6 +282,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   ...waterMinis,
   'park': ParkMini.new,
   'smash': SmashMini.new,
+  'density': DensityMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -311,7 +313,7 @@ MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
 /// are played on the keyboard alone, and most are there to practise it.
 const mouseGames = {
   'friend', 'stop', 'sea', 'draw', 'alike', 'thieves', //
-  'snake', 'labels', 'cans', 'feather', 'water', 'smash',
+  'snake', 'labels', 'cans', 'feather', 'water', 'smash', 'density',
 };
 
 /// 1. The typing race: every right letter moves you along the road.

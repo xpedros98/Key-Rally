@@ -336,9 +336,9 @@ class SmashMini extends MiniGame {
         }
       case 9:
         c.drawLine(o + const Offset(-10, 10), o + const Offset(6, -6),
-            _s(const Color(0xFF8E99A3), 6));
+            _s(const Color(0xFF2F7D3B), 6));
         c.drawArc(Rect.fromCircle(center: o + const Offset(8, -8), radius: 7),
-            -.4, 4.4, false, _s(const Color(0xFF8E99A3), 5));
+            -.4, 4.4, false, _s(const Color(0xFF2F7D3B), 5));
     }
   }
 
