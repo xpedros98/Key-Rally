@@ -29,11 +29,13 @@ Català → Español → English.
 1. **El mestre** obre `https://<usuari>.github.io/<repositori>/admin`, hi
    posa la clau i veu l'adreça que han d'obrir els alumnes.
 2. **Els alumnes** obren `https://<usuari>.github.io/<repositori>/`,
-   escriuen el nom, trien personatge, vehicle i color i premen **Entra!**.
-   Es queden a la sala d'espera, on veuen qui més hi ha i, mentrestant,
-   fan saltar un dinosaure astronauta per la lluna amb la barra d'espai.
-3. El mestre tria el màxim de rondes, els minuts per minijoc i el nivell
-   (9 o 13 anys) i prem **Comença la partida**.
+   escriuen el nom, diuen **quants anys tenen**, trien personatge, vehicle
+   i color i premen **Entra!**. Es queden a la sala d'espera, on veuen qui
+   més hi ha i, mentrestant, fan saltar un dinosaure astronauta per la
+   lluna amb la barra d'espai.
+3. El mestre tria el màxim de rondes (de 5 en 5) i els minuts per minijoc
+   i prem **Comença la partida**. El nivell no es tria: surt de l'edat de
+   cada alumne.
 4. Surten **dos equips** fets a l'atzar, tan igualats com es pugui. El
    mestre els pot tornar a barrejar.
 5. El taulell dona la benvinguda i mostra la tecla Enter: quan tothom l'ha
@@ -72,10 +74,11 @@ vol dirigir, prem **Només dirigir la partida**.
 
 ## El taulell
 
-Un prat amb un camí de 40 pedres, de la SORTIDA a la META, i tres rodes de
-fusta que giren. Les peces són personatges del joc: el barret de copa per a
-l'equip vermell i la tetera per a l'equip blau. Cada pedra té un minijoc.
-A cada ronda:
+Un camí de 40 planetes a l'espai, de la Terra (SORTIDA) fins a un sol
+daurat (META), amb la galàxia que passa per darrere, uns planetes que es
+balancegen a poc a poc i un astronauta que hi volta (i que contesta si el
+cliquen). Cada equip hi surt sencer: tots els seus jugadors, petits, saltant
+en fila d'un planeta a l'altre. Cada planeta té un minijoc. A cada ronda:
 
 - tira el dau (de l'1 al 6) un jugador de l'equip a qui toca; els equips
   tiren un cop cadascun, i dins de cada equip tothom tira un cop abans que
@@ -87,9 +90,10 @@ A cada ronda:
   tirat, s'hi queda; si perd, torna on era i l'altre equip salta a la
   casella (si la té més endavant que la seva). Un empat és per a qui ha
   tirat;
-- a la META només s'hi arriba amb el **número exacte**: si el dau es passa,
-  l'equip es queda on és i tira l'altre. Un cop a la META, encara cal
-  guanyar-hi el minijoc;
+- a la META només s'hi queda qui treu el **número exacte**: si el dau es
+  passa, l'equip arriba a la META i torna enrere el que li sobra, i juga el
+  minijoc de la casella on cau. Un cop a la META, encara cal guanyar-hi el
+  minijoc;
 - una casella on ja s'ha jugat rep un minijoc nou, de manera que no se'n
   repeteix cap mentre en quedin d'altres.
 
@@ -103,33 +107,59 @@ jugadors, de manera que tenir un jugador més no dona avantatge.
 
 ## Els minijocs
 
-A cada ronda, la casella on s'atura l'últim peó decideix el minijoc, de
-manera que cada partida en juga uns de diferents i en un ordre diferent,
-sense repetir-ne mentre en quedin d'altres. La majoria es
-juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
-13 anys.
+A cada ronda, la casella on s'atura l'equip decideix el minijoc, de manera
+que cada partida en juga uns de diferents i en un ordre diferent, sense
+repetir-ne mentre en quedin d'altres. La majoria es juguen amb el teclat i
+uns quants amb el ratolí.
+
+Tots tenen **dos nivells**, fàcil i difícil. Als que cadascú juga a la seva
+pantalla, cada alumne juga al nivell de la seva edat: fàcil fins als 10
+anys, difícil a partir dels 11 (`easyUpTo` a `lib/party.dart`). Als de tota
+la classe mana el més petit de la sala: si hi ha algú de 10 anys o menys,
+es juguen en fàcil.
+
+Des de la sala d'espera, el mestre pot repassar-los tots amb el botó
+**Prova els jocs**: un per un, només al seu ordinador, amb jugadors de
+l'ordinador als jocs de grup.
 
 ### Cadascú a la seva pantalla
 
 | Minijoc | Com es juga |
 | --- | --- |
-| Cursa de teclat | Escriu les paraules; cada lletra correcta et fa avançar. Espai: turbo |
-| Càlcul llampec | Escriu el resultat de cada operació |
-| Pluja de lletres | Prem cada lletra abans que caigui: les que cauen esquitxen i van omplint la pantalla d'aigua |
-| Salta troncs | Espai per saltar. Els altres hi corren al teu costat com a fantasmes: davant si tenen més punts, darrere si en tenen menys |
+| Càlcul llampec | Un camí de pedres: cada resultat és on comença l'operació següent. El teu personatge salta de pedra en pedra, i la pedra on ets i l'operació que toca es veuen ben destacades |
+| Pluja de lletres | Prem cada lletra abans que caigui. Comença amb les mans sobre el teclat i només dues lletres (F i J), i n'hi va afegint; les que cauen omplen la pantalla d'aigua |
+| Salta troncs | Espai per saltar. Als de 13 anys hi ha també basses, fustes penjades, piles de troncs i ocells (↓ per ajupir-se). Els altres hi corren al teu costat com a fantasmes |
 | La pagoda | Espai quan el pis és just a sobre: no té sostre, puja tant com aguanti |
-| Memòria de fletxes | Repeteix la seqüència amb les fletxes |
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |
 | Lletres barrejades | Escriu la paraula amagada |
 | Pregunta ràpida | Preguntes de nou temes amb quatre respostes: tria amb 1, 2, 3 o 4. Com més ràpid, més punts, i les ratxes d'encerts en donen més |
+| Omple els buits | Un dibuix sense noms (el cos, la cara, els òrgans, el món, els punts cardinals): tria amb 1–4 el nom de la part que s'assenyala |
+| Quants n'hi ha? | Compta el que es mou pel cel abans que desaparegui i escriu quants n'hi havia: en respondre, queden encerclats i numerats, en verd o en vermell |
+| Fanals de colors | De quin color està pintada la paraula? Tots els fanals pengen d'una corda i cada opció és del color que representa. Prem 1, 2, 3 o 4 |
+| El laberint del sol | Porta el teu personatge fins al sol amb les fletxes; els altres es veuen com a fantasmes pel camí. Cada laberint nou canvia de colors |
+| Snake | Menja les lletres d'una paraula en ordre. La barra de la vora regula la velocitat amb el ratolí, i la fletxa del sentit en què ja va fa un esprint |
+| Parelles | Gira cartes i troba les parelles |
+| La lletra perduda | Quina lletra falta a la paraula? |
+| Aparca el cotxe | Un pàrquing vist des de dalt: porta el cotxe a la plaça verda i atura'l recte. ↑ accelera, ↓ frena i fa marxa enrere, ← → gira, Espai frena |
+| El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. La tecla R, o el botó, torna a començar el nivell |
+| Tir a les llaunes | Clica les llaunes que cauen: surten disparades. Les daurades valen més; les bombes resten |
+| La ploma | Que no caigui: mou la manxa amb ← → o el ratolí i prem-la amb Espai per bufar |
+| Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi. A cada company trobat canvia l'escenari (parc, platja, neu, fira de nit) i com es mou la gent |
+| Para el rellotge | El rellotge es desenfoca i s'amaga: compta mentalment i prem Espai al segon que et demanen. Són tres rondes |
 
-| Blocs que cauen | Encaixa les peces de fusta: cada fila plena desapareix. ← → mou, ↑ gira, ↓ baixa, Espai deixa caure |
-| Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi |
-| Para el rellotge | El rellotge s'amaga: compta mentalment i prem Espai al segon que et demanen |
+Tothom rep exactament el mateix joc (les mateixes operacions, paraules i
+obstacles), perquè la partida sigui justa. Segons el minijoc, dura més o
+menys: «Para el rellotge» i les preguntes són més curts.
 
-N'hi ha vuit més a `lib/minigames_extra.dart`. Tothom rep exactament el
-mateix joc (les mateixes operacions, paraules i obstacles), perquè la
-partida sigui justa.
+Aquests segueixen al programa però ja no surten al taulell (`retired` a
+`lib/party.dart`): Lladres de tresors, La dansa del sol, Memòria de
+fletxes, La bomba calenta, Estira la corda, Pensem igual? i Blocs que cauen
+(l'individual).
+
+**Teclat o ratolí.** La majoria de minijocs són per practicar el teclat. Si
+algú clica dues vegades seguides amb el ratolí en un d'aquests, surt un
+avís: «Aquest joc és amb el teclat, no amb el ratolí!». Els que sí que fan
+servir el ratolí són a `mouseGames`, a `lib/minigames.dart`.
 
 ### Les preguntes
 
@@ -154,15 +184,12 @@ les seves jugades i les regles s'apliquen a la pàgina del mestre
 
 | Minijoc | Com es juga | Jugadors |
 | --- | --- | --- |
-| La bomba calenta | Escriviu paraules entre tots per llançar la bomba a l'altre equip abans que exploti | 2 |
-| Estira la corda | Premeu ← i → al ritme, tots alhora | 2 |
-| Tocat i enfonsat | Ataqueu junts el mar de l'altre equip: escriu la casella, com B4, o clica-hi | 2 |
+| Tocat i enfonsat | Primer cada jugador col·loca un vaixell al mar de l'equip; després ataqueu el mar de l'altre escrivint la casella, com B4. El ratolí diu el nom de la casella però no dispara. Als de 9 anys el mar va de la A a la F. És sempre el primer minijoc del taulell | 2 |
 | Blocs en equip | Tot l'equip omple la mateixa caixa: cadascú hi mou la seva peça alhora i les files són de tots | 2 |
-| Lladres de tresors | Tria un cofre en secret; si dos o més trieu el mateix, us repartiu el tresor | 3 |
-| Pensem igual? | Tria el que creus que triarà la majoria del teu equip, sense parlar | 4 |
-| Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és | 4 |
-| Circuit dels dits | Tots al mateix circuit, nou cada vegada: dues o quatre tecles que s'alternen, amb les mans al teclat a la vista | 2 |
-| Cursa d'obstacles | Corres cap al fons de la pantalla per una pista al cel: ← → canvia de carril, Espai salta, ↓ ajup-te. Hi ha blocs, murs, barres, forats i pèndols, i els altres hi corren com a fantasmes | 1 |
+| Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és. Cada torn comença dient si dibuixes o endevines, no es para entre dibuixos i al final surt una galeria amb tots | 4 |
+| Cursa de teclat | Tots al mateix circuit vist des de dalt, nou cada vegada, que envolta la paraula i les mans sobre el teclat: escriu paraules per fer voltes i mira on van els altres | 1 |
+| Circuit dels dits | El mateix circuit, però amb dues o quatre tecles que s'alternen i les mans al teclat a la vista. Un error fa girar el cotxe; deu encerts seguits donen una empenta | 2 |
+| Cursa d'obstacles | Llisques cap al fons de la pantalla per una pista al cel amb una càpsula del teu color i la teva cara: ← → canvia de carril (la pista s'inclina), Espai salta, ↓ s'aixafa. Hi ha blocs, murs, barres, forats i pèndols, i els altres hi van com a fantasmes | 1 |
 
 ## Com s'executa i es publica
 
@@ -221,7 +248,9 @@ bé per a una classe, no per a una competició seriosa.
 | Caselles del taulell i caselles especials | `boardSquares` i `squareKind` a `lib/party.dart` |
 | Quant avança cada equip i qui es queda la casella | `roll` i `_settle` a `lib/party.dart` |
 | Quant duren els resultats i el taulell abans de seguir sols | `resultsSeconds` i `boardSeconds` a `lib/party.dart` |
-| Minijocs que duren menys que els altres | `shortGames` a `lib/party.dart` |
+| Minijocs que duren menys o més que els altres | `shortGames`, `extraSeconds` i `olderExtra` a `lib/party.dart` |
+| Fins a quina edat es juga en fàcil | `easyUpTo` a `lib/party.dart` |
+| Minijocs que no surten al taulell | `retired` a `lib/party.dart` |
 | El minijoc que obre sempre el taulell (ara «Tocat i enfonsat») | `firstGame` a `lib/party.dart`; buit perquè no n'hi hagi cap |
 | Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
 | Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
@@ -240,10 +269,15 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/main.dart` | Les pantalles: entrada, sala d'espera, equips, taulell, resultats i els controls del mestre |
 | `lib/party.dart` | Les regles de la partida: sala, equips, rondes, taulell, i com es parlen el mestre i els alumnes |
 | `lib/party_supabase.dart` | L'enllaç amb Supabase Realtime |
-| `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i les peces, i el prat amb les rodes de fusta |
+| `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i els equips que hi salten, i el prat d'abans amb les rodes de fusta |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
-| `lib/minigames_live.dart`, `lib/runner.dart` | El circuit dels dits (un circuit nou cada vegada, amb dues o quatre tecles que s'alternen) i la cursa d'obstacles, on tothom es veu córrer, i el corredor vist d'esquena |
+| `lib/minigames_live.dart` | Els jocs on tothom es veu avançar: el circuit (amb paraules o amb exercicis de dits) i la cursa d'obstacles |
+| `lib/minigames_labels.dart` | «Omple els buits»: els dibuixos, on va cada nom i els noms en cada idioma |
+| `lib/minigames_air.dart` | «Tir a les llaunes» i «La ploma» |
+| `lib/minigames_park.dart` | «Aparca el cotxe» |
+| `lib/minigames_water.dart` | «El cubell d'aigua» |
+| `lib/runner.dart` | Un corredor vist d'esquena que ja no es fa servir |
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |
 | `lib/board_space.dart` | El taulell a l'espai: cada casella és un planeta en una òrbita de llum, de la Terra fins al sol. Amb `spaceBoard = false` a `lib/board.dart` torna el prat de `board_scene.dart` |
@@ -252,12 +286,12 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |
 | `lib/party_strings.dart` | Els textos del joc de taulell |
-| `lib/game.dart`, `lib/painter.dart` | La cursa de teclat (ara un minijoc) i els animals |
+| `lib/game.dart`, `lib/painter.dart` | La cursa de teclat antiga, en una sola carretera, i els animals |
 | `lib/characters.dart` | Els personatges que són objectes (barret, bota, tetera, robot, cactus, tren) i els estils de dibuix |
 | `lib/welcome.dart` | La benvinguda al taulell i el dibuix de la tecla Enter |
 | `lib/space.dart` | La galàxia de les primeres pantalles i el dinosaure de la sala d'espera |
 | `lib/lessons.dart`, `lib/words.dart` | Operacions de mates i llistes de paraules |
-| `lib/settings.dart` | El que es desa a cada ordinador: nom, personatge, idioma |
+| `lib/settings.dart` | El que es desa a cada ordinador: nom, edat, personatge, idioma |
 | `tool/preview_party.dart` | Una partida de prova amb robots |
 | `test/` | Proves de la partida, dels minijocs i de la cursa |
 

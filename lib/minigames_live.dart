@@ -177,13 +177,18 @@ mixin _Others on GroupMini {
 /// A circuit seen from above: a closed loop with a few bends, different for
 /// every [seed] and the same for everyone who gets that seed. The points
 /// go round it once, inside a square from -1 to 1.
-List<Offset> circuitShape(int seed, {int points = 240}) {
+List<Offset> circuitShape(int seed, {int points = 240, bool calm = false}) {
   final r = math.Random(seed);
   // A circle whose radius swells and shrinks two, three and five times a
   // lap. It never crosses itself, and never comes close to.
-  final a2 = .10 + r.nextDouble() * .10, p2 = r.nextDouble() * math.pi * 2;
-  final a3 = .09 + r.nextDouble() * .10, p3 = r.nextDouble() * math.pi * 2;
-  final a5 = .02 + r.nextDouble() * .04, p5 = r.nextDouble() * math.pi * 2;
+  // A [calm] one bends less, and leaves more room in the middle.
+  final k = calm ? .45 : 1.0;
+  final a2 = (.10 + r.nextDouble() * .10) * k,
+      p2 = r.nextDouble() * math.pi * 2;
+  final a3 = (.09 + r.nextDouble() * .10) * k,
+      p3 = r.nextDouble() * math.pi * 2;
+  final a5 = (.02 + r.nextDouble() * .04) * k,
+      p5 = r.nextDouble() * math.pi * 2;
   final back = r.nextBool() ? 1.0 : -1.0; // which way round
   final raw = [
     for (var i = 0; i < points; i++)
@@ -275,7 +280,7 @@ String fingerDrill(math.Random r, String keys, {int groups = 4}) {
 /// what counts is having each finger on its key.
 class RaceMini extends GroupMini with _Others {
   RaceMini(super.seed, super.ctx, {this.words = false})
-      : shape = circuitShape(seed) {
+      : shape = circuitShape(seed, calm: words) {
     stages = fingerStages(ctx.older, ctx.lang);
     _more();
   }
@@ -409,9 +414,13 @@ class RaceMini extends GroupMini with _Others {
     _track?.dispose();
     _trackW = w;
     final split = w > 620;
-    _field = split
-        ? Rect.fromLTWH(0, 0, w * .57, MiniGame.high)
-        : Rect.fromLTWH(0, 0, w, 250);
+    // With words, the circuit goes right round the sheet and the word and
+    // the hands sit inside it.
+    _field = words && split
+        ? Rect.fromLTWH(0, 0, w, MiniGame.high)
+        : split
+            ? Rect.fromLTWH(0, 0, w * .57, MiniGame.high)
+            : Rect.fromLTWH(0, 0, w, 250);
     _wide = (_field.shortestSide * .085).clamp(16.0, 34.0);
     final in_ = _field.deflate(_wide * .5 + 22);
     _road = [
@@ -613,25 +622,46 @@ class RaceMini extends GroupMini with _Others {
     final mid = _field.center;
     // (On a narrow screen the list would not fit inside the loop.)
     final rows = split ? math.min(4, seen.length + 1) : 0;
-    label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
-        mid - Offset(0, rows * 15 + 20), 24, Vint.paperLight);
-    if (split) ranking(c, mid.dx - 89, mid.dy - rows * 15);
-    if (_lapFlash > 0) {
-      label(c, ctx.t('racelapdone'), mid + Offset(0, rows * 15 + 26), 26,
-          Vint.mustard.withAlpha((255 * math.min(1, _lapFlash)).round()));
+    // The word and the hands are in the middle: the lap and the list go
+    // to the corners.
+    final ring = words && split;
+    if (ring) {
+      label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
+          Offset(w - 70, 22), 24, Vint.paperLight);
+      ranking(c, 8, 8);
+      if (_lapFlash > 0) {
+        label(c, ctx.t('racelapdone'), Offset(w - 90, 50), 22,
+            Vint.mustard.withAlpha((255 * math.min(1, _lapFlash)).round()));
+      }
+    } else {
+      label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
+          mid - Offset(0, rows * 15 + 20), 24, Vint.paperLight);
+      if (split) ranking(c, mid.dx - 89, mid.dy - rows * 15);
+      if (_lapFlash > 0) {
+        label(c, ctx.t('racelapdone'), mid + Offset(0, rows * 15 + 26), 26,
+            Vint.mustard.withAlpha((255 * math.min(1, _lapFlash)).round()));
+      }
     }
 
     // The fingers' side: the keys of this stretch, the letters to come and
     // the hands on the keyboard.
-    final area = split
-        ? Rect.fromLTWH(_field.right, 0, w - _field.right, MiniGame.high)
-        : Rect.fromLTWH(0, _field.bottom, w, MiniGame.high - _field.bottom);
-    card(c, area.deflate(8), Vint.paperLight, radius: 14);
+    final area = ring
+        ? Rect.fromCenter(
+            center: mid, width: math.min(w * .44, 440), height: 266)
+        : split
+            ? Rect.fromLTWH(_field.right, 0, w - _field.right, MiniGame.high)
+            : Rect.fromLTWH(0, _field.bottom, w, MiniGame.high - _field.bottom);
+    if (ring) {
+      c.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(18)),
+          Paint()..color = const Color(0xE6FBF1DA));
+    } else {
+      card(c, area.deflate(8), Vint.paperLight, radius: 14);
+    }
     final x = area.center.dx, max = area.width - 40;
-    var y = area.top + 22;
+    var y = area.top + (ring ? 2 : 22);
     final now = currentLetter, ks = keys.split('');
     final size = math.min(58.0, (max - (ks.length - 1) * 10) / ks.length);
-    if (split) {
+    if (split && !ring) {
       label(c, ctx.t('racekeys'), Offset(x, y + 4), 18, Vint.inkSoft,
           font: 'Rubik', weight: FontWeight.w600);
       y += 24;
@@ -660,9 +690,9 @@ class RaceMini extends GroupMini with _Others {
       )..layout();
       final k = math.min(1.0, (max - 30) / tp.width);
       final box = Rect.fromCenter(
-          center: Offset(x, y + 44),
+          center: Offset(x, y + (ring ? 38 : 44)),
           width: math.min(max, tp.width * k + 60),
-          height: 76);
+          height: ring ? 62 : 76);
       card(c, box, Colors.white, radius: 14);
       c.save();
       c.translate(box.center.dx, box.center.dy);
@@ -670,7 +700,7 @@ class RaceMini extends GroupMini with _Others {
       tp.paint(c, Offset(-tp.width / 2, -tp.height / 2));
       c.restore();
       tp.dispose();
-      y += 104;
+      y += ring ? 82 : 104;
     } else {
       for (var i = 0; i < ks.length; i++) {
         final on = ks[i] == now;
@@ -753,23 +783,26 @@ class RaceMini extends GroupMini with _Others {
         : _boost > 0
             ? ctx.t('racepush')
             : '${ctx.t('racenext')} ${nextKeys.toUpperCase().split('').join(' ')}';
-    label(
-        c,
-        note,
-        Offset(x, y + 4),
-        17,
-        stall > 0
-            ? Vint.red
-            : _boost > 0
-                ? Vint.mustard
-                : Vint.inkSoft,
-        font: 'Rubik',
-        weight: FontWeight.w600);
-    y += 20;
+    // (Inside the circuit there is no room for it: the hands get it.)
+    if (!ring) {
+      label(
+          c,
+          note,
+          Offset(x, y + 4),
+          17,
+          stall > 0
+              ? Vint.red
+              : _boost > 0
+                  ? Vint.mustard
+                  : Vint.inkSoft,
+          font: 'Rubik',
+          weight: FontWeight.w600);
+      y += 20;
+    }
 
     // The keyboard, with a hand on it: the keys of this stretch in their
     // fingers' colours and the one to press ringed.
-    final room = area.bottom - 14 - y;
+    final room = area.bottom - (ring ? 6 : 14) - y;
     if (room > 70) {
       final gw = math.min(max, room * 10.6 / 6.3);
       c.save();
@@ -1093,15 +1126,15 @@ class CourseMini extends GroupMini with _Others {
     }
   }
 
-  /// A ball resting on [feet], [unit] pixels to the metre, with stripes
-  /// that go round as it rolls.
-  void _ball(Canvas c, Offset feet, double unit, Color colour,
-      {double roll = 0,
-      bool flat = false,
+  /// The player on the track: a little round craft that glides, in their
+  /// colour and with their face on it. Nothing on it spins or flickers.
+  void _ball(Canvas c, Offset feet, double unit, Look look,
+      {bool flat = false,
       bool hurt = false,
       double stretch = 0,
       double alpha = 1}) {
     final r = unit * .42;
+    final colour = look.scooter;
     Color a(Color x) => x.withAlpha((x.a * 255 * alpha).round());
     final base =
         hurt ? Color.lerp(colour, const Color(0xFFE0483A), .6)! : colour;
@@ -1109,7 +1142,6 @@ class CourseMini extends GroupMini with _Others {
     c.translate(feet.dx, feet.dy);
     c.scale(flat ? 1.3 : 1 - stretch * .5, flat ? .55 : 1 + stretch);
     final mid = Offset(0, -r);
-    final all = Rect.fromCircle(center: mid, radius: r);
     c.drawCircle(
         mid,
         r,
@@ -1117,28 +1149,12 @@ class CourseMini extends GroupMini with _Others {
           ..shader = RadialGradient(
             center: const Alignment(-.35, -.45),
             colors: [
-              a(Color.lerp(base, Colors.white, .55)!),
+              a(Color.lerp(base, Colors.white, .5)!),
               a(base),
-              a(Color.lerp(base, Vint.ink, .5)!)
+              a(Color.lerp(base, Vint.ink, .4)!)
             ],
-            stops: const [0, .55, 1],
-          ).createShader(all));
-    // Three stripes round it, coming over the top towards you.
-    c.save();
-    c.clipPath(Path()..addOval(all));
-    for (var i = 0; i < 3; i++) {
-      final f = (roll * .38 + i / 3) % 1.0;
-      final yy = mid.dy - r * math.cos(f * math.pi);
-      final wide = r * 2 * math.sin(f * math.pi);
-      c.drawOval(
-          Rect.fromCenter(
-              center: Offset(0, yy), width: wide, height: r * .2 + wide * .06),
-          Paint()
-            ..color = a(Colors.white.withAlpha(150))
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = r * .11);
-    }
-    c.restore();
+            stops: const [0, .6, 1],
+          ).createShader(Rect.fromCircle(center: mid, radius: r)));
     c.drawCircle(
         mid,
         r,
@@ -1146,8 +1162,17 @@ class CourseMini extends GroupMini with _Others {
           ..color = a(Vint.ink)
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.5, r * .07));
-    c.drawCircle(mid + Offset(-r * .36, -r * .42), r * .16,
-        Paint()..color = a(const Color(0xCCFFFFFF)));
+    // The face, in a round window.
+    final q = r * .62;
+    c.drawCircle(mid, q + r * .06, Paint()..color = a(Vint.ink));
+    c.drawCircle(mid, q, Paint()..color = a(Vint.paperLight));
+    if (alpha > .9) {
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: mid, radius: q)));
+      c.translate(mid.dx - q * 1.2, mid.dy - q);
+      FaceIcon(look).paint(c, Size(q * 2.4, q * 2));
+      c.restore();
+    }
     c.restore();
   }
 
@@ -1270,8 +1295,8 @@ class CourseMini extends GroupMini with _Others {
         if (m == null) continue;
         final lx = lanes[id.codeUnits.fold<int>(3, (a, b) => a * 7 + b) % 3];
         final feet = _at(lx * .9 + .35, 0, gz);
-        _ball(c, feet, _unit * _s(gz), lookOf(m.look, m.color, m.ride).scooter,
-            roll: dist + gz, alpha: .55);
+        _ball(c, feet, _unit * _s(gz), lookOf(m.look, m.color, m.ride),
+            alpha: .55);
         if (gz < 30) {
           label(c, m.name, feet - Offset(0, 1.75 * _unit * _s(gz)),
               math.max(10, 20 * _s(gz) + 6), Vint.teams[m.team.clamp(0, 1)],
@@ -1303,10 +1328,9 @@ class CourseMini extends GroupMini with _Others {
                   const Color(0xFFFFFFFF).withAlpha((170 * (1 - f)).round()));
       }
     }
-    // The player is a ball that rolls along: it bounces for a jump, goes
-    // flat to duck and turns red for a moment after a knock.
-    _ball(c, feet, _unit, ctx.look.scooter,
-        roll: dist,
+    // The player glides along: up for a jump, flat to duck, red for a
+    // moment after a knock.
+    _ball(c, feet, _unit, ctx.look,
         flat: duck > 0 && y == 0,
         hurt: stumble > .45,
         stretch: (vy * .012).clamp(-.12, .16));

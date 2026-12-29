@@ -99,6 +99,11 @@ class FriendMini extends MiniGame {
 
   Look get look => crowd[wanted].look;
 
+  /// Where they all are this time, and what they are up to there: the
+  /// park, the beach, the snow or the fair at night. It changes with every
+  /// friend found.
+  int get place => found % 4;
+
   void _next() {
     final all = allLooks.keys.toList();
     Look any() => lookOf(
@@ -148,7 +153,17 @@ class FriendMini extends MiniGame {
     _miss = math.max(0, _miss - dt);
     for (var i = 0; i < crowd.length; i++) {
       final o = crowd[i];
-      var x = o.x + o.vx * dt, y = o.y + o.vy * dt;
+      if (place == 2) {
+        // On the ice everyone slides the same way and comes round again.
+        final x = (o.x + o.vx.abs() * 1.7 * dt + .04) % 1.08 - .04;
+        crowd[i] = (look: o.look, x: x, y: o.y, vx: o.vx.abs(), vy: 0);
+        continue;
+      }
+      // At the fair they keep changing their minds; on the beach they
+      // hardly move from their spot.
+      final lazy = place == 1 ? .35 : 1.0;
+      final turn = place == 3 && math.sin(clock * 1.3 + i * 2.1) < 0 ? -1 : 1;
+      var x = o.x + o.vx * turn * lazy * dt, y = o.y + o.vy * lazy * dt;
       var vx = o.vx, vy = o.vy;
       if (x < .05 || x > .95) {
         vx = x < .05 ? vx.abs() : -vx.abs();
@@ -163,6 +178,79 @@ class FriendMini extends MiniGame {
   }
 
   Offset _middle(Walker o) => Offset(o.x * _w, o.y - 70 * _size);
+
+  /// The ground and the sky of wherever they are now, over the park.
+  void _place(Canvas c, double w) {
+    const top = 122.0, h = MiniGame.high;
+    Paint p(Color x) => Paint()..color = x;
+    switch (place) {
+      case 1: // the beach: sea, sand, parasols
+        c.drawRect(Rect.fromLTWH(0, 0, w, top), p(const Color(0xFFBFE6F7)));
+        c.drawRect(Rect.fromLTWH(0, top, w, 46), p(const Color(0xFF4FA9C9)));
+        for (var x = 0.0; x < w; x += 46) {
+          c.drawArc(
+              Rect.fromLTWH(x + math.sin(clock + x) * 4, top + 30, 46, 22),
+              math.pi,
+              math.pi,
+              false,
+              Paint()
+                ..color = Colors.white
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3);
+        }
+        c.drawRect(Rect.fromLTWH(0, top + 46, w, h - top - 46),
+            p(const Color(0xFFF2DDA4)));
+        for (var i = 0; i < 6; i++) {
+          final at = Offset(w * (.08 + i * .17), top + 74 + (i % 2) * 14);
+          c.drawLine(
+              at,
+              at + const Offset(0, 40),
+              Paint()
+                ..color = Vint.ink
+                ..strokeWidth = 3);
+          c.drawArc(
+              Rect.fromCenter(center: at, width: 76, height: 50),
+              math.pi,
+              math.pi,
+              true,
+              p(const [Vint.red, Vint.blue, Vint.mustard][i % 3]));
+        }
+      case 2: // the snow: white ground, firs, flakes coming down
+        c.drawRect(Rect.fromLTWH(0, 0, w, top), p(const Color(0xFFDCEAF4)));
+        c.drawRect(
+            Rect.fromLTWH(0, top, w, h - top), p(const Color(0xFFF4F8FB)));
+        for (var i = 0; i < 9; i++) {
+          final x = w * (.05 + i * .115), y = top + 8.0;
+          for (var k = 0; k < 3; k++) {
+            c.drawPath(
+                Path()
+                  ..moveTo(x, y - 62 + k * 16)
+                  ..lineTo(x - 18 - k * 5, y - 22 + k * 14)
+                  ..lineTo(x + 18 + k * 5, y - 22 + k * 14)
+                  ..close(),
+                p(const Color(0xFF3F7D5A)));
+          }
+        }
+        for (var i = 0; i < 40; i++) {
+          c.drawCircle(
+              Offset((i * 97.0 + math.sin(clock + i) * 20) % w,
+                  (i * 53.0 + clock * (24 + i % 5 * 6)) % h),
+              2.5,
+              p(const Color(0xCCFFFFFF)));
+        }
+      case 3: // the fair at night: a dark sky and strings of lights
+        c.drawRect(Rect.fromLTWH(0, 0, w, top), p(const Color(0xFF1E2450)));
+        c.drawRect(
+            Rect.fromLTWH(0, top, w, h - top), p(const Color(0xFF6B5B7B)));
+        for (var x = 20.0; x < w; x += 34) {
+          final on = ((x / 34).floor() + (clock * 2).floor()).isEven;
+          c.drawCircle(Offset(x, top - 14 + math.sin(x * .03) * 8), 6,
+              p(on ? const Color(0xFFFFE08A) : const Color(0xFFE0705A)));
+        }
+      default:
+        break; // the park, as it is painted
+    }
+  }
 
   @override
   void key(String k) {}
@@ -196,6 +284,7 @@ class FriendMini extends MiniGame {
   void draw(Canvas c, double w) {
     _w = w;
     paintGroupArt('friend', c, w);
+    _place(c, w);
     final order = List.generate(crowd.length, (i) => i)
       ..sort((a, b) => crowd[a].y.compareTo(crowd[b].y));
     for (final i in order) {
@@ -283,6 +372,24 @@ class StopMini extends MiniGame {
   @override
   void draw(Canvas c, double w) {
     paintGroupArt('stop', c, w);
+    // Something quiet going on behind: specks of light that drift up, each
+    // at its own pace, so that nothing here keeps time.
+    for (var i = 0; i < 16; i++) {
+      final seed = i * 37.7;
+      final pace = 7 + (i * 13 % 9);
+      final x = (w * ((i * .618) % 1) + math.sin(clock * .25 + seed) * 26) % w;
+      final y = MiniGame.high -
+          ((clock * pace + seed * 9) % (MiniGame.high + 60)) +
+          30;
+      final r = 7.0 + (i * 5 % 11);
+      final glow = .5 + .5 * math.sin(clock * .5 + seed);
+      c.drawCircle(
+          Offset(x, y),
+          r,
+          Paint()
+            ..color = Vint.mustard.withAlpha((26 + 30 * glow).round())
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    }
     _fit(
         c,
         over
@@ -331,46 +438,6 @@ class StopMini extends MiniGame {
     if (fade > 0) {
       label(c, '?', at, 130 * (.75 + .25 * Curves.easeOutBack.transform(fade)),
           Vint.inkSoft.withAlpha((255 * fade).round()));
-    }
-    if (w > 640) {
-      // Two things to keep time by, for whoever spots them: a hand that
-      // goes round once every two seconds...
-      final small = at - const Offset(236, -10);
-      c.drawCircle(small + const Offset(0, 4), 50, Paint()..color = Vint.ink);
-      c.drawCircle(small, 50, Paint()..color = Vint.paperLight);
-      c.drawCircle(small, 50, _ink(4));
-      for (var i = 0; i < 8; i++) {
-        final d = Offset(math.sin(i * math.pi / 4), -math.cos(i * math.pi / 4));
-        c.drawLine(small + d * 40, small + d * 46, _ink(i.isEven ? 4 : 2));
-      }
-      final turn = clock * math.pi;
-      c.drawLine(small, small + Offset(math.sin(turn), -math.cos(turn)) * 36,
-          _ink(5)..color = Vint.red);
-      c.drawCircle(small, 5, Paint()..color = Vint.ink);
-      label(c, '2 s', small + const Offset(0, 70), 18, Vint.inkSoft,
-          font: 'Rubik');
-      // ...and a metronome that changes side three times a second.
-      final foot = at + const Offset(236, 62);
-      final box = Path()
-        ..moveTo(foot.dx - 40, foot.dy)
-        ..lineTo(foot.dx + 40, foot.dy)
-        ..lineTo(foot.dx + 16, foot.dy - 104)
-        ..lineTo(foot.dx - 16, foot.dy - 104)
-        ..close();
-      c.drawPath(box.shift(const Offset(0, 4)), Paint()..color = Vint.ink);
-      c.drawPath(box, Paint()..color = const Color(0xFFB98B4E));
-      c.drawPath(box, _ink(4));
-      final swing = math.sin(clock * math.pi * 3) * .42;
-      final pivot = foot - const Offset(0, 16);
-      final tip = pivot + Offset(math.sin(swing), -math.cos(swing)) * 96;
-      c.drawLine(pivot, tip, _ink(4));
-      c.drawRect(
-          Rect.fromCenter(
-              center: Offset.lerp(pivot, tip, .62)!, width: 18, height: 12),
-          Paint()..color = Vint.mustard);
-      c.drawCircle(pivot, 5, Paint()..color = Vint.ink);
-      label(c, '3 / s', foot + const Offset(0, 22), 18, Vint.inkSoft,
-          font: 'Rubik');
     }
     if (!stopped) {
       label(c, _say(ctx, 'space'), Offset(w / 2, 412), 32,
@@ -1238,8 +1305,9 @@ class SeaMini extends GroupMini {
   /// The enemy's fleet from the side: what is afloat and what has gone down.
   void _fleet(Canvas c, dynamic afloat, Offset at, double max) {
     if (afloat is! List) return;
-    final all = size == 10 ? const [5, 4, 3, 3, 2, 2] : const [4, 3, 3, 2, 2];
+    // The fleets are placed by hand now, so only what is afloat is known.
     final left = [for (final s in afloat) (s as num).toInt()];
+    final all = [...left]..sort((a, b) => b.compareTo(a));
     final units = all.fold<double>(0, (a, s) => a + s + .7) - .7;
     final unit = math.min(12.0, max / units);
     var x = at.dx - units * unit / 2;
@@ -1548,19 +1616,20 @@ class SeaMini extends GroupMini {
       }
     }
 
-    // Our own sea, the enemy's fleet and the cannon.
-    final x = wide ? w * .8 : w / 2;
-    final max = wide ? math.min(w * .36, 300.0) : w - 24;
+    // The cannon sits in the middle of the room beside the board, on its
+    // own; our sea is small and out of the way, up in the corner.
+    final x = wide ? (_grid.right + w) / 2 + 4 : w / 2;
+    final max = wide ? math.min(w - _grid.right - 60, 300.0) : w - 24;
     if (wide) {
-      // Small now: it was looked at closely while the ships went in.
-      final own = math.min(max, 132.0);
-      _fit(c, say('oursea'), Offset(x, 16), 22, Vint.teams[team], max);
-      final r = Rect.fromLTWH(x - own / 2, 38, own, own);
+      const own = 112.0;
+      final ox = w - own / 2 - 24;
+      _fit(c, say('oursea'), Offset(ox, 14), 17, Vint.teams[team], own + 30);
+      final r = Rect.fromLTWH(ox - own / 2, 30, own, own);
       paintSeaFrame(c, r);
       _sea(c, r, _seaOf(team), ours: true);
-      _fleet(c, enemy['a'], Offset(x, 206), max);
+      _fleet(c, enemy['a'], Offset(x, 222), max);
       _console(
-          c, Rect.fromCenter(center: Offset(x, 290), width: max, height: 124));
+          c, Rect.fromCenter(center: Offset(x, 300), width: max, height: 124));
     } else if (teach) {
       _console(
           c, Rect.fromCenter(center: Offset(x, 330), width: max, height: 118));

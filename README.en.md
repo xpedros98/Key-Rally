@@ -29,11 +29,13 @@ Català → Español → English.
 1. **The teacher** opens `https://<user>.github.io/<repository>/admin`,
    types the key and sees the address the pupils must open.
 2. **The pupils** open `https://<user>.github.io/<repository>/`, type their
-   name, pick a character, a ride and a colour, and press **Join!**. They
-   wait in the room, where they see who else is there and, meanwhile, make
-   a dinosaur in a space suit jump across a moon with the space bar.
-3. The teacher chooses the most rounds there can be, the minutes per
-   minigame and the level (age 9 or 13) and presses **Start the game**.
+   name, say **how old they are**, pick a character, a ride and a colour,
+   and press **Join!**. They wait in the room, where they see who else is
+   there and, meanwhile, make a dinosaur in a space suit jump across a moon
+   with the space bar.
+3. The teacher chooses the most rounds there can be (in fives) and the
+   minutes per minigame and presses **Start the game**. The level is not
+   chosen: it comes from each pupil's age.
 4. **Two teams** come out at random, as even as the numbers allow. The
    teacher can shuffle them again.
 5. The board says welcome and shows the Enter key: when everyone has pressed
@@ -71,10 +73,11 @@ press **Just run the game**.
 
 ## The board
 
-A meadow with a path of 40 stones, from START to END, and three wooden
-wheels that turn. The pieces are characters of the game: the top hat for the
-red team and the teapot for the blue team. Every stone holds a minigame. In
-each round:
+A path of 40 planets out in space, from the Earth (START) to a golden sun
+(END), with the galaxy drifting behind, planets that sway slowly and an
+astronaut floating about (who answers back when clicked). Each team is on
+it whole: all its players, small, hopping in a line from planet to planet.
+Every planet holds a minigame. In each round:
 
 - a player of the team whose turn it is rolls the die (1 to 6); the teams
   roll once each in turn, and on a team everyone rolls once before anyone
@@ -87,9 +90,10 @@ each round:
   wins, it stays; if it loses, it goes back where it was and the other team
   jumps to the square (if it is ahead of its own). A draw goes to the team
   that rolled;
-- the END is only reached with the **exact number**: if the die goes past
-  it, the team stays where it is and the other one rolls. Once on the END,
-  its minigame still has to be won;
+- only the **exact number** stays on the END: if the die goes past it, the
+  team reaches the END and comes back by what is left over, and plays the
+  minigame of the square it lands on. Once on the END, its minigame still
+  has to be won;
 - a square that has been played gets a new minigame, so none repeats while
   there are others left.
 
@@ -103,31 +107,59 @@ having one more player is no advantage.
 
 ## The minigames
 
-In each round, the square where the last pawn stops decides the minigame,
-so every game plays different ones in a different order, with no repeats
-while there are others left. Most are played with the
-keyboard and a few with the mouse. They have two levels: age 9 and age 13.
+In each round, the square where the team stops decides the minigame, so
+every game plays different ones in a different order, with no repeats while
+there are others left. Most are played with the keyboard and a few with the
+mouse.
+
+They all have **two levels**, easy and hard. In the ones each player plays
+on their own screen, every pupil plays at the level of their own age: easy
+up to 10, hard from 11 (`easyUpTo` in `lib/party.dart`). In the ones for the
+whole class the youngest in the room decides: with anyone of 10 or under,
+they are played at the easy level.
+
+From the waiting room the teacher can go through all of them with the
+**Try the games** button: one by one, on that computer only, with computer
+players in the games played together.
 
 ### Each on their own screen
 
 | Minigame | How to play |
 | --- | --- |
-| Typing race | Type the words; every right letter moves you on. Space: turbo |
-| Lightning sums | Type the answer to each sum |
-| Letter rain | Press each letter before it falls: those that land splash and fill the screen with water |
-| Log jump | Space to jump. The others ride beside you as ghosts: ahead with more points, behind with fewer |
+| Lightning sums | A path of stones: each answer is where the next sum starts. Your character hops from stone to stone, and the stone you are on and the sum to do stand out |
+| Letter rain | Press each letter before it falls. It opens with the hands on the keyboard and only two letters (F and J), and adds more; the ones that land fill the screen with water |
+| Log jump | Space to jump. At 13 there are also ponds, hanging planks, stacks of logs and birds (↓ to duck). The others ride beside you as ghosts |
 | The pagoda | Space when the floor is right above: it has no roof, climb for as long as it holds |
-| Arrow memory | Repeat the sequence with the arrow keys |
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |
 | Jumbled letters | Type the hidden word |
 | Quick question | Questions on nine topics with four answers: pick with 1, 2, 3 or 4. The faster, the more points, and streaks of right answers give more |
+| Fill in the gaps | A picture without its names (the body, the face, the organs, the world, the compass): pick with 1–4 the name of the part pointed at |
+| How many? | Count what moves across the sky before it disappears and type how many there were: on answering, they are ringed and numbered, in green or in red |
+| Colour lanterns | What colour is the word painted in? All the lanterns hang from a rope and each option is the colour it stands for. Press 1, 2, 3 or 4 |
+| The maze of the sun | Take your character to the sun with the arrows; the others show as ghosts along the way. Every new maze changes colours |
+| Snake | Eat the letters of a word in order. The bar at the edge sets the speed with the mouse, and the arrow of the way it is already going makes it dash |
+| Pairs | Turn cards over and find the pairs |
+| The lost letter | Which letter is missing from the word? |
+| Park the car | A car park seen from above: drive to the green bay and stop straight. ↑ speeds up, ↓ brakes and reverses, ← → turn, Space stops |
+| The water bucket | Draw guides with the mouse so the water of the big bucket fills the small one: half of it is enough. The R key, or the button, starts the level again |
+| Tin shooting | Click the tins as they fall: they are blown away. Golden ones are worth more; bombs take points away |
+| The feather | Keep it up: move the bellows with ← → or the mouse and squeeze them with Space to blow |
+| Find your friend | Somebody from the class hides in the crowd: find them and click on them. With each friend found the place changes (park, beach, snow, a fair at night) and so does the way people move |
+| Stop the clock | The clock blurs and hides: count in your head and press Space on the second you are asked for. Three goes |
 
-| Falling blocks | Fit the wooden bricks: every full row is cleared away. ← → move, ↑ turns, ↓ lowers, Space drops |
-| Find your friend | Somebody from the class hides in the crowd: find them and click on them |
-| Stop the clock | The clock hides: count in your head and press Space on the second you are asked for |
+Everyone gets exactly the same game (the same sums, words and obstacles), so
+the game is fair. Some minigames last less than others: Stop the clock and
+the questions are shorter.
 
-There are eight more in `lib/minigames_extra.dart`. Everyone gets exactly
-the same game (the same sums, words and obstacles), so the game is fair.
+These are still in the program but no longer come up on the board
+(`retired` in `lib/party.dart`): Treasure thieves, The sun dance, Arrow
+memory, The hot bomb, Tug of war, Think alike and Falling blocks (the one
+played alone).
+
+**Keyboard or mouse.** Most minigames are there to practise the keyboard.
+Whoever clicks twice in a row with the mouse in one of those gets a notice:
+"This game is played on the keyboard, not with the mouse!". The ones that do
+use the mouse are in `mouseGames`, in `lib/minigames.dart`.
 
 ### The questions
 
@@ -152,15 +184,12 @@ number of players.
 
 | Minigame | How to play | Players |
 | --- | --- | --- |
-| The hot bomb | Type words together to throw the bomb to the other team before it goes off | 2 |
-| Tug of war | Press ← and → to the beat, all together | 2 |
-| Battleships | Attack the other team's sea together: type a square, like B4, or click on it | 2 |
+| Battleships | First each player places a ship in the team's sea; then attack the other team's sea by typing a square, like B4. The mouse names the square but does not fire. At age 9 the sea goes from A to F. It is always the first minigame on the board | 2 |
 | Team blocks | The whole team fills the same box: everyone moves a brick of their own at once and the rows are everybody's | 2 |
-| Treasure thieves | Pick a chest in secret; if two or more pick the same one, you share the treasure | 3 |
-| Think alike | Pick what you think most of your team will pick, no talking | 4 |
-| Draw it! | One player of each team draws with the mouse and the others type what it is | 4 |
-| Finger circuit | Everyone on the same circuit, a new one each time: two or four keys that take turns, with the hands on the keyboard in view | 2 |
-| Obstacle course | You run into the screen along a track in the sky: ← → change lane, Space jumps, ↓ ducks. There are blocks, walls, bars, holes and swinging balls, and the others run there as ghosts | 1 |
+| Draw it! | One player of each team draws with the mouse and the others type what it is. Each turn opens by saying whether you draw or guess, nothing stops between drawings and a gallery of them all comes at the end | 4 |
+| Typing race | Everyone on the same circuit seen from above, a new one each time, that goes round the word and the hands on the keyboard: type words to lap it and see where the others are | 1 |
+| Finger circuit | The same circuit, but with two or four keys that take turns and the hands on the keyboard in view. A mistake spins the car; ten right in a row give a push | 2 |
+| Obstacle course | You glide into the screen along a track in the sky in a pod of your colour with your face on it: ← → change lane (the track tips), Space jumps, ↓ goes flat. There are blocks, walls, bars, holes and swinging balls, and the others go there as ghosts | 1 |
 
 ## Running and publishing
 
@@ -218,7 +247,9 @@ serious competition.
 | Board squares and special squares | `boardSquares` and `squareKind` in `lib/party.dart` |
 | How far each team moves and who keeps the square | `roll` and `_settle` in `lib/party.dart` |
 | How long the results and the board stay before going on | `resultsSeconds` and `boardSeconds` in `lib/party.dart` |
-| Minigames that last less than the others | `shortGames` in `lib/party.dart` |
+| Minigames that last less or more than the others | `shortGames`, `extraSeconds` and `olderExtra` in `lib/party.dart` |
+| Up to what age the easy level is played | `easyUpTo` in `lib/party.dart` |
+| Minigames that do not come up on the board | `retired` in `lib/party.dart` |
 | The minigame that always opens the board (now Battleships) | `firstGame` in `lib/party.dart`; empty for none |
 | Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
 | Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
@@ -237,10 +268,15 @@ serious competition.
 | `lib/main.dart` | The screens: joining, waiting room, teams, board, results and the teacher's controls |
 | `lib/party.dart` | The rules of the game: room, teams, rounds, board, and how teacher and pupils talk |
 | `lib/party_supabase.dart` | The link to Supabase Realtime |
-| `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the pieces, and the meadow with its wooden wheels |
+| `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the teams hopping along it, and the old meadow with its wooden wheels |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
-| `lib/minigames_live.dart`, `lib/runner.dart` | The finger circuit (a new circuit every time, with two or four keys that take turns) and the obstacle course, where everyone sees the others run, and the runner seen from behind |
+| `lib/minigames_live.dart` | The games where everyone sees the others move: the circuit (with words or with finger drills) and the obstacle course |
+| `lib/minigames_labels.dart` | Fill in the gaps: the pictures, where each name goes and the names in each language |
+| `lib/minigames_air.dart` | Tin shooting and The feather |
+| `lib/minigames_park.dart` | Park the car |
+| `lib/minigames_water.dart` | The water bucket |
+| `lib/runner.dart` | A runner seen from behind that is no longer used |
 | `lib/tryout.dart` | Trying the minigames out from the teacher's page (the "Try the games" button in the waiting room): one by one, on this computer only, with computer players in the games played together |
 | `lib/sea_art.dart` | What Battleships is painted with: the steel board, the water and the radar, the ships, fire, splashes and the keys of the coordinates lesson |
 | `lib/board_space.dart` | The board out in space: every square is a planet on an orbit of light, from the Earth to the sun. `spaceBoard = false` in `lib/board.dart` brings back the meadow of `board_scene.dart` |
@@ -249,12 +285,12 @@ serious competition.
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |
 | `lib/party_strings.dart` | The board game's texts |
-| `lib/game.dart`, `lib/painter.dart` | The typing race (now a minigame) and the animals |
+| `lib/game.dart`, `lib/painter.dart` | The old typing race, along a single road, and the animals |
 | `lib/characters.dart` | The characters that are things (hat, boot, teapot, robot, cactus, train) and the drawing styles |
 | `lib/welcome.dart` | The welcome on the board and the picture of the Enter key |
 | `lib/space.dart` | The galaxy of the first screens and the waiting room's dinosaur |
 | `lib/lessons.dart`, `lib/words.dart` | Sums and word lists |
-| `lib/settings.dart` | What each computer keeps: name, character, language |
+| `lib/settings.dart` | What each computer keeps: name, age, character, language |
 | `tool/preview_party.dart` | A test game with bots |
 | `test/` | Tests of the game, the minigames and the race |
 

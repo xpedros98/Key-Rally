@@ -15,7 +15,10 @@ const boardSquares = 40;
 
 /// Minigames that are still in the program but no longer come up on the
 /// board: the treasure thieves made way for the pictures to label.
-const retired = {'thieves', 'dance'};
+const retired = {
+  'thieves', 'dance', 'memory', 'bomb', //
+  'tug', 'alike', 'blocks',
+};
 
 /// With anyone this old or younger in the room, every minigame is played
 /// at its easy level; with everyone older, at the hard one.

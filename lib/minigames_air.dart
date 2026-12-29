@@ -19,8 +19,8 @@ const airStrings = <String, Map<String, String>>{
     'canshint': 'Apunta amb el ratolí i clica',
     'm_feather': 'La ploma',
     'h_feather':
-        "Que no caigui la ploma! Posa les mans a sota amb ← → o el ratolí i pica de mans amb ESPAI per fer aire.",
-    'featherhint': '← → mou les mans · ESPAI pica de mans',
+        "Que no caigui la ploma! Posa la manxa a sota amb ← → o el ratolí i prem-la amb ESPAI per bufar.",
+    'featherhint': '← → mou la manxa · ESPAI bufa',
   },
   'es': {
     'm_cans': 'Tiro a las latas',
@@ -29,8 +29,8 @@ const airStrings = <String, Map<String, String>>{
     'canshint': 'Apunta con el ratón y haz clic',
     'm_feather': 'La pluma',
     'h_feather':
-        '¡Que no caiga la pluma! Pon las manos debajo con ← → o el ratón y da una palmada con ESPACIO para hacer aire.',
-    'featherhint': '← → mueve las manos · ESPACIO da una palmada',
+        '¡Que no caiga la pluma! Pon el fuelle debajo con ← → o el ratón y apriétalo con ESPACIO para soplar.',
+    'featherhint': '← → mueve el fuelle · ESPACIO sopla',
   },
   'en': {
     'm_cans': 'Tin shooting',
@@ -39,8 +39,8 @@ const airStrings = <String, Map<String, String>>{
     'canshint': 'Aim with the mouse and click',
     'm_feather': 'The feather',
     'h_feather':
-        'Keep the feather up! Put your hands under it with ← → or the mouse and clap with SPACE to make a puff of air.',
-    'featherhint': '← → move the hands · SPACE claps',
+        'Keep the feather up! Put the bellows under it with ← → or the mouse and squeeze them with SPACE to blow.',
+    'featherhint': '← → move the bellows · SPACE blows',
   },
 };
 
@@ -60,7 +60,7 @@ Paint _s(Color c, double w) => Paint()
 /// A tin on its way down. [kind]: 0 a plain one, 1 golden, 2 a bomb.
 class Tin {
   Tin(this.x, this.y, this.vy, this.kind, this.colour);
-  double x, y, vy, vx = 0, turn = 0, spin = 0;
+  double x, y, vy, vx = 0, turn = 0, spin = 0, gone = 0;
   final int kind;
   final Color colour;
   bool hit = false;
@@ -80,6 +80,7 @@ class CansMini extends MiniGame {
   ];
 
   final tins = <Tin>[];
+  final _sparks = <({Offset at, Offset v, double t})>[];
   double _wait = .8, _w = 900;
   Offset aim = const Offset(450, 220);
   double _bang = 0;
@@ -111,13 +112,21 @@ class CansMini extends MiniGame {
         ..spin = (rnd.nextDouble() - .5) * 2);
     }
     for (final t in tins) {
-      if (t.hit) t.vy += 900 * dt;
+      if (t.hit) {
+        t.vy += 500 * dt;
+        t.gone += dt;
+      }
       t.y += t.vy * dt;
       t.x += t.vx * dt;
       t.turn += t.spin * dt;
     }
-    tins.removeWhere(
-        (t) => t.y > MiniGame.high + 60 || (!t.hit && t.y > _floor));
+    tins.removeWhere((t) =>
+        t.gone > .9 ||
+        t.y > MiniGame.high + 60 ||
+        t.x < -80 ||
+        t.x > _w + 80 ||
+        (!t.hit && t.y > _floor));
+    _sparks.removeWhere((p) => clock - p.t > .35);
   }
 
   @override
@@ -143,11 +152,25 @@ class CansMini extends MiniGame {
       streak = 0;
       return;
     }
+    // Blown away by the shot: off it goes, away from where it was hit,
+    // spinning and getting smaller as it flies into the distance.
+    final from = Offset(best.x, best.y) - at;
+    final dir = from.distance < 4
+        ? const Offset(0, -1)
+        : from / from.distance + const Offset(0, -.9);
     best
       ..hit = true
-      ..vy = -320
-      ..vx = (best.x - at.dx) * 9 + (rnd.nextDouble() - .5) * 160
-      ..spin = 14 * (rnd.nextBool() ? 1 : -1);
+      ..vx = dir.dx * 620 + (rnd.nextDouble() - .5) * 200
+      ..vy = dir.dy * 620 - 260
+      ..spin = 26 * (rnd.nextBool() ? 1 : -1);
+    for (var i = 0; i < 8; i++) {
+      final a = i * math.pi / 4 + rnd.nextDouble() * .5;
+      _sparks.add((
+        at: Offset(best.x, best.y),
+        v: Offset(math.cos(a), math.sin(a)) * (160 + rnd.nextDouble() * 180),
+        t: clock
+      ));
+    }
     if (best.kind == 2) {
       streak = 0;
       add(-25);
@@ -162,6 +185,7 @@ class CansMini extends MiniGame {
     c.save();
     c.translate(t.x, t.y);
     c.rotate(t.turn);
+    c.scale((1 - t.gone * .9).clamp(.15, 1.0));
     if (t.kind == 2) {
       c.drawCircle(Offset.zero, 21, _p(const Color(0xFF2A2630)));
       c.drawCircle(const Offset(-7, -8), 5, _p(const Color(0x66FFFFFF)));
@@ -223,6 +247,12 @@ class CansMini extends MiniGame {
     }
     for (final t in tins) {
       _tin(c, t);
+    }
+    for (final p in _sparks) {
+      final f = (clock - p.t) / .35;
+      final at = p.at + p.v * (clock - p.t);
+      c.drawLine(at, at + p.v * .05,
+          _s(const Color(0xFFFFE08A).withAlpha((255 * (1 - f)).round()), 4));
     }
     if (_bang > 0) {
       final f = 1 - _bang / .22;
@@ -353,21 +383,62 @@ class FeatherMini extends MiniGame {
     if (kind == 'down') clap();
   }
 
-  void _hand(Canvas c, Offset at, double side) {
+  /// A pair of bellows, nozzle up: two wooden boards hinged at the nozzle,
+  /// leather folded between them, pressed together by [squeeze] (0 to 1).
+  void _bellows(Canvas c, Offset at, double squeeze) {
+    const wood = Color(0xFFB9793F), woodDark = Color(0xFF7A4B25);
+    const leather = Color(0xFF8E2F2A);
+    final open = .5 * (1 - squeeze * .85); // the angle of each board
     c.save();
     c.translate(at.dx, at.dy);
-    c.scale(side, 1);
-    c.rotate(-.5);
-    final palm = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-13, -20, 26, 40), const Radius.circular(11));
-    c.drawRRect(palm, _p(const Color(0xFFF2C9A0)));
-    for (var i = 0; i < 4; i++) {
-      final f = RRect.fromRectAndRadius(
-          Rect.fromLTWH(-13 + i * 6.6, -40, 6, 26), const Radius.circular(3));
-      c.drawRRect(f, _p(const Color(0xFFF2C9A0)));
-      c.drawRRect(f, _s(Vint.ink, 1.6));
+    // The leather, between the boards.
+    final tipL = Offset(-math.sin(open) * 74, math.cos(open) * 74);
+    final tipR = Offset(math.sin(open) * 74, math.cos(open) * 74);
+    final bag = Path()
+      ..moveTo(0, 6)
+      ..lineTo(tipL.dx, tipL.dy)
+      ..quadraticBezierTo(0, tipL.dy + 14, tipR.dx, tipR.dy)
+      ..close();
+    c.drawPath(bag, _p(leather));
+    for (var i = 1; i <= 3; i++) {
+      final f = i / 4;
+      c.drawLine(Offset.lerp(Offset.zero, tipL, f)!,
+          Offset.lerp(Offset.zero, tipR, f)!, _s(const Color(0x66000000), 2));
     }
-    c.drawRRect(palm, _s(Vint.ink, 2.2));
+    c.drawPath(bag, _s(Vint.ink, 2.5));
+    // The two boards, each with its handle.
+    for (final side in [-1.0, 1.0]) {
+      c.save();
+      c.rotate(-side * open);
+      final board = Path()
+        ..moveTo(-9, 0)
+        ..lineTo(9, 0)
+        ..quadraticBezierTo(24, 40, 12, 78)
+        ..lineTo(-12, 78)
+        ..quadraticBezierTo(-24, 40, -9, 0)
+        ..close();
+      c.drawPath(board, _p(side < 0 ? wood : woodDark));
+      c.drawPath(board, _s(Vint.ink, 2.5));
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              const Rect.fromLTWH(-6, 76, 12, 30), const Radius.circular(6)),
+          _p(woodDark));
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              const Rect.fromLTWH(-6, 76, 12, 30), const Radius.circular(6)),
+          _s(Vint.ink, 2.5));
+      c.restore();
+    }
+    // The nozzle, of brass.
+    final nozzle = Path()
+      ..moveTo(-10, 6)
+      ..lineTo(10, 6)
+      ..lineTo(5, -30)
+      ..lineTo(-5, -30)
+      ..close();
+    c.drawPath(nozzle, _p(const Color(0xFFE2B23A)));
+    c.drawPath(nozzle, _s(Vint.ink, 2.5));
+    c.drawLine(const Offset(-8, -4), const Offset(8, -4), _s(Vint.ink, 2));
     c.restore();
   }
 
@@ -427,17 +498,14 @@ class FeatherMini extends MiniGame {
           _s(const Color(0x668AA7C2), 1.4));
     }
     c.restore();
-    // The hands, and the puff of air when they meet.
-    final gap = _clap > 0 ? 10.0 : 34.0;
-    _hand(c, Offset(hx - gap, _hands), 1);
-    _hand(c, Offset(hx + gap, _hands), -1);
+    // The bellows, and the puff of air when they are squeezed.
+    _bellows(c, Offset(hx, _hands - 28), _clap > 0 ? _clap / .16 : 0);
     if (_clap > 0) {
       final f = 1 - _clap / .16;
       for (var i = -2; i <= 2; i++) {
-        final x = hx + i * 18.0;
         c.drawLine(
-            Offset(x, _hands - 50 - f * 40),
-            Offset(x + i * 4, _hands - 80 - f * 70),
+            Offset(hx + i * 5.0, _hands - 66 - f * 50),
+            Offset(hx + i * (9 + f * 14), _hands - 96 - f * 110),
             _s(Colors.white.withAlpha((230 * (1 - f)).round()), 4));
       }
     }

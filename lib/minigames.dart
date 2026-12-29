@@ -11,6 +11,7 @@ import 'minigames_blocks.dart';
 import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
+import 'minigames_park.dart';
 import 'minigames_water.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
@@ -162,6 +163,7 @@ abstract class MiniGame {
   void tick(double dt) {
     clock += dt;
     _popTime = math.max(0, _popTime - dt);
+    _mouseNote = math.max(0, _mouseNote - dt);
     update(dt);
   }
 
@@ -175,7 +177,23 @@ abstract class MiniGame {
   double _scale = 1;
 
   /// The mouse at [at] on the screen area that [paint] fills.
-  void touch(String kind, Offset at) => pointer(kind, at / _scale);
+  void touch(String kind, Offset at) {
+    if (!usesMouse && kind == 'down') {
+      // One click can be a slip; two in a few seconds mean they are trying
+      // to play with the mouse: tell them this one is for the keyboard.
+      _clicks = clock - _clickAt < 4 ? _clicks + 1 : 1;
+      _clickAt = clock;
+      if (_clicks >= 2) _mouseNote = 3;
+    }
+    pointer(kind, at / _scale);
+  }
+
+  /// Whether the mouse does anything in this game. [makeMini] sets it from
+  /// [mouseGames]; in the others, whoever keeps clicking is told to use
+  /// the keyboard.
+  bool usesMouse = true;
+  int _clicks = 0;
+  double _clickAt = -9, _mouseNote = 0;
 
   /// Draws on a sheet [w] wide and [high] tall.
   void draw(Canvas c, double w);
@@ -195,6 +213,36 @@ abstract class MiniGame {
     c.clipRect(Offset.zero & size);
     c.scale(k);
     draw(c, w);
+    if (_mouseNote > 0) {
+      // A sign across the middle: this game is played on the keyboard.
+      final a = math.min(1.0, _mouseNote / .4);
+      final r = Rect.fromCenter(
+          center: Offset(w / 2, high / 2),
+          width: math.min(w - 30, 620),
+          height: 76);
+      c.saveLayer(r.inflate(12),
+          Paint()..color = Colors.white.withAlpha((255 * a).round()));
+      card(c, r, Vint.red, radius: 20, edge: 4);
+      // A little keyboard beside the words.
+      final k = r.centerLeft + const Offset(46, 0);
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromCenter(center: k, width: 56, height: 34),
+              const Radius.circular(6)),
+          Paint()..color = Vint.paperLight);
+      for (var i = 0; i < 8; i++) {
+        c.drawRect(
+            Rect.fromLTWH(
+                k.dx - 23 + (i % 4) * 12, k.dy - 11 + (i ~/ 4) * 9, 9, 6),
+            Paint()..color = Vint.ink);
+      }
+      c.drawRect(
+          Rect.fromLTWH(k.dx - 14, k.dy + 8, 28, 5), Paint()..color = Vint.ink);
+      label(c, ctx.t('usekeys'), r.center + const Offset(36, 0), 24,
+          Vint.paperLight,
+          maxWidth: r.width - 110);
+      c.restore();
+    }
     if (_popTime > 0) {
       final f = 1 - _popTime / .8;
       final a = (255 * (1 - f * f)).round();
@@ -230,6 +278,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'labels': LabelsMini.new,
   ...airMinis,
   ...waterMinis,
+  'park': ParkMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -253,7 +302,15 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
 }
 
 MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
-    (minis[id] ?? MathsMini.new)(seed, ctx);
+    (minis[id] ?? MathsMini.new)(seed, ctx)
+      ..usesMouse = mouseGames.contains(id);
+
+/// The minigames where the mouse is used for something. All the others
+/// are played on the keyboard alone, and most are there to practise it.
+const mouseGames = {
+  'friend', 'stop', 'sea', 'draw', 'alike', 'thieves', //
+  'snake', 'labels', 'cans', 'feather', 'water',
+};
 
 /// 1. The typing race: every right letter moves you along the road.
 class RallyMini extends MiniGame {
@@ -479,7 +536,26 @@ class MathsMini extends MiniGame {
     for (var i = first; i <= last; i++) {
       final o = at(i);
       final gold = golden(i), done = i < pos, next = i == pos + 1;
-      final grow = next ? 1 + math.sin(clock * 6) * .05 : 1.0;
+      final here = i == pos;
+      // The stone the player is on stands out: bigger, in a ring of light.
+      final grow = here
+          ? 1.32
+          : next
+              ? 1 + math.sin(clock * 6) * .05
+              : 1.0;
+      if (here) {
+        c.drawOval(
+            Rect.fromCenter(center: o, width: 150, height: 110),
+            Paint()
+              ..shader = RadialGradient(colors: [
+                const Color(0xFFF2B632).withAlpha(200),
+                const Color(0x00F2B632)
+              ], stops: const [
+                .55,
+                1
+              ]).createShader(
+                  Rect.fromCenter(center: o, width: 150, height: 110)));
+      }
       final oval =
           Rect.fromCenter(center: o, width: 88 * grow, height: 60 * grow);
       c.drawOval(oval.shift(const Offset(0, 6)), Paint()..color = Art.kohl);
@@ -488,15 +564,62 @@ class MathsMini extends MiniGame {
           Paint()
             ..color = done
                 ? const Color(0xFFD3B77E)
-                : (gold ? const Color(0xFFF2B632) : Art.papyrus));
+                : here
+                    ? Colors.white
+                    : (gold ? const Color(0xFFF2B632) : Art.papyrus));
       c.drawOval(
           oval,
           Paint()
-            ..color = next ? Art.lapis : Art.kohl
+            ..color = next || here ? Art.lapis : Art.kohl
             ..style = PaintingStyle.stroke
-            ..strokeWidth = next ? 5 : 3);
-      label(c, i <= pos ? '${valueAt(i)}' : steps[i - 1].op, o, 26,
-          done ? Art.reed : Art.kohl);
+            ..strokeWidth = here
+                ? 6
+                : next
+                    ? 5
+                    : 3);
+      // The number it left; on the next one, a question mark: that is what
+      // has to be worked out. Further on, only the operations to come.
+      label(
+          c,
+          i <= pos
+              ? '${valueAt(i)}'
+              : next
+                  ? '?'
+                  : steps[i - 1].op,
+          o,
+          here
+              ? 38
+              : next
+                  ? 34
+                  : 22,
+          done
+              ? Art.reed
+              : next
+                  ? Art.lapis
+                  : (i > pos + 1 ? Art.reed : Art.kohl));
+      if (next) {
+        // The operation, on the way from this stone to the next.
+        // (Under the path, so it does not hide the player.)
+        final from = at(pos),
+            mid = Offset.lerp(from, o, .5)! + const Offset(0, 54);
+        final tag = Rect.fromCenter(center: mid, width: 84, height: 40);
+        card(c, tag, Art.lapis, radius: 20, edge: 3, drop: 3);
+        label(c, steps[pos].op, mid, 26, Colors.white);
+        final tip = o + const Offset(4, 38);
+        c.drawPath(
+            Path()
+              ..moveTo(tag.right + 2, tag.center.dy)
+              ..quadraticBezierTo(tip.dx, tag.center.dy, tip.dx, tip.dy)
+              ..moveTo(tip.dx - 9, tip.dy + 10)
+              ..lineTo(tip.dx, tip.dy)
+              ..lineTo(tip.dx + 9, tip.dy + 10),
+            Paint()
+              ..color = Art.lapis
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 4
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round);
+      }
       if (gold && !done) {
         c.drawPath(starPath(o - const Offset(0, 40), 11),
             Paint()..color = const Color(0xFFF2B632));
@@ -509,25 +632,11 @@ class MathsMini extends MiniGame {
       }
     }
 
-    // The pawn hops from stone to stone.
+    // The player's own character hops from stone to stone.
     final hop = math.sin(math.pi * (pos - shown).clamp(0.0, 1.0)) * 34;
-    final foot = at(shown) - Offset(0, 22 + hop);
-    final body = Path()
-      ..moveTo(foot.dx - 18, foot.dy)
-      ..lineTo(foot.dx + 18, foot.dy)
-      ..lineTo(foot.dx + 5, foot.dy - 44)
-      ..lineTo(foot.dx - 5, foot.dy - 44)
-      ..close();
-    final ink = Paint()
-      ..color = Art.kohl
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeJoin = StrokeJoin.round;
-    final paint = Paint()..color = Vint.teams[0];
-    c.drawPath(body, paint);
-    c.drawPath(body, ink);
-    c.drawCircle(foot - const Offset(0, 52), 13, paint);
-    c.drawCircle(foot - const Offset(0, 52), 13, ink);
+    final foot = at(shown) - Offset(0, 26 + hop);
+    drawRider(
+        c, ctx.look, foot.dx, foot.dy, .52, shown * 6, clock, RideMood.normal);
   }
 }
 

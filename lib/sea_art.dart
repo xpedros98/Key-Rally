@@ -230,41 +230,82 @@ void paintShip(Canvas c, Rect r, bool flat, {bool sunk = false}) {
   c.restore();
 }
 
-/// A square on fire: flames that flicker and smoke that drifts away.
+/// A square on fire: a glow on the water, three tongues of flame that lick
+/// and lean each at its own pace, sparks that fly up and smoke that drifts
+/// away.
 void paintFire(Canvas c, Offset at, double s, double t, int i) {
-  for (var k = 0; k < 3; k++) {
-    final p = (t * .55 + k / 3 + i * .37) % 1.0;
+  // The light it throws on what is around it.
+  final pulse = .8 + .2 * math.sin(t * 6 + i);
+  c.drawCircle(
+      at,
+      s * .62,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          SeaInk.glow.withAlpha((120 * pulse).round()),
+          SeaInk.flame.withAlpha(0)
+        ]).createShader(Rect.fromCircle(center: at, radius: s * .62)));
+  // Smoke, thinning as it rises.
+  for (var k = 0; k < 4; k++) {
+    final p = (t * .45 + k / 4 + i * .37) % 1.0;
     c.drawCircle(
         at +
-            Offset(s * (.12 * math.sin(k * 2.1 + i) + p * .3),
-                -s * (.15 + p * .75)),
-        s * (.11 + p * .15),
+            Offset(
+                s *
+                    (.1 * math.sin(k * 2.1 + i) +
+                        p * .34 +
+                        .05 * math.sin(t * 2 + k)),
+                -s * (.2 + p * .85)),
+        s * (.09 + p * .17),
         Paint()
-          ..color = const Color(0xFF22262B).withAlpha((130 * (1 - p)).round()));
+          ..color = const Color(0xFF22262B).withAlpha((120 * (1 - p)).round()));
   }
-  Path flame(double k, double sway) {
-    final top = at.dy - s * k * (.6 + sway), low = at.dy + s * k * .34;
+  // A tongue of flame: a teardrop whose tip leans to one side.
+  Path tongue(double x, double wide, double high, double lean) {
+    final base = at + Offset(s * x, s * .3);
+    final tip = base + Offset(s * lean, -s * high);
     return Path()
-      ..moveTo(at.dx + s * k * sway, top)
-      ..quadraticBezierTo(at.dx + s * k * .5, at.dy, at.dx, low)
-      ..quadraticBezierTo(at.dx - s * k * .5, at.dy, at.dx + s * k * sway, top);
+      ..moveTo(base.dx - s * wide, base.dy)
+      ..quadraticBezierTo(
+          base.dx - s * wide * 1.3, base.dy - s * high * .45, tip.dx, tip.dy)
+      ..quadraticBezierTo(base.dx + s * wide * 1.3, base.dy - s * high * .45,
+          base.dx + s * wide, base.dy)
+      ..quadraticBezierTo(
+          base.dx, base.dy + s * wide * .7, base.dx - s * wide, base.dy);
   }
 
-  final f = math.sin(t * 11 + i * 1.3) * .09;
-  c.drawPath(flame(.8, f), Paint()..color = SeaInk.flame);
-  c.drawPath(flame(.8, f), _line(Vint.ink.withAlpha(150), 1.2));
-  c.drawPath(
-      flame(.48, -f).shift(Offset(0, s * .1)), Paint()..color = SeaInk.glow);
+  double lick(double pace, double phase) =>
+      math.sin(t * pace + i * 1.3 + phase);
+  // Red outside, orange inside it, a bright heart: and two small ones at
+  // the sides that come and go.
+  final big = tongue(0, .27, .78 + lick(9, 0) * .08, lick(5, 1) * .09);
+  c.drawPath(big, Paint()..color = const Color(0xFFC9321F));
+  c.drawPath(tongue(-.17, .13, .42 + lick(11, 2) * .1, -.05 + lick(7, 3) * .05),
+      Paint()..color = SeaInk.flame);
+  c.drawPath(tongue(.18, .12, .36 + lick(13, 4) * .1, .05 + lick(6, 5) * .05),
+      Paint()..color = SeaInk.flame);
+  c.drawPath(tongue(0, .19, .56 + lick(10, 6) * .08, lick(5, 1) * .07),
+      Paint()..color = const Color(0xFFF28C28));
+  c.drawPath(tongue(.01, .1, .32 + lick(12, 7) * .06, lick(5, 1) * .04),
+      Paint()..color = SeaInk.glow);
+  c.drawPath(big, _line(const Color(0x993B2A20), math.max(1, s * .03)));
+  // Sparks.
+  for (var k = 0; k < 3; k++) {
+    final p = (t * (.9 + k * .23) + k * .4 + i * .19) % 1.0;
+    c.drawCircle(
+        at +
+            Offset(
+                s * (.22 * math.sin(k * 3.1 + i + p * 4)), -s * (.3 + p * .7)),
+        s * .028 * (1 - p) + .6,
+        Paint()..color = SeaInk.glow.withAlpha((255 * (1 - p)).round()));
+  }
 }
 
-/// A shot that found only water: a white marker in a ring of foam.
+/// A shot that found only water: a small blue cross, nothing more.
 void paintMiss(Canvas c, Offset at, double s, {bool radar = true}) {
-  c.drawCircle(at, s * .27, _line(const Color(0x77FFFFFF), s * .05));
-  c.drawCircle(at + Offset(s * .03, s * .04), s * .14,
-      Paint()..color = const Color(0x66071A26));
-  c.drawCircle(at, s * .14, Paint()..color = const Color(0xFFF4F7F9));
-  c.drawCircle(
-      at - Offset(s * .04, s * .04), s * .045, Paint()..color = Colors.white);
+  final d = s * .15;
+  final p = _line(const Color(0xFF6FB6DC), math.max(1.5, s * .07));
+  c.drawLine(at - Offset(d, d), at + Offset(d, d), p);
+  c.drawLine(at - Offset(d, -d), at + Offset(d, -d), p);
 }
 
 /// A shot still in the air: sights closing in on its square.

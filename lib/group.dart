@@ -476,7 +476,13 @@ class Sea {
 class SeaRules extends GroupRules {
   SeaRules(super.seed, super.party) {
     final most = math.max(team(0).length, team(1).length);
-    size = older || most > 5 ? 10 : 8;
+    // Up to F for the younger ones, unless the team is too big to fit its
+    // ships in a sea that small.
+    size = older
+        ? 10
+        : most > 5
+            ? 8
+            : 6;
     seas = [Sea.empty(size), Sea.empty(size)];
     // Everyone gets a ship to place; two each in a small team, three for
     // someone alone. The first ones are the big ones.
@@ -498,9 +504,21 @@ class SeaRules extends GroupRules {
   }
 
   late final int size;
-  List<int> get _sizes =>
-      size == 10 ? const [5, 4, 3, 3, 2, 2, 3, 2] : const [4, 3, 3, 2, 2, 3];
-  Sea _new() => Sea(size, _sizes.take(size == 10 ? 6 : 5).toList(), rnd);
+  List<int> get _sizes => size == 10
+      ? const [5, 4, 3, 3, 2, 2, 3, 2]
+      : size == 8
+          ? const [4, 3, 3, 2, 2, 3]
+          : const [3, 2, 2, 3, 2];
+  Sea _new() => Sea(
+      size,
+      _sizes
+          .take(size == 10
+              ? 6
+              : size == 8
+                  ? 5
+                  : 4)
+          .toList(),
+      rnd);
 
   /// Seconds the teams have to put their ships in their sea. Whatever is
   /// not placed by then is placed for them.

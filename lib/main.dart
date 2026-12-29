@@ -15,6 +15,7 @@ import 'minigames_air.dart';
 import 'minigames_water.dart';
 import 'minigames_extra.dart';
 import 'minigames_labels.dart';
+import 'minigames_park.dart';
 import 'painter.dart';
 import 'party.dart';
 import 'party_strings.dart';
@@ -54,6 +55,7 @@ String tr(String lang, String key) =>
     groupStrings[lang]?[key] ??
     labelStrings[lang]?[key] ??
     airStrings[lang]?[key] ??
+    parkStrings[lang]?[key] ??
     waterStrings[lang]?[key] ??
     strings[lang]?[key] ??
     partyStrings['ca']?[key] ??

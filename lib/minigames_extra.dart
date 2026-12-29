@@ -153,7 +153,6 @@ class _Naive {
   static const cloud = Color(0xFFFFFBF0);
   static const grass = Color(0xFF5BA84F);
   static const leaf = Color(0xFF1F6B45);
-  static const deep = Color(0xFF123F30);
   static const pink = Color(0xFFEE6A9A);
   static const sun = Color(0xFFFFCF33);
   static const red = Color(0xFFDD3B2E);
@@ -723,8 +722,9 @@ class InkMini extends StyledMini {
   }
 
   /// A paper lantern in [r].
-  void _lantern(Canvas c, Rect r, Color paper, double swing) {
-    c.drawLine(Offset(r.center.dx - swing, r.top - 60),
+  void _lantern(Canvas c, Rect r, Color paper, double swing, {double? from}) {
+    // Its string, up to the rope it hangs from.
+    c.drawLine(Offset(r.center.dx - swing * .4, from ?? r.top - 60),
         Offset(r.center.dx, r.top - 8), _line(_Asia.ink, 3));
     c.drawOval(r.inflate(16), _fill(_Asia.gold.withAlpha(45)));
     c.drawOval(r, _fill(paper));
@@ -755,29 +755,56 @@ class InkMini extends StyledMini {
 
   @override
   void scene(Canvas c, double w) {
-    final sway = math.sin(clock * 1.4) * 5;
+    // Everything hangs from one rope along the top: the big lantern with
+    // the word in the middle, and a lantern of each colour to choose from.
+    double ropeAt(double x) {
+      final u = 2 * x / w - 1;
+      return 16 + 30 * (1 - u * u);
+    }
+
+    final rope = Path()..moveTo(-10, ropeAt(0));
+    for (var x = 0.0; x <= w + 10; x += 20) {
+      rope.lineTo(x, ropeAt(x));
+    }
+    c.drawPath(rope, _line(_Asia.ink, 4));
+    final sway = math.sin(clock * 1.1) * 4;
+    final wide = w >= 640;
     final main = Rect.fromCenter(
-        center: Offset(w / 2 + sway, 145),
-        width: math.min(w - 50, 430),
-        height: 186);
-    _lantern(c, main, const Color(0xFFFFF9EA), -sway);
-    label(c, say(_names[written]), main.center, math.min(76, main.width * .175),
+        center: Offset(w / 2 + sway, wide ? 196 : 150),
+        width: math.min(w * (wide ? .4 : .8), 420),
+        height: wide ? 200 : 170);
+    _lantern(c, main, const Color(0xFFFFF9EA), sway, from: ropeAt(w / 2));
+    label(c, say(_names[written]), main.center, math.min(76, main.width * .2),
         _inks[ink]);
-    final each = math.min(190.0, (w - 20) / 4);
+    // Two on each side of it, or in a row underneath on a narrow screen.
+    final ew = wide ? math.min(150.0, w * .15) : (w - 20) / 4 - 12;
+    const eh = 100.0;
     for (var i = 0; i < 4; i++) {
-      final s = math.sin(clock * 1.7 + i) * 3;
+      final s = math.sin(clock * 1.3 + i * 1.7) * 3;
+      final x = wide
+          ? w * const [.1, .26, .74, .9][i]
+          : w / 2 + (i - 1.5) * (ew + 12);
+      final y = wide ? const [300.0, 372.0, 372.0, 300.0][i] : 360.0;
+      final right = wait > 0 && i == answer;
+      final wrong = wait > 0 && i == chosen && i != answer;
       final r = Rect.fromCenter(
-          center: Offset(w / 2 + (i - 1.5) * each + s, 356),
-          width: each - 16,
-          height: 104);
-      var paper = const Color(0xFFF3D9A0);
-      if (wait > 0 && i == answer) paper = const Color(0xFF9BD08A);
-      if (wait > 0 && i == chosen && i != answer)
-        paper = const Color(0xFFE58E7C);
-      _lantern(c, r, paper, -s);
-      label(c, '${i + 1}', r.center - const Offset(0, 22), 38, _Asia.ink);
-      label(c, say(_names[order[i]]), r.center + const Offset(0, 18),
-          math.min(26, each * .14), _Asia.ink);
+          center: Offset(x + s + (wrong ? math.sin(clock * 40) * 4 : 0), y),
+          width: ew * (right ? 1.12 : 1),
+          height: eh * (right ? 1.12 : 1));
+      // Each one is the colour it stands for.
+      final colour = _inks[order[i]];
+      _lantern(c, r, colour, s, from: ropeAt(x));
+      if (right || wrong) {
+        c.drawOval(r.inflate(7),
+            _line(right ? const Color(0xFF7BE08A) : _Asia.red, 6));
+      }
+      final dark = colour.computeLuminance() > .45;
+      final on = dark ? _Asia.ink : Colors.white;
+      final dot = r.center - const Offset(0, 22);
+      c.drawCircle(dot, 17, _fill(on));
+      label(c, '${i + 1}', dot, 24, colour);
+      label(c, say(_names[order[i]]), r.center + const Offset(0, 20),
+          math.min(22, ew * .16), on);
     }
   }
 }
@@ -806,6 +833,15 @@ class MazeMini extends StyledMini {
   /// player has got: the points come little by little along it, so they
   /// say how far everyone is.
   List<int> route = const [];
+
+  /// The colour of this maze's floor, as an angle round the wheel; the
+  /// walls take the one right across.
+  double hue = 40;
+  Color get _floorColour => HSLColor.fromAHSL(1, hue, .6, .84).toColor();
+  Color get _wallDark =>
+      HSLColor.fromAHSL(1, (hue + 180) % 360, .65, .22).toColor();
+  Color get _wallLight =>
+      HSLColor.fromAHSL(1, (hue + 180) % 360, .7, .45).toColor();
   int best = 0;
   int _given = 0;
   int get _worth => cols * rows * (big ? 3 : 4);
@@ -850,6 +886,9 @@ class MazeMini extends StyledMini {
       back.add(from[back.last]!);
     }
     route = back.reversed.toList();
+    // A new maze, new colours: a floor and walls that are each other's
+    // opposite, so the change is plain to see.
+    hue = (hue + 80 + rnd.nextInt(200)) % 360;
     best = _given = 0;
     at = 0;
     _x = _y = win = 0;
@@ -952,7 +991,7 @@ class MazeMini extends StyledMini {
     c.translate((w - cell * cols) / 2, (MiniGame.high - cell * rows) / 2);
     final floor = Rect.fromLTWH(0, 0, cell * cols, cell * rows);
     c.drawRect(floor.inflate(cell * .16 + 4), _fill(_Inca.gold));
-    c.drawRect(floor, _fill(_Inca.wool));
+    c.drawRect(floor, _fill(_floorColour));
     final walls = Path()..addRect(floor);
     for (var i = 0; i < open.length; i++) {
       final x = (i % cols) * cell, y = (i ~/ cols) * cell;
@@ -967,8 +1006,8 @@ class MazeMini extends StyledMini {
           ..lineTo(x + cell, y + cell);
       }
     }
-    c.drawPath(walls, _line(_Inca.dark, cell * .2));
-    c.drawPath(walls, _line(_Inca.clay, cell * .11));
+    c.drawPath(walls, _line(_wallDark, cell * .2));
+    c.drawPath(walls, _line(_wallLight, cell * .11));
     _goldSun(c, Offset((cols - .5) * cell, (rows - .5) * cell),
         cell * (win > 0 ? .5 + math.sin(win * 9).abs() * .25 : .4), clock * .5);
     // The others, as ghosts on this maze's way: as far along it as their
@@ -1146,15 +1185,18 @@ class SnakeMini extends StyledMini {
 
   @override
   void backdrop(Canvas c, double w) {
-    // A jungle like Rousseau's: leaf over leaf, and a big quiet sun.
-    c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(_Naive.deep));
-    const greens = [
-      Color(0xFF1F6B45),
-      Color(0xFF2F8A4E),
-      Color(0xFF17573B),
-      Color(0xFF6FA83F),
-    ];
-    void leaf(Offset root, double a, double len, Color col) {
+    // A quiet garden: one soft green, and a few big leaves in the corners
+    // that hardly stand out. Nothing here should shout.
+    final all = Rect.fromLTWH(0, 0, w, MiniGame.high);
+    c.drawRect(
+        all,
+        Paint()
+          ..shader = const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF2E5E4E), Color(0xFF234A3F)])
+              .createShader(all));
+    void leaf(Offset root, double a, double len) {
       c.save();
       c.translate(root.dx, root.dy);
       c.rotate(a);
@@ -1162,36 +1204,18 @@ class SnakeMini extends StyledMini {
           Path()
             ..quadraticBezierTo(len * .5, -len * .26, len, 0)
             ..quadraticBezierTo(len * .5, len * .26, 0, 0),
-          _fill(col));
-      c.drawLine(Offset.zero, Offset(len * .9, 0), _line(_Naive.deep, 1.5));
+          _fill(const Color(0x1AFFFFFF)));
       c.restore();
     }
 
-    for (var i = 0; i < 90; i++) {
-      final top = i.isEven;
+    for (var i = 0; i < 10; i++) {
+      final left = i.isEven, top = i % 4 < 2;
       leaf(
-          Offset(_hash(i) * w, top ? -8 : MiniGame.high + 8),
-          (top ? 1 : -1) * (.5 + _hash(i + 100) * 2.1),
-          60 + _hash(i + 200) * 60,
-          greens[i % 4]);
+          Offset(left ? -10 : w + 10,
+              top ? 10.0 + i * 9 : MiniGame.high - 10 - i * 9),
+          (left ? 0 : math.pi) + (top ? .5 : -.5) * (left ? 1 : -1) + i * .07,
+          150 + i * 12);
     }
-    for (var i = 0; i < 44; i++) {
-      final y = _hash(i + 300) * MiniGame.high;
-      leaf(
-          Offset(i.isEven ? -6 : w + 6, y),
-          (i.isEven ? 0 : math.pi) + _hash(i + 400) * 1.4 - .7,
-          90,
-          greens[i % 4]);
-    }
-    for (var i = 0; i < 12; i++) {
-      _flower(
-          c,
-          Offset(i.isEven ? _hash(i + 7) * 40 : w - _hash(i + 7) * 40,
-              110 + _hash(i + 70) * 320),
-          13,
-          [_Naive.pink, _Naive.red, _Naive.cloud][i % 3]);
-    }
-    c.drawCircle(Offset(w * .1, 58), 34, _fill(const Color(0xFFF26B3A)));
     // The clearing where the snake lives.
     final cell = _cell(w), o = _corner(w);
     final r = Rect.fromLTWH(o.dx, o.dy, cell * cols, cell * rows);
@@ -1249,16 +1273,11 @@ class SnakeMini extends StyledMini {
     // The letters, each on its fruit.
     for (final l in letters) {
       final p = mid(l.cell);
-      c.drawCircle(p, cell * .47, _fill(const Color(0xFFF28C28)));
-      c.drawOval(
-          Rect.fromCenter(
-              center: p + Offset(cell * .16, -cell * .46),
-              width: cell * .36,
-              height: cell * .18),
-          _fill(_Naive.leaf));
+      c.drawCircle(p, cell * .45, _fill(const Color(0xFFFFF4D6)));
+      c.drawCircle(p, cell * .45, _line(const Color(0xFFD9C79A), 2));
       label(c, l.ch.toUpperCase(), p, cell * .64, _Naive.ink);
     }
-    final skin = hurt > 0 ? _Naive.red : const Color(0xFF7B3FA0);
+    final skin = hurt > 0 ? _Naive.red : const Color(0xFF7FC8A9);
     for (var i = body.length - 1; i > 0; i--) {
       final a = mid(body[i]), b = mid(body[i - 1]);
       if ((a - b).distance < cell * 1.5) {
