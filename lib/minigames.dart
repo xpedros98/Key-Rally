@@ -179,21 +179,21 @@ abstract class MiniGame {
   /// The mouse at [at] on the screen area that [paint] fills.
   void touch(String kind, Offset at) {
     if (!usesMouse && kind == 'down') {
-      // One click can be a slip; two in a few seconds mean they are trying
-      // to play with the mouse: tell them this one is for the keyboard.
-      _clicks = clock - _clickAt < 4 ? _clicks + 1 : 1;
-      _clickAt = clock;
-      if (_clicks >= 2) _mouseNote = 3;
+      // A click in a game for the keyboard: say so straight away.
+      mouseHint();
     }
     pointer(kind, at / _scale);
   }
+
+  /// Shows for a few seconds that this is played on the keyboard. Games
+  /// where the mouse does one small thing call it for a click elsewhere.
+  void mouseHint() => _mouseNote = 3;
 
   /// Whether the mouse does anything in this game. [makeMini] sets it from
   /// [mouseGames]; in the others, whoever keeps clicking is told to use
   /// the keyboard.
   bool usesMouse = true;
-  int _clicks = 0;
-  double _clickAt = -9, _mouseNote = 0;
+  double _mouseNote = 0;
 
   /// Draws on a sheet [w] wide and [high] tall.
   void draw(Canvas c, double w);

@@ -1084,7 +1084,11 @@ class SnakeMini extends StyledMini {
   @override
   void pointer(String kind, Offset at) {
     if (kind != 'down' && kind != 'move') return;
-    if (!_bar.inflate(22).contains(at)) return;
+    if (!_bar.inflate(22).contains(at)) {
+      // The snake itself is steered with the arrows.
+      if (kind == 'down') mouseHint();
+      return;
+    }
     // The top of the bar is the fastest.
     speed = (1.5 - (at.dy - _bar.top) / _bar.height).clamp(.5, 1.5);
   }
@@ -1273,11 +1277,18 @@ class SnakeMini extends StyledMini {
     // The letters, each on its fruit.
     for (final l in letters) {
       final p = mid(l.cell);
-      c.drawCircle(p, cell * .45, _fill(const Color(0xFFFFF4D6)));
-      c.drawCircle(p, cell * .45, _line(const Color(0xFFD9C79A), 2));
+      // An orange, with its leaf.
+      c.drawCircle(p, cell * .47, _fill(const Color(0xFFF28C28)));
+      c.drawOval(
+          Rect.fromCenter(
+              center: p + Offset(cell * .16, -cell * .46),
+              width: cell * .36,
+              height: cell * .18),
+          _fill(const Color(0xFF2F8A4E)));
+      c.drawCircle(p, cell * .47, _line(const Color(0xFFB85E12), 2));
       label(c, l.ch.toUpperCase(), p, cell * .64, _Naive.ink);
     }
-    final skin = hurt > 0 ? _Naive.red : const Color(0xFF7FC8A9);
+    final skin = hurt > 0 ? _Naive.red : const Color(0xFF7B3FA0);
     for (var i = body.length - 1; i > 0; i--) {
       final a = mid(body[i]), b = mid(body[i - 1]);
       if ((a - b).distance < cell * 1.5) {
