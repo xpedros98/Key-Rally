@@ -133,7 +133,7 @@ players in the games played together.
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |
 | Jumbled letters | Type the hidden word |
 | Quick question | Questions on nine topics with four answers: pick with 1, 2, 3 or 4. The faster, the more points, and streaks of right answers give more |
-| Fill in the gaps | A picture without its names (the body, the face, the organs, the world, the compass): pick with 1–4 the name of the part pointed at |
+| Fill in the gaps | A picture without its names (the body, the hand, the face, the organs, the world, the compass): pick with 1–4 the name of the part pointed at. Each right answer says in a sentence what it is or what it is for, and each mistake shows where the name you picked really goes |
 | How many? | Count what moves across the sky before it disappears and type how many there were: on answering, they are ringed and numbered, in green or in red |
 | Colour lanterns | What colour is the word painted in? All the lanterns hang from a rope and each option is the colour it stands for. Press 1, 2, 3 or 4 |
 | The maze of the sun | Take your character to the sun with the arrows; the others show as ghosts along the way. Every new maze changes colours |
@@ -142,7 +142,7 @@ players in the games played together.
 | The lost letter | Which letter is missing from the word? |
 | Park the car | A car park seen from above: drive to the green bay and stop straight. ↑ speeds up, ↓ brakes and reverses, ← → turn, Space stops |
 | The water bucket | Draw guides with the mouse so the water of the big bucket fills the small one: half of it is enough. The R key, or the button, starts the level again |
-| Tin shooting | Click the tins as they fall: they are blown away. Golden ones are worth more; bombs take points away |
+| Tin shooting | Click the tins as they fall: they are blown away. Golden ones drop coins that pile up on the floor; bombs go off and dirty the screen for a while |
 | The feather | Keep it up: move the bellows with ← → or the mouse and squeeze them with Space to blow |
 | Find your friend | Somebody from the class hides in the crowd: find them and click on them. With each friend found the place changes (park, beach, snow, a fair at night) and so does the way people move |
 | Stop the clock | The clock blurs and hides: count in your head and press Space on the second you are asked for. Three goes |
@@ -272,7 +272,7 @@ serious competition.
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
 | `lib/minigames_live.dart` | The games where everyone sees the others move: the circuit (with words or with finger drills) and the obstacle course |
-| `lib/minigames_labels.dart` | Fill in the gaps: the pictures, where each name goes and the names in each language |
+| `lib/minigames_labels.dart` | Fill in the gaps: the pictures, where each name goes, the names and the sentence about each part (`labelFacts`) in each language |
 | `lib/minigames_air.dart` | Tin shooting and The feather |
 | `lib/minigames_park.dart` | Park the car |
 | `lib/minigames_water.dart` | The water bucket |

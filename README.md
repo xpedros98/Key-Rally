@@ -133,7 +133,7 @@ l'ordinador als jocs de grup.
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |
 | Lletres barrejades | Escriu la paraula amagada |
 | Pregunta ràpida | Preguntes de nou temes amb quatre respostes: tria amb 1, 2, 3 o 4. Com més ràpid, més punts, i les ratxes d'encerts en donen més |
-| Omple els buits | Un dibuix sense noms (el cos, la cara, els òrgans, el món, els punts cardinals): tria amb 1–4 el nom de la part que s'assenyala |
+| Omple els buits | Un dibuix sense noms (el cos, la mà, la cara, els òrgans, el món, els punts cardinals): tria amb 1–4 el nom de la part que s'assenyala. Cada encert explica en una frase què és o per a què serveix, i cada error ensenya on va de debò el nom que has triat |
 | Quants n'hi ha? | Compta el que es mou pel cel abans que desaparegui i escriu quants n'hi havia: en respondre, queden encerclats i numerats, en verd o en vermell |
 | Fanals de colors | De quin color està pintada la paraula? Tots els fanals pengen d'una corda i cada opció és del color que representa. Prem 1, 2, 3 o 4 |
 | El laberint del sol | Porta el teu personatge fins al sol amb les fletxes; els altres es veuen com a fantasmes pel camí. Cada laberint nou canvia de colors |
@@ -142,7 +142,7 @@ l'ordinador als jocs de grup.
 | La lletra perduda | Quina lletra falta a la paraula? |
 | Aparca el cotxe | Un pàrquing vist des de dalt: porta el cotxe a la plaça verda i atura'l recte. ↑ accelera, ↓ frena i fa marxa enrere, ← → gira, Espai frena |
 | El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. La tecla R, o el botó, torna a començar el nivell |
-| Tir a les llaunes | Clica les llaunes que cauen: surten disparades. Les daurades valen més; les bombes resten |
+| Tir a les llaunes | Clica les llaunes que cauen: surten disparades. Les daurades deixen anar monedes que s'apilen a terra; les bombes exploten i embruten la pantalla una estona |
 | La ploma | Que no caigui: mou la manxa amb ← → o el ratolí i prem-la amb Espai per bufar |
 | Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi. A cada company trobat canvia l'escenari (parc, platja, neu, fira de nit) i com es mou la gent |
 | Para el rellotge | El rellotge es desenfoca i s'amaga: compta mentalment i prem Espai al segon que et demanen. Són tres rondes |
@@ -273,7 +273,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
 | `lib/minigames_live.dart` | Els jocs on tothom es veu avançar: el circuit (amb paraules o amb exercicis de dits) i la cursa d'obstacles |
-| `lib/minigames_labels.dart` | «Omple els buits»: els dibuixos, on va cada nom i els noms en cada idioma |
+| `lib/minigames_labels.dart` | «Omple els buits»: els dibuixos, on va cada nom, els noms i la frase de cada part (`labelFacts`) en cada idioma |
 | `lib/minigames_air.dart` | «Tir a les llaunes» i «La ploma» |
 | `lib/minigames_park.dart` | «Aparca el cotxe» |
 | `lib/minigames_water.dart` | «El cubell d'aigua» |

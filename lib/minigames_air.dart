@@ -66,6 +66,12 @@ class Tin {
   bool hit = false;
 }
 
+class _Coin {
+  _Coin(this.x, this.y, this.vx, this.vy);
+  double x, y, vx, vy;
+  bool landed = false;
+}
+
 /// Tins fall from above: a click on one sends it flying.
 class CansMini extends MiniGame {
   CansMini(super.seed, super.ctx);
@@ -81,6 +87,17 @@ class CansMini extends MiniGame {
 
   final tins = <Tin>[];
   final _sparks = <({Offset at, Offset v, double t})>[];
+
+  /// What a bomb leaves on the screen, and how long each stain lasts.
+  static const sootSeconds = 5.0;
+  final _soot = <({Offset at, double r, double t})>[];
+  double _blast = 0;
+
+  /// Coins in the air, and how many have landed in each strip of floor:
+  /// they pile up there for the rest of the game.
+  final _coins = <_Coin>[];
+  final _piles = <int, int>{};
+  Offset _blastAt = Offset.zero;
   double _wait = .8, _w = 900;
   Offset aim = const Offset(450, 220);
   double _bang = 0;
@@ -92,6 +109,20 @@ class CansMini extends MiniGame {
   @override
   void update(double dt) {
     _bang = math.max(0, _bang - dt);
+    _blast = math.max(0, _blast - dt);
+    for (final k in _coins) {
+      k.vy += 900 * dt;
+      k.x = (k.x + k.vx * dt).clamp(12.0, _w - 12);
+      k.y += k.vy * dt;
+      final strip = k.x ~/ 18;
+      final top = _floor - 3 - (_piles[strip] ?? 0) * 5.0;
+      if (k.y >= top) {
+        k.landed = true;
+        if ((_piles[strip] ?? 0) < 14) _piles[strip] = (_piles[strip] ?? 0) + 1;
+      }
+    }
+    _coins.removeWhere((k) => k.landed);
+    _soot.removeWhere((x) => clock - x.t > sootSeconds);
     _wait -= dt;
     if (_wait <= 0) {
       _wait = _pace * (.6 + rnd.nextDouble() * .8);
@@ -172,9 +203,28 @@ class CansMini extends MiniGame {
       ));
     }
     if (best.kind == 2) {
+      // It goes off: a flash, and soot all over the stall for a while.
       streak = 0;
       add(-25);
+      best.gone = 9;
+      _blast = .5;
+      _blastAt = Offset(best.x, best.y);
+      for (var i = 0; i < 16; i++) {
+        _soot.add((
+          at: Offset(rnd.nextDouble() * _w,
+              40 + rnd.nextDouble() * (MiniGame.high - 80)),
+          r: 34 + rnd.nextDouble() * 70,
+          t: clock
+        ));
+      }
       return;
+    }
+    if (best.kind == 1) {
+      // A golden one is full of coins: out they come.
+      for (var i = 0; i < 7; i++) {
+        _coins.add(_Coin(best.x, best.y, (rnd.nextDouble() - .5) * 260,
+            -120 - rnd.nextDouble() * 220));
+      }
     }
     shot++;
     streak++;
@@ -245,6 +295,24 @@ class CansMini extends MiniGame {
       c.drawLine(
           Offset(x, _floor + 10), Offset(x, h), _s(const Color(0x55503C28), 2));
     }
+    // The coins that have landed, in their piles, and the ones still
+    // falling.
+    void coin(Offset at) {
+      final r = Rect.fromCenter(center: at, width: 17, height: 7);
+      c.drawOval(r.shift(const Offset(0, 1.5)), _p(const Color(0xFFB9791F)));
+      c.drawOval(r, _p(const Color(0xFFF2C14B)));
+      c.drawOval(r.deflate(2), _s(const Color(0xFFFFE9A8), 1));
+    }
+
+    for (final e in _piles.entries) {
+      for (var i = 0; i < e.value; i++) {
+        coin(Offset(
+            e.key * 18.0 + 9 + (i.isEven ? 0 : 2), _floor - 3 - i * 5.0));
+      }
+    }
+    for (final k in _coins) {
+      coin(Offset(k.x, k.y));
+    }
     for (final t in tins) {
       _tin(c, t);
     }
@@ -258,6 +326,27 @@ class CansMini extends MiniGame {
       final f = 1 - _bang / .22;
       c.drawCircle(_bangAt, 10 + f * 34,
           _s(Colors.white.withAlpha((255 * (1 - f)).round()), 5));
+    }
+    // Soot from a bomb: blots that hide the tins and clear little by
+    // little.
+    for (final x in _soot) {
+      final f = (clock - x.t) / sootSeconds;
+      final a = (235 * (1 - f * f)).round();
+      c.drawCircle(x.at, x.r, _p(const Color(0xFF1B1819).withAlpha(a)));
+      for (var k = 0; k < 6; k++) {
+        final d = Offset(math.cos(k * 1.05 + x.r), math.sin(k * 1.05 + x.r));
+        c.drawCircle(
+            x.at + d * x.r * (.9 + (k % 3) * .2),
+            x.r * (.22 + (k % 2) * .12),
+            _p(const Color(0xFF1B1819).withAlpha(a)));
+      }
+    }
+    if (_blast > 0) {
+      final f = 1 - _blast / .5;
+      c.drawCircle(_blastAt, 30 + f * 260,
+          _p(const Color(0xFFFFC23A).withAlpha((230 * (1 - f)).round())));
+      c.drawPath(starPath(_blastAt, 40 + f * 120),
+          _p(const Color(0xFFE0483A).withAlpha((255 * (1 - f)).round())));
     }
     // The sights.
     c.drawCircle(aim, 22, _s(Vint.ink, 3));
