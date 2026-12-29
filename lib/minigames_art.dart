@@ -79,7 +79,27 @@ void paintArt(String id, Canvas c, double w) {
     _artOf = id;
     _artWidth = w;
   }
-  c.drawPicture(_art!);
+  calmLayer(c, w, () => c.drawPicture(_art!));
+}
+
+/// The backgrounds of the minigames, toned down: less colour, a touch less
+/// light, so whatever is played on them stands out.
+const calmFilter = ColorFilter.matrix([
+  .2126 * .45 + .55, .7152 * .45, .0722 * .45, 0, 0, //
+  .2126 * .45, .7152 * .45 + .55, .0722 * .45, 0, 0, //
+  .2126 * .45, .7152 * .45, .0722 * .45 + .55, 0, 0, //
+  0, 0, 0, 1, 0,
+]);
+
+/// Paints [paint] through [calmFilter].
+void calmLayer(Canvas c, double w, void Function() paint) {
+  c.saveLayer(Rect.fromLTWH(0, 0, w, MiniGame.high),
+      Paint()..colorFilter = calmFilter);
+  paint();
+  // A thin dark veil over it, for less glare.
+  c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high),
+      Paint()..color = const Color(0x1A101820));
+  c.restore();
 }
 
 void _wash(Canvas c, double w, List<Color> colors) {

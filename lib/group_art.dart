@@ -3,12 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'minigames.dart';
+import 'minigames_extra.dart' show calmLayer;
 
 /// The backgrounds of the minigames that are played together, and of the
 /// two that share their file. Each has its own place: a fairground field, a
 /// treasure cave, a sea chart... All of them stay pale where the game
-/// writes, so its ink can always be read.
-void paintGroupArt(String id, Canvas c, double w) {
+/// writes, so its ink can always be read. All of them toned down.
+void paintGroupArt(String id, Canvas c, double w) =>
+    calmLayer(c, w, () => _paintGroupArt(id, c, w));
+
+void _paintGroupArt(String id, Canvas c, double w) {
   const h = MiniGame.high;
   switch (id) {
     case 'bomb':

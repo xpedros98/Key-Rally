@@ -1399,22 +1399,10 @@ class JumpMini extends MiniGame {
 
   @override
   void draw(Canvas c, double w) {
-    // The countryside behind, toned down: less colour and a little paler,
-    // so the logs and the runners stand out against it.
-    const s = .5, l = 22.0; // how much colour is kept, and how much lighter
-    const r = .2126 * (1 - s), g = .7152 * (1 - s), b = .0722 * (1 - s);
-    c.saveLayer(
-        Rect.fromLTWH(0, 0, w, MiniGame.high),
-        Paint()
-          ..colorFilter = const ColorFilter.matrix([
-            r + s, g, b, 0, l, //
-            r, g + s, b, 0, l, //
-            r, g, b + s, 0, l, //
-            0, 0, 0, 1, 0,
-          ]));
+    // The countryside behind, toned down like every background, so the
+    // logs and the runners stand out against it.
     paintArt('jump', c, w);
-    movingFields(c, w, _floor, travelled);
-    c.restore();
+    calmLayer(c, w, () => movingFields(c, w, _floor, travelled));
     for (final t in things) {
       if (t.kind != JumpKind.bird && t.kind != JumpKind.star) _thing(c, t);
     }
@@ -1708,10 +1696,37 @@ class DodgeMini extends MiniGame {
   final things = <({int lane, double y, bool star})>[];
   double _wait = .6, hurt = 0, _points = 0;
 
+  /// Arrows flying up their lane, and the stones they have blown up.
+  final arrows = <({int lane, double y})>[];
+  final booms = <({int lane, double y, double t})>[];
+  double _reload = 0;
+  static const _arrowSpeed = 760.0;
+
   @override
   void update(double dt) {
     _x += (lane - _x) * math.min(1.0, dt * 16);
     hurt = math.max(0, hurt - dt);
+    _reload = math.max(0, _reload - dt);
+    booms.removeWhere((b) => clock - b.t > .6);
+    for (var i = arrows.length - 1; i >= 0; i--) {
+      final a = arrows[i];
+      final y = a.y - _arrowSpeed * dt;
+      // The first stone in its lane that it reaches goes up in pieces;
+      // suns let it through.
+      final hit = things.indexWhere(
+          (t) => !t.star && t.lane == a.lane && t.y > y - 24 && t.y < a.y + 24);
+      if (hit >= 0) {
+        booms.add((lane: a.lane, y: things[hit].y, t: clock));
+        things.removeAt(hit);
+        arrows.removeAt(i);
+        _points += 5;
+        add(5);
+      } else if (y < -40) {
+        arrows.removeAt(i);
+      } else {
+        arrows[i] = (lane: a.lane, y: y);
+      }
+    }
     _points += 3 * dt;
     _wait -= dt;
     if (_wait <= 0) {
@@ -1746,6 +1761,11 @@ class DodgeMini extends MiniGame {
   void key(String k) {
     if (k == 'left') lane = math.max(0, lane - 1);
     if (k == 'right') lane = math.min(lanes - 1, lane + 1);
+    if (k == ' ' && _reload <= 0 && arrows.length < 3) {
+      // An arrow up the lane, a moment before the next one is ready.
+      arrows.add((lane: lane, y: _meY - 40));
+      _reload = .3;
+    }
   }
 
   @override
@@ -1758,6 +1778,55 @@ class DodgeMini extends MiniGame {
     for (final t in things) {
       final at = Offset(mid(t.lane), t.y);
       t.star ? sunCoin(c, at, clock) : thornStone(c, at);
+    }
+    // The arrows: a shaft, a stone head and feathers.
+    for (final a in arrows) {
+      final x = mid(a.lane), y = a.y;
+      c.drawLine(
+          Offset(x, y),
+          Offset(x, y + 44),
+          Paint()
+            ..color = const Color(0xFF7A4A22)
+            ..strokeWidth = 4
+            ..strokeCap = StrokeCap.round);
+      c.drawPath(
+          Path()
+            ..moveTo(x, y - 14)
+            ..lineTo(x - 8, y + 2)
+            ..lineTo(x + 8, y + 2)
+            ..close(),
+          Paint()..color = const Color(0xFF3A3A44));
+      for (final s in [-1.0, 1.0]) {
+        c.drawPath(
+            Path()
+              ..moveTo(x, y + 30)
+              ..lineTo(x + s * 8, y + 40)
+              ..lineTo(x + s * 8, y + 50)
+              ..lineTo(x, y + 42)
+              ..close(),
+            Paint()..color = const Color(0xFFD12F2F));
+      }
+    }
+    // A stone blown up: a flash, a ring and pieces flying out.
+    for (final b in booms) {
+      final f = ((clock - b.t) / .6).clamp(0.0, 1.0);
+      final at = Offset(mid(b.lane), b.y);
+      final fade = ((1 - f) * 255).round();
+      c.drawCircle(at, 14 + f * 30,
+          Paint()..color = const Color(0xFFFFD45A).withAlpha(fade * 2 ~/ 3));
+      c.drawCircle(
+          at,
+          18 + f * 46,
+          Paint()
+            ..color = const Color(0xFFFF8F3F).withAlpha(fade)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5 * (1 - f) + 1);
+      for (var k = 0; k < 8; k++) {
+        final ang = k * math.pi / 4 + b.lane;
+        final p = at + Offset(math.cos(ang), math.sin(ang)) * (10 + f * 58);
+        c.drawCircle(p, 5 * (1 - f) + 1,
+            Paint()..color = const Color(0xFF4A4038).withAlpha(fade));
+      }
     }
     c.save();
     c.translate(mid(_x), _meY + 30);
@@ -1801,10 +1870,29 @@ class AnagramMini extends MiniGame {
     used = List.filled(tiles.length, false);
     at = 0;
     _age = 0;
+    _misses = 0;
   }
 
-  /// After a while the first letters show by themselves.
-  int get hinted => math.min(word.length - 1, (_age / 9).floor());
+  /// After a short while the first letters show by themselves, one more
+  /// every few seconds (sooner for the younger ones), and each wrong key
+  /// brings the next one forward.
+  int get hinted {
+    final first = ctx.older ? 4.0 : 2.5, every = ctx.older ? 4.0 : 3.0;
+    final t = _age + _misses * every;
+    return math.min(word.length - 1, t < first ? 0 : 1 + (t - first) ~/ every);
+  }
+
+  int _misses = 0;
+
+  /// The tile holding the next letter to type, lit once that letter is
+  /// given away.
+  int get _litTile {
+    if (at >= hinted || at >= word.length) return -1;
+    for (var i = 0; i < tiles.length; i++) {
+      if (!used[i] && tiles[i] == word[at]) return i;
+    }
+    return -1;
+  }
 
   @override
   void update(double dt) {
@@ -1821,6 +1909,7 @@ class AnagramMini extends MiniGame {
     if (!RegExp(r'^[a-z]$').hasMatch(k)) return;
     if (k != word[at]) {
       shake = .35;
+      _misses++;
       add(-3);
       return;
     }
@@ -1849,6 +1938,13 @@ class AnagramMini extends MiniGame {
           center: Offset(x(i), 165 + math.sin(clock * 2 + i) * 4),
           width: size,
           height: size);
+      if (i == _litTile) {
+        // The letter that goes next, glowing.
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                r.inflate(7 + math.sin(clock * 7) * 2), const Radius.circular(12)),
+            Paint()..color = Art.cream.withAlpha(200));
+      }
       card(c, r, used[i] ? const Color(0xFFB9622F) : Art.black,
           radius: 8, drop: used[i] ? 1 : 5);
       label(c, tiles[i].toUpperCase(), r.center, size * .6,

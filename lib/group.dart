@@ -522,9 +522,10 @@ class SeaRules extends GroupRules {
 
   /// Seconds the teams have to put their ships in their sea. Whatever is
   /// not placed by then is placed for them.
-  static const placeSeconds = 22.0;
+  /// The younger ones get longer.
+  double get placeSeconds => older ? 24.0 : 36.0;
   bool placing = true;
-  double placeLeft = placeSeconds;
+  late double placeLeft = placeSeconds;
 
   /// The ships each player has to place, by size, and how many of them
   /// they have placed.

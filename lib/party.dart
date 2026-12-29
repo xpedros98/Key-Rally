@@ -57,7 +57,10 @@ const olderExtra = {'sea': 45.0};
 
 /// Extra seconds for everyone in the minigames that open with something
 /// to do before the game itself: in Battleships, placing the fleet.
-const extraSeconds = {'sea': 25.0};
+const extraSeconds = {'sea': 35.0};
+
+/// Extra seconds for the younger ones, who aim and type more slowly.
+const youngerExtra = {'sea': 40.0};
 
 /// Seconds the instructions stay up before a minigame starts.
 const introSeconds = 12.0;
@@ -745,7 +748,9 @@ class PartyHost extends ChangeNotifier {
               shortGames[state.game] ?? openingSeconds)
           : math.min(state.dur, shortGames[state.game] ?? state.dur) +
               (extraSeconds[state.game] ?? 0) +
-              (state.age >= 13 ? olderExtra[state.game] ?? 0 : 0)
+              (state.age >= 13
+                  ? olderExtra[state.game] ?? 0
+                  : youngerExtra[state.game] ?? 0)
       ..phase = Phase.play;
     _rules = groupRules[state.game]?.call(state.seed, state);
     _push();

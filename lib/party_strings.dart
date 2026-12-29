@@ -135,7 +135,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Mira quines fletxes s\'il·luminen i repeteix-les en ordre amb les fletxes del teclat.',
     'm_dodge': 'Caça sols',
     'h_dodge':
-        'Mou-te amb les fletxes ← →. Agafa els sols d\'or i esquiva les pedres amb punxes.',
+        'Mou-te amb les fletxes ← →. Agafa els sols d\'or i esquiva les pedres amb punxes, o fes-les esclatar disparant fletxes amb l\'ESPAI!',
     'm_anagram': 'Lletres barrejades',
     'h_anagram':
         'Les lletres estan desordenades: escriu la paraula que amaguen.',
@@ -276,7 +276,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Mira qué flechas se iluminan y repítelas en orden con las flechas del teclado.',
     'm_dodge': 'Caza soles',
     'h_dodge':
-        'Muévete con las flechas ← →. Coge los soles de oro y esquiva las piedras con pinchos.',
+        'Muévete con las flechas ← →. Coge los soles de oro y esquiva las piedras con pinchos, ¡o hazlas estallar disparando flechas con el ESPACIO!',
     'm_anagram': 'Letras revueltas',
     'h_anagram':
         'Las letras están desordenadas: escribe la palabra que esconden.',
@@ -415,7 +415,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Watch which arrows light up and repeat them in order with the arrow keys.',
     'm_dodge': 'Sun catcher',
     'h_dodge':
-        'Move with the ← → arrows. Catch the golden suns and keep away from the thorny stones.',
+        'Move with the ← → arrows. Catch the golden suns and keep away from the thorny stones, or blow them up by shooting arrows with SPACE!',
     'm_anagram': 'Jumbled letters',
     'h_anagram': 'The letters are in a muddle: type the word they hide.',
     'm_quiz': 'Quick question',
