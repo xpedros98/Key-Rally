@@ -50,10 +50,9 @@ void main() {
     final fast = pupils[0], slow = pupils[1];
     final r = math.Random(1);
     await pass(host, pupils, 20, (_) {
-      if (r.nextDouble() < .2)
-        fast.key((fast.mini! as RaceMini).game.currentLetter);
+      if (r.nextDouble() < .2) fast.key((fast.mini! as RaceMini).currentLetter);
       if (r.nextDouble() < .03)
-        slow.key((slow.mini! as RaceMini).game.currentLetter);
+        slow.key((slow.mini! as RaceMini).currentLetter);
     });
     final a = fast.mini! as RaceMini, b = slow.mini! as RaceMini;
     expect(a.mine, greaterThan(b.mine + 20));
@@ -63,7 +62,7 @@ void main() {
     expect(b.seen[fast.id]!.shown, closeTo(a.mine, 12));
     expect(b.order.first.$1, fast.id);
     expect(a.order.first.$1, fast.id);
-    expect(b.game.others.length, 3);
+    expect(b.seen.length, 3);
   });
 
   test('course: the same for everyone, and it can be run clean', () async {
@@ -139,7 +138,7 @@ void main() {
           for (final p in pupils.skip(1)) {
             final m = p.mini;
             if (m is CourseMini) courseBot(m);
-            if (m is RaceMini) m.key(m.game.currentLetter);
+            if (m is RaceMini) m.key(m.currentLetter);
           }
         });
         for (final size in const [

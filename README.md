@@ -160,7 +160,7 @@ les seves jugades i les regles s'apliquen a la pàgina del mestre
 | Lladres de tresors | Tria un cofre en secret; si dos o més trieu el mateix, us repartiu el tresor | 3 |
 | Pensem igual? | Tria el que creus que triarà la majoria del teu equip, sense parlar | 4 |
 | Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és | 4 |
-| Cursa en directe | Tots a la mateixa carretera: escriu les paraules per avançar i mira qui va primer | 2 |
+| Circuit dels dits | Tots al mateix circuit, nou cada vegada: dues o quatre tecles que s'alternen, amb les mans al teclat a la vista | 2 |
 | Cursa d'obstacles | Corres cap al fons de la pantalla per una pista al cel: ← → canvia de carril, Espai salta, ↓ ajup-te. Hi ha blocs, murs, barres, forats i pèndols, i els altres hi corren com a fantasmes | 1 |
 
 ## Com s'executa i es publica
@@ -242,8 +242,9 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i les peces, i el prat amb les rodes de fusta |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
-| `lib/minigames_live.dart`, `lib/runner.dart` | La cursa en directe i la cursa d'obstacles, on tothom es veu córrer, i el corredor vist d'esquena |
+| `lib/minigames_live.dart`, `lib/runner.dart` | El circuit dels dits (un circuit nou cada vegada, amb dues o quatre tecles que s'alternen) i la cursa d'obstacles, on tothom es veu córrer, i el corredor vist d'esquena |
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
+| `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |
 | `lib/minigames_blocks.dart` | Blocs que cauen |
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |

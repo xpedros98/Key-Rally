@@ -117,7 +117,7 @@ void cpuPlay(PartyClient p, math.Random r) {
       m.fire(r.nextInt(m.size * m.size));
     }
   } else if (m is RaceMini) {
-    if (r.nextDouble() < .09) m.key(m.game.currentLetter);
+    if (r.nextDouble() < .09) m.key(m.currentLetter);
   } else if (m is CourseMini) {
     // Good, but it nods off now and then.
     if (r.nextDouble() < .93) cpuCourse(m);

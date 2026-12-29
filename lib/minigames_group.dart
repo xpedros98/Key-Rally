@@ -9,6 +9,7 @@ import 'lessons.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
+import 'sea_art.dart';
 import 'words.dart';
 
 /// The minigames about the class itself. The first two are played alone,
@@ -922,6 +923,12 @@ class SeaMini extends GroupMini {
   Rect _grid = Rect.zero;
   math.Random? _own;
 
+  /// The lesson the game opens with: how a letter and a number name a
+  /// square, shown twice on the board itself. Any key or click ends it.
+  bool teach = true;
+  double _lesson = 0;
+  static const lessonLap = 3.8, lessonSeconds = lessonLap * 2;
+
   /// This player's shots that the sea does not show yet, and when each was
   /// fired: in a big class the answer takes a moment, and meanwhile nobody
   /// here should waste a shot on the same square.
@@ -957,6 +964,7 @@ class SeaMini extends GroupMini {
 
   void fire(int cell) {
     if (v.isEmpty || !ready) return;
+    teach = false;
     column = -1;
     final seen = '${_seaOf(1 - team)['c'] ?? ''}';
     if (cell >= seen.length || seen[cell] != '.' || flying.containsKey(cell)) {
@@ -981,7 +989,7 @@ class SeaMini extends GroupMini {
     final n = (shot[0] as num).toInt();
     if (n == _seenShot) return;
     _seenShot = n;
-    _splash = .7;
+    _splash = .9;
     final did = (shot[3] as num).toInt();
     final who = party?.members[shot[1]]?.name ?? '';
     final what = say(const ['water', 'hit', 'sunk', 'fleet'][did.clamp(0, 3)]);
@@ -991,6 +999,10 @@ class SeaMini extends GroupMini {
   @override
   void step(double dt) {
     load = math.max(0, load - dt);
+    if (teach && v.isNotEmpty) {
+      _lesson += dt;
+      if (_lesson >= lessonSeconds) teach = false;
+    }
     _noteTime = math.max(0, _noteTime - dt);
     _splash = math.max(0, _splash - dt);
   }
@@ -998,6 +1010,7 @@ class SeaMini extends GroupMini {
   @override
   void key(String k) {
     if (v.isEmpty) return;
+    teach = false;
     final digit = int.tryParse(k);
     if (sum.isNotEmpty) {
       if (k == 'back') {
@@ -1035,59 +1048,182 @@ class SeaMini extends GroupMini {
   @override
   void pointer(String kind, Offset at) {
     _over = _cellAt(at);
+    if (kind == 'down') teach = false;
     if (kind == 'down' && _over >= 0) fire(_over);
+  }
+
+  String _row(int i) => '${size == 10 ? i : i + 1}';
+  String _letter(int i) => String.fromCharCode(65 + i);
+
+  /// Where the lesson is: which of its two examples, the seconds into it,
+  /// and the square it points at.
+  ({double p, int col, int row}) get _taught {
+    final lap = (_lesson / lessonLap).floor().clamp(0, 1);
+    return (
+      p: _lesson - lap * lessonLap,
+      col: lap == 0 ? 2 : size - 3,
+      row: lap == 0 ? 3 : 1
+    );
   }
 
   void _sea(Canvas c, Rect r, Map<String, dynamic> sea, {bool ours = false}) {
     final n = size, cell = r.width / n;
     final seen = '${sea['c'] ?? ''}', fleet = '${sea['f'] ?? ''}';
+    paintWater(c, r, n, clock, radar: !ours);
     if (seen.length != n * n || fleet.length != n * n) return;
-    c.drawRect(r.inflate(4), Paint()..color = Vint.ink);
-    c.drawRect(r, Paint()..color = const Color(0xFF6FA3BC));
-    for (var i = 0; i < n * n; i++) {
-      final q = Rect.fromLTWH(
-          r.left + (i % n) * cell, r.top + (i ~/ n) * cell, cell, cell);
-      final what = seen[i];
-      if ((ours && fleet[i] == '1') || what == '#') {
-        c.drawRRect(
-            RRect.fromRectAndRadius(
-                q.deflate(cell * .08), Radius.circular(cell * .25)),
-            Paint()..color = what == '#' ? Vint.ink : const Color(0xFFB9A48C));
+    Rect span(Hull h) => Rect.fromLTWH(
+        r.left + (h.at % n) * cell,
+        r.top + (h.at ~/ n) * cell,
+        (h.flat ? h.len : 1) * cell,
+        (h.flat ? 1 : h.len) * cell);
+    if (ours) {
+      for (final h in hullsIn(fleet, n, (ch) => ch == '1')) {
+        paintShip(c, span(h), h.flat, sunk: seen[h.at] == '#');
       }
-      if (what == 'o') {
-        c.drawCircle(q.center, cell * .15,
-            Paint()..color = Vint.paperLight.withAlpha(210));
-      } else if (what == '.' && !ours && flying.containsKey(i)) {
-        // A shot of ours still in the air.
-        c.drawCircle(q.center, cell * .24, _ink(2)..color = Vint.paperLight);
-      } else if (what != '.') {
-        c.drawPath(starPath(q.center, cell * .42),
-            Paint()..color = what == '#' ? Vint.red : Vint.mustard);
+    } else {
+      // Of the enemy's, only the wrecks are seen.
+      for (final h in hullsIn(seen, n, (ch) => ch == '#')) {
+        paintShip(c, span(h), h.flat, sunk: true);
       }
     }
-    final line = Paint()
-      ..color = Vint.ink.withAlpha(90)
-      ..strokeWidth = 1.2;
-    for (var i = 1; i < n; i++) {
-      c.drawLine(r.topLeft + Offset(i * cell, 0),
-          r.bottomLeft + Offset(i * cell, 0), line);
-      c.drawLine(r.topLeft + Offset(0, i * cell),
-          r.topRight + Offset(0, i * cell), line);
+    for (var i = 0; i < n * n; i++) {
+      final at = r.topLeft + Offset((i % n + .5) * cell, (i ~/ n + .5) * cell);
+      switch (seen[i]) {
+        case 'o':
+          paintMiss(c, at, cell);
+        case 'x':
+          paintFire(c, at, cell, clock, i);
+        case '#':
+          final d = cell * .2;
+          final cross = _ink(math.max(2, cell * .09))..color = Vint.red;
+          c.drawLine(at - Offset(d, d), at + Offset(d, d), cross);
+          c.drawLine(at - Offset(d, -d), at + Offset(d, -d), cross);
+        default:
+          // A shot of ours still in the air.
+          if (!ours && flying.containsKey(i)) paintAim(c, at, cell, clock);
+      }
     }
   }
 
-  /// The ships still afloat, as little bars.
-  void _afloat(Canvas c, dynamic sizes, Offset at, double max) {
-    if (sizes is! List || sizes.isEmpty) return;
-    final total = sizes.fold<num>(0, (a, s) => a + (s as num) * 11 + 9);
-    final k = math.min(1.0, max / total);
-    var x = at.dx - total * k / 2;
-    for (final s in sizes) {
-      final len = (s as num) * 11 * k;
-      final r = RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, at.dy - 6, len, 12), const Radius.circular(6));
-      c.drawRRect(r, Paint()..color = Vint.ink);
-      x += len + 9 * k;
+  /// The enemy's fleet from the side: what is afloat and what has gone down.
+  void _fleet(Canvas c, dynamic afloat, Offset at, double max) {
+    if (afloat is! List) return;
+    final all = size == 10 ? const [5, 4, 3, 3, 2, 2] : const [4, 3, 3, 2, 2];
+    final left = [for (final s in afloat) (s as num).toInt()];
+    final units = all.fold<double>(0, (a, s) => a + s + .7) - .7;
+    final unit = math.min(12.0, max / units);
+    var x = at.dx - units * unit / 2;
+    for (final s in all) {
+      paintSilhouette(c, Offset(x, at.dy), unit, s, sunk: !left.remove(s));
+      x += (s + .7) * unit;
+    }
+  }
+
+  /// A square's name, the letter and the number each in its colour.
+  void _tag(Canvas c, Offset at, int col, int row, {double size = 22}) {
+    final r =
+        Rect.fromCenter(center: at, width: size * 2.5, height: size * 1.5);
+    card(c, r, const Color(0xFF0E2330), radius: 8, edge: 2.5, drop: 3);
+    label(c, _letter(col), at - Offset(size * .42, 0), size, SeaInk.column);
+    label(c, _row(row), at + Offset(size * .42, 0), size, SeaInk.row);
+  }
+
+  /// A tiny board with one column or one row lit.
+  void _hint(Canvas c, Offset at, bool column, Color color) {
+    const s = 6.0;
+    for (var i = 0; i < 9; i++) {
+      final on = column ? i % 3 == 1 : i ~/ 3 == 1;
+      c.drawRect(
+          Rect.fromLTWH(at.dx - s * 1.5 + (i % 3) * s + .5,
+              at.dy - s * 1.5 + (i ~/ 3) * s + .5, s - 1, s - 1),
+          Paint()..color = on ? color : const Color(0x55FFFFFF));
+    }
+  }
+
+  /// The cannon's panel: what has been typed, or the sum that loads it. In
+  /// the lesson, the two keys to press.
+  void _console(Canvas c, Rect r) {
+    card(c, r, SeaInk.steel, radius: 10);
+    final x = r.center.dx, max = r.width - 16;
+    final mid = Offset(x, r.top + 70);
+    if (teach) {
+      final l = _taught;
+      final text = l.p < 1.2
+          ? say('sea1')
+          : l.p < 2.4
+              ? say('sea2')
+              : say('sea3', '${_letter(l.col)}${_row(l.row)}');
+      _fit(
+          c,
+          text,
+          Offset(x, r.top + 20),
+          19,
+          l.p < 1.2
+              ? SeaInk.column
+              : l.p < 2.4
+                  ? SeaInk.row
+                  : Vint.paperLight,
+          max);
+      double press(double from) => l.p >= from && l.p < from + .45 ? 1 : 0;
+      paintKey(c, mid - const Offset(36, 0), 52, _letter(l.col), SeaInk.column,
+          down: press(0));
+      paintKey(c, mid + const Offset(36, 0), 52, _row(l.row), SeaInk.row,
+          down: press(1.2), dim: l.p < 1.2);
+      return;
+    }
+    if (sum.isNotEmpty) {
+      _fit(c, say('solve'), Offset(x, r.top + 22), 20, Vint.paperLight, max);
+      paintReadout(
+          c,
+          Rect.fromCenter(
+              center: mid + const Offset(0, 4),
+              width: math.min(max, 210),
+              height: 56),
+          '',
+          SeaInk.glow);
+      _fit(c, '$sum = ${typed.isEmpty ? '?' : typed}', mid + const Offset(0, 5),
+          34, SeaInk.glow, math.min(max, 210) - 16);
+      return;
+    }
+    _fit(c, say(ready ? 'aim' : 'load'), Offset(x, r.top + 20), 20,
+        ready ? SeaInk.glow : Vint.paperLight, max);
+    final n = size, over = column < 0 && _over >= 0 && _over < n * n;
+    final col = column >= 0 ? column : (over ? _over % n : -1);
+    paintReadout(
+        c,
+        Rect.fromCenter(
+            center: mid - const Offset(33, 0), width: 56, height: 56),
+        col < 0 ? '' : _letter(col),
+        SeaInk.column,
+        active: ready && column < 0,
+        t: clock);
+    paintReadout(
+        c,
+        Rect.fromCenter(
+            center: mid + const Offset(33, 0), width: 56, height: 56),
+        over ? _row(_over ~/ n) : '',
+        SeaInk.row,
+        active: ready && column >= 0,
+        t: clock);
+    if (max > 190) {
+      _hint(c, mid - const Offset(82, 0), true, SeaInk.column);
+      _hint(c, mid + const Offset(82, 0), false, SeaInk.row);
+    }
+    if (!ready) {
+      // The shell on its way into the cannon.
+      final bar = Rect.fromCenter(
+          center: Offset(x, r.bottom - 12),
+          width: math.min(max, 150),
+          height: 8);
+      const round = Radius.circular(4);
+      c.drawRRect(RRect.fromRectAndRadius(bar, round),
+          Paint()..color = SeaInk.steelDark);
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(bar.left, bar.top,
+                  bar.width * (1 - load / 1.6).clamp(0.0, 1.0), bar.height),
+              round),
+          Paint()..color = SeaInk.glow);
     }
   }
 
@@ -1095,75 +1231,134 @@ class SeaMini extends GroupMini {
   void scene(Canvas c, double w) {
     final wide = w > 620;
     final area = wide ? w * .58 : w;
-    final side = math.max(80.0, math.min(area - 60, 370.0));
-    final left = (area - side) / 2 + 12;
-    _grid = Rect.fromLTWH(left, 58, side, side);
+    final side = math.max(80.0, math.min(area - 70, 366.0));
+    final left = (area - side) / 2 + 16;
+    _grid = Rect.fromLTWH(left, 60, side, side);
+    final n = size, cell = side / n;
     final enemy = _seaOf(1 - team);
     _fit(c, say('enemy'), Offset(_grid.center.dx, 16), 22, Vint.teams[1 - team],
         side);
+    paintSeaFrame(c, _grid, left: 28, top: 28);
     _sea(c, _grid, enemy);
-    final n = size, cell = side / n;
-    // The column of the letter typed, or the square under the mouse.
-    final glow = Paint()..color = Vint.mustard.withAlpha(ready ? 110 : 45);
-    if (column >= 0 && column < n) {
-      c.drawRect(
-          Rect.fromLTWH(_grid.left + column * cell, _grid.top, cell, side),
-          glow);
+
+    // The column and the row that are lit: those of the lesson, the letter
+    // typed, or the square under the mouse.
+    final l = _taught;
+    var col = -1, row = -1;
+    var colGrow = 1.0, rowGrow = 1.0;
+    if (teach) {
+      col = l.col;
+      colGrow = Curves.easeOut.transform((l.p / .8).clamp(0.0, 1.0));
+      rowGrow = Curves.easeOut.transform(((l.p - 1.2) / .8).clamp(0.0, 1.0));
+      if (rowGrow > 0) row = l.row;
+      c.drawRect(_grid, Paint()..color = const Color(0x88061722));
+    } else if (column >= 0 && column < n) {
+      col = column;
     } else if (_over >= 0 && _over < n * n) {
-      c.drawRect(
-          Rect.fromLTWH(_grid.left + (_over % n) * cell,
-              _grid.top + (_over ~/ n) * cell, cell, cell),
-          glow);
+      col = _over % n;
+      row = _over ~/ n;
     }
+    final strong = teach || ready;
+    if (col >= 0) {
+      c.drawRect(
+          Rect.fromLTWH(
+              _grid.left + col * cell, _grid.top, cell, side * colGrow),
+          Paint()..color = SeaInk.column.withAlpha(strong ? 120 : 50));
+    }
+    if (row >= 0) {
+      c.drawRect(
+          Rect.fromLTWH(
+              _grid.left, _grid.top + row * cell, side * rowGrow, cell),
+          Paint()..color = SeaInk.row.withAlpha(strong ? 110 : 45));
+    }
+    final here = col >= 0 && row >= 0
+        ? _grid.topLeft + Offset((col + .5) * cell, (row + .5) * cell)
+        : null;
+    if (here != null && (!teach || l.p > 2.4)) {
+      c.drawRect(Rect.fromCenter(center: here, width: cell, height: cell),
+          Paint()..color = Colors.white.withAlpha(strong ? 120 : 50));
+      if (teach) paintAim(c, here, cell, clock);
+    }
+
+    // The letters along the top and the numbers down the side. With a
+    // letter typed, the numbers ask to be next.
+    final font = math.min(20.0, cell * .56);
+    final wantRow = !teach && column >= 0;
     for (var i = 0; i < n; i++) {
+      final top = Offset(_grid.left + (i + .5) * cell, _grid.top - 14);
+      final lead = Offset(_grid.left - 14, _grid.top + (i + .5) * cell);
+      if (i == col) {
+        c.drawCircle(top, font * .68, Paint()..color = SeaInk.column);
+        c.drawCircle(top, font * .68, _ink(2));
+      }
+      label(c, _letter(i), top, font, i == col ? Vint.ink : Vint.paperLight);
+      if (i == row) {
+        c.drawCircle(lead, font * .68, Paint()..color = SeaInk.row);
+        c.drawCircle(lead, font * .68, _ink(2));
+      }
       label(
           c,
-          String.fromCharCode(65 + i),
-          Offset(_grid.left + (i + .5) * cell, _grid.top - 16),
-          20,
-          i == column ? Vint.red : Vint.ink);
-      label(c, '${n == 10 ? i : i + 1}',
-          Offset(_grid.left - 18, _grid.top + (i + .5) * cell), 20, Vint.ink);
+          _row(i),
+          lead,
+          font * (wantRow ? 1 + .12 * math.sin(clock * 6 - i * .7) : 1),
+          i == row
+              ? Vint.ink
+              : wantRow
+                  ? SeaInk.row
+                  : Vint.paperLight);
     }
-    final e = v['e'];
-    if (_splash > 0 && e is List && (e[team] as List)[3] != 3) {
-      final at = ((e[team] as List)[2] as num).toInt();
-      c.drawCircle(
-          _grid.topLeft + Offset((at % n + .5) * cell, (at ~/ n + .5) * cell),
-          cell * (.4 + (.7 - _splash)),
-          _ink(4)..color = Vint.paperLight);
+
+    if (teach) {
+      // The shot of the lesson, and the name of its square.
+      if (here != null && l.p > 2.4) {
+        if (l.p > 2.9) {
+          paintImpact(c, here, cell, ((l.p - 2.9) / .9).clamp(0.0, 1.0), false);
+        }
+        _tag(c, here + Offset(0, l.row == 0 ? cell * 1.1 : -cell * 1.1), l.col,
+            l.row,
+            size: 26);
+      }
+    } else {
+      final e = v['e'];
+      if (_splash > 0 && e is List && (e[team] as List)[3] != 3) {
+        final shot = e[team] as List;
+        final at = (shot[2] as num).toInt();
+        paintImpact(
+            c,
+            _grid.topLeft + Offset((at % n + .5) * cell, (at ~/ n + .5) * cell),
+            cell,
+            1 - _splash / .9,
+            shot[3] != 0);
+      }
+      if (here != null && column < 0) {
+        _tag(c, here + Offset(0, row == 0 ? cell * .95 : -cell * .95), col, row,
+            size: 18);
+      }
     }
-    // The cannon, and our own sea.
+
+    // Our own sea, the enemy's fleet and the cannon.
     final x = wide ? w * .8 : w / 2;
-    final max = wide ? w * .36 : w - 24;
+    final max = wide ? math.min(w * .36, 300.0) : w - 24;
     if (wide) {
-      final own = math.min(max, 190.0);
+      final own = math.min(max, 176.0);
       _fit(c, say('oursea'), Offset(x, 16), 22, Vint.teams[team], max);
-      _sea(c, Rect.fromLTWH(x - own / 2, 34, own, own), _seaOf(team),
-          ours: true);
-      _afloat(c, enemy['a'], Offset(x, 252), max);
+      final r = Rect.fromLTWH(x - own / 2, 38, own, own);
+      paintSeaFrame(c, r);
+      _sea(c, r, _seaOf(team), ours: true);
+      _fleet(c, enemy['a'], Offset(x, 246), max);
+      _console(
+          c, Rect.fromCenter(center: Offset(x, 330), width: max, height: 118));
+    } else if (teach || sum.isNotEmpty) {
+      _console(
+          c, Rect.fromCenter(center: Offset(x, 330), width: max, height: 118));
     }
-    final y = wide ? 312.0 : 225.0;
-    if (wide || sum.isNotEmpty) {
-      if (!wide) {
-        card(c, Rect.fromCenter(center: Offset(x, y), width: max, height: 110),
-            Vint.paperLight);
+    final note = Offset(x, wide ? 418 : 432);
+    if (teach) {
+      if ((clock * 1.6).floor().isEven || _lesson < 1) {
+        _fit(c, say('seago'), note, 17, Vint.inkSoft, max, font: 'Rubik');
       }
-      if (sum.isNotEmpty) {
-        _fit(c, say('solve'), Offset(x, y - 26), 22, Vint.ink, max - 10);
-        _fit(c, '$sum = ${typed.isEmpty ? '?' : typed}', Offset(x, y + 16), 42,
-            Vint.red, max - 10);
-      } else {
-        _fit(c, say(ready ? 'aim' : 'load'), Offset(x, y - 26), 26,
-            ready ? Vint.red : Vint.inkSoft, max);
-        final spot =
-            column < 0 ? '_ _' : '${String.fromCharCode(65 + column)} _';
-        label(c, spot, Offset(x, y + 18), 46, Vint.ink);
-      }
-    }
-    if (_noteTime > 0) {
-      final at = Offset(x, wide ? 405 : 440);
-      _fit(c, _note, at, 28, _noteColor, max);
+    } else if (_noteTime > 0) {
+      _fit(c, _note, note, 26, _noteColor, max);
     }
   }
 }

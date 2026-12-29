@@ -1,20 +1,18 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import 'game.dart';
 import 'group.dart';
+import 'hands.dart';
 import 'minigames.dart';
 import 'minigames_group.dart';
 import 'painter.dart';
 import 'party.dart';
 import 'runner.dart';
-import 'settings.dart';
-import 'strings.dart';
-import 'words.dart';
 
-/// Two minigames where everyone runs at once and sees the others: a typing
-/// race along the same road, and an obstacle course that runs into the
+/// Two minigames where everyone runs at once and sees the others: a finger
+/// race round the same circuit, and an obstacle course that runs into the
 /// screen. Each player moves on their own page and tells the teacher's page
 /// how far they have got; it tells everyone where the others are.
 final Map<String, MiniGame Function(int seed, MiniCtx ctx)> liveMinis = {
@@ -171,111 +169,543 @@ mixin _Others on GroupMini {
 
 // -------------------------------------------------------------------- race
 
-/// The race, all on one road: type the words to ride, and watch the others
-/// ride beside you.
+/// A circuit seen from above: a closed loop with a few bends, different for
+/// every [seed] and the same for everyone who gets that seed. The points
+/// go round it once, inside a square from -1 to 1.
+List<Offset> circuitShape(int seed, {int points = 240}) {
+  final r = math.Random(seed);
+  // A circle whose radius swells and shrinks two, three and five times a
+  // lap. It never crosses itself, and never comes close to.
+  final a2 = .10 + r.nextDouble() * .10, p2 = r.nextDouble() * math.pi * 2;
+  final a3 = .09 + r.nextDouble() * .10, p3 = r.nextDouble() * math.pi * 2;
+  final a5 = .02 + r.nextDouble() * .04, p5 = r.nextDouble() * math.pi * 2;
+  final back = r.nextBool() ? 1.0 : -1.0; // which way round
+  final raw = [
+    for (var i = 0; i < points; i++)
+      () {
+        final t = back * i / points * math.pi * 2;
+        final d = 1 +
+            a2 * math.sin(2 * t + p2) +
+            a3 * math.sin(3 * t + p3) +
+            a5 * math.sin(5 * t + p5);
+        return Offset(math.cos(t) * d, math.sin(t) * d);
+      }()
+  ];
+  var box = Rect.fromPoints(raw.first, raw.first);
+  for (final p in raw) {
+    box = box.expandToInclude(Rect.fromPoints(p, p));
+  }
+  return [
+    for (final p in raw)
+      Offset((p.dx - box.center.dx) / (box.width / 2),
+          (p.dy - box.center.dy) / (box.height / 2))
+  ];
+}
+
+/// The keys of each stretch of the race, for a keyboard with or without ñ:
+/// two at a time, then the four together, always with the fingers that rest
+/// on them. The older ones go four at a time from the start.
+List<String> fingerStages(bool older, String lang) {
+  final n = lang != 'en';
+  return older
+      ? [
+          'fjdk',
+          n ? 'slañ' : 'slgh',
+          'asdf',
+          n ? 'jklñ' : 'hjkl',
+          'fjgh',
+          'eiru',
+          'dkei',
+          'tyru',
+          'woqp',
+          'vnbm',
+          'cmfj'
+        ]
+      : [
+          'fj',
+          'dk',
+          'fjdk',
+          'sl',
+          'dksl',
+          n ? 'añ' : 'gh',
+          'asdf',
+          n ? 'jklñ' : 'hjkl',
+          n ? 'gh' : 'as',
+          'fjgh',
+          'ei',
+          'ru',
+          'eiru'
+        ];
+}
+
+/// The letters of one stretch: [keys] taking turns, in groups of four.
+/// Two keys swap in little patterns; four never come twice running.
+String fingerDrill(math.Random r, String keys, {int groups = 4}) {
+  final k = keys.split('');
+  final out = StringBuffer();
+  if (k.length == 2) {
+    const patterns = ['0101', '1010', '0011', '0110', '1100', '1001'];
+    var all = '';
+    for (var g = 0; g < groups; g++) {
+      // Never the same key three times running, across groups either.
+      final fits = patterns.where((p) {
+        final joined = all + p;
+        return !joined.contains('000') && !joined.contains('111');
+      }).toList();
+      all += g == 0 ? patterns[0] : fits[r.nextInt(fits.length)];
+    }
+    out.write(all.split('').map((i) => k[int.parse(i)]).join());
+  } else {
+    var last = '';
+    for (var i = 0; i < groups * 4; i++) {
+      final from = k.where((x) => x != last).toList();
+      out.write(last = i < k.length ? k[i] : from[r.nextInt(from.length)]);
+    }
+  }
+  return out.toString();
+}
+
+/// The finger race: everyone drives round the same circuit, a step for
+/// every right key. Only two or four keys at a time, which take turns, so
+/// what counts is having each finger on its key.
 class RaceMini extends GroupMini with _Others {
-  RaceMini(super.seed, super.ctx) {
-    final s = Settings(uiLang: ctx.lang)
-      ..wordLang = wordLists.containsKey(ctx.lang) ? ctx.lang : 'ca'
-      ..wordLength = ctx.older ? 0 : 4
-      ..animal = ctx.animal
-      ..color = ctx.color
-      ..vehicle = ctx.vehicle;
-    game = Game(s, random: rnd)
-      ..startOnline()
-      ..tick(3.1); // the countdown already happened
-    game.others = _riders.values;
+  RaceMini(super.seed, super.ctx) : shape = circuitShape(seed) {
+    stages = fingerStages(ctx.older, ctx.lang);
+    _more();
   }
 
-  late final Game game;
-  final _riders = <String, Rider>{};
+  /// Letters in a lap, in a stretch, and in a row for a push.
+  static const lap = 48.0, stretch = 16, combo = 10, push = 3.0;
+
+  /// Seconds the car spins after a wrong key.
+  static const spin = .55;
+
+  final List<Offset> shape;
+  late final List<String> stages;
+  final _letters = StringBuffer();
+  String _all = '';
+  int at = 0; // letters typed right
+  double pos = 0; // steps along the road: letters and pushes
+  double _shown = 0; // where the car is drawn, catching up
+  int streak = 0, wrong = 0;
+  double stall = 0;
+  double _boost = 0, _lapFlash = 0, _press = 0;
   double _told = 0, _since = 0;
 
+  void _more() {
+    while (_all.length < at + stretch * 2) {
+      final stage = _all.length ~/ stretch;
+      _letters.write(fingerDrill(rnd, stages[stage % stages.length]));
+      _all = _letters.toString();
+    }
+  }
+
+  /// The key to press now.
+  String get currentLetter => _all[at];
+
+  /// The keys of the stretch being driven, and of the next one.
+  String get keys => stages[(at ~/ stretch) % stages.length];
+  String get nextKeys => stages[(at ~/ stretch + 1) % stages.length];
+  int get laps => pos ~/ lap;
+
   @override
-  double get mine => game.target;
+  double get mine => pos;
   @override
   double get topSpeed => 14;
 
   @override
   void step(double dt) {
-    game.tick(dt);
+    stall = math.max(0, stall - dt);
+    _boost = math.max(0, _boost - dt);
+    _lapFlash = math.max(0, _lapFlash - dt);
+    _press = math.max(0, _press - dt);
+    _shown += (pos - _shown) * math.min(1.0, dt * 7);
     follow(dt);
-    _riders.removeWhere((id, _) => !seen.containsKey(id));
-    for (final e in seen.entries) {
-      final m = party?.members[e.key];
-      if (m == null) continue;
-      _riders
-          .putIfAbsent(
-              e.key,
-              () => Rider(m.id, m.name, m.look)
-                ..color = m.color
-                ..vehicle = m.ride)
-          .pos = e.value.shown;
-    }
     _since += dt;
-    if (_since >= .4 && game.target - _told >= .5) {
+    if (_since >= .4 && pos - _told >= .5) {
       _since = 0;
-      _told = game.target;
-      send({'x': game.target});
+      _told = pos;
+      send({'x': pos});
     }
   }
 
   @override
   void finish() {
-    if (game.target > _told) send({'x': game.target});
+    if (pos > _told) send({'x': pos});
   }
 
   @override
-  void key(String k) => k == 'enter' ? game.fireRocket() : game.press(k);
+  void key(String k) {
+    // Only keys with a letter on them count, and none while spinning.
+    if (k.length != 1 || k == ' ' || stall > 0) return;
+    if (k != currentLetter) {
+      streak = 0;
+      wrong++;
+      stall = spin;
+      return;
+    }
+    final before = laps;
+    at++;
+    pos++;
+    streak++;
+    _press = .12;
+    if (streak % combo == 0) {
+      pos += push;
+      _boost = 1;
+    }
+    if (laps > before) _lapFlash = 1.6;
+    _more();
+  }
+
+  // ---- the picture
+
+  ui.Picture? _track;
+  double _trackW = 0;
+  List<Offset> _road = const [];
+  List<double> _along = const [];
+  Rect _field = Rect.zero;
+  double _wide = 30;
+
+  /// Lays the circuit on a sheet [w] wide, and paints what never moves.
+  void _lay(double w) {
+    if (_track != null && _trackW == w) return;
+    _track?.dispose();
+    _trackW = w;
+    final split = w > 620;
+    _field = split
+        ? Rect.fromLTWH(0, 0, w * .57, MiniGame.high)
+        : Rect.fromLTWH(0, 0, w, 250);
+    _wide = (_field.shortestSide * .085).clamp(16.0, 34.0);
+    final in_ = _field.deflate(_wide * .5 + 22);
+    _road = [
+      for (final p in shape)
+        in_.center + Offset(p.dx * in_.width / 2, p.dy * in_.height / 2)
+    ];
+    var total = 0.0;
+    _along = [0];
+    for (var i = 0; i < _road.length; i++) {
+      total += (_road[(i + 1) % _road.length] - _road[i]).distance;
+      _along.add(total);
+    }
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    // Grass, mown in stripes.
+    c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high),
+        Paint()..color = const Color(0xFF7FB069));
+    for (var x = -MiniGame.high; x < w; x += 64) {
+      c.drawPath(
+          Path()
+            ..moveTo(x, MiniGame.high)
+            ..lineTo(x + 32, MiniGame.high)
+            ..lineTo(x + 32 + MiniGame.high * .35, 0)
+            ..lineTo(x + MiniGame.high * .35, 0)
+            ..close(),
+          Paint()..color = const Color(0x12FFFFFF));
+    }
+    final line = Path()..addPolygon(_road, true);
+    Paint stroke(Color color, double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeJoin = StrokeJoin.round;
+    // Sand, then kerbs in red and white, then the tarmac.
+    c.drawPath(line, stroke(const Color(0xFFE3CF9A), _wide + 30));
+    c.drawPath(line, stroke(Vint.ink, _wide + 14));
+    c.drawPath(line, stroke(Vint.paperLight, _wide + 9));
+    for (final m in line.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 28) {
+        c.drawPath(m.extractPath(d, math.min(m.length, d + 14)),
+            stroke(Vint.red, _wide + 9));
+      }
+    }
+    c.drawPath(line, stroke(const Color(0xFF4B4B52), _wide));
+    for (final m in line.computeMetrics()) {
+      for (var d = 6.0; d < m.length; d += 26) {
+        c.drawPath(m.extractPath(d, math.min(m.length, d + 11)),
+            stroke(const Color(0x99FFFFFF), 2));
+      }
+    }
+    // The line: black and white squares right across the road.
+    final a = _road[0], dir = _heading(0);
+    final side = Offset(-dir.dy, dir.dx);
+    const rows = 6;
+    final sq = _wide / rows;
+    for (var i = 0; i < rows; i++) {
+      for (var j = 0; j < 2; j++) {
+        final at =
+            a + side * ((i - rows / 2 + .5) * sq) + dir * ((j - .5) * sq);
+        c.save();
+        c.translate(at.dx, at.dy);
+        c.rotate(dir.direction);
+        c.drawRect(Rect.fromCenter(center: Offset.zero, width: sq, height: sq),
+            Paint()..color = (i + j).isEven ? Colors.white : Vint.ink);
+        c.restore();
+      }
+    }
+    // Bushes and tyres, wherever the road leaves room.
+    final r = math.Random(shape.length + (shape[7].dx * 1e6).round());
+    for (var i = 0; i < 46; i++) {
+      final p = Offset(_field.left + r.nextDouble() * _field.width,
+          r.nextDouble() * _field.height);
+      final near =
+          _road.fold<double>(1e9, (m, q) => math.min(m, (q - p).distance));
+      if (near < _wide * .5 + 26) continue;
+      if (i % 5 == 0) {
+        c.drawCircle(p, 7, Paint()..color = Vint.ink);
+        c.drawCircle(p, 3, Paint()..color = const Color(0xFF7FB069));
+      } else {
+        final s = 8 + r.nextDouble() * 8;
+        c.drawCircle(p + const Offset(2, 3), s,
+            Paint()..color = const Color(0x33203A1E));
+        c.drawCircle(p, s, Paint()..color = const Color(0xFF4F8F4A));
+        c.drawCircle(p - Offset(s * .3, s * .3), s * .45,
+            Paint()..color = const Color(0xFF6FAE5C));
+      }
+    }
+    _track = rec.endRecording();
+  }
+
+  Offset _heading(int i) {
+    final n = _road.length;
+    final d = _road[(i + 2) % n] - _road[(i - 2 + n) % n];
+    return d / math.max(d.distance, .001);
+  }
+
+  /// Where on the sheet a car that has done [steps] is, and where it faces.
+  (Offset, Offset) place(double steps) {
+    final total = _along.last;
+    final want = (steps / lap % 1.0) * total;
+    var lo = 0, hi = _road.length;
+    while (hi - lo > 1) {
+      final mid = (lo + hi) >> 1;
+      _along[mid] <= want ? lo = mid : hi = mid;
+    }
+    final a = _road[lo], b = _road[(lo + 1) % _road.length];
+    final f = (want - _along[lo]) / math.max(.001, _along[lo + 1] - _along[lo]);
+    return (Offset.lerp(a, b, f)!, _heading(lo));
+  }
+
+  void _car(Canvas c, Look look, double steps, double lane,
+      {bool mine = false, double turn = 0, Color? ring}) {
+    final (p, dir) = place(steps);
+    final at = p + Offset(-dir.dy, dir.dx) * lane;
+    final s = _wide / 30 * (mine ? 1.4 : 1.15);
+    c.save();
+    c.translate(at.dx, at.dy);
+    c.rotate(dir.direction + turn);
+    c.scale(s);
+    final ink = Paint()
+      ..color = Vint.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            const Rect.fromLTWH(-12, -7, 26, 18), const Radius.circular(6)),
+        Paint()..color = const Color(0x44000000));
+    for (final x in [-8.0, 8.0]) {
+      for (final y in [-9.0, 9.0]) {
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset(x, y), width: 8, height: 5),
+                const Radius.circular(2)),
+            Paint()..color = Vint.ink);
+      }
+    }
+    final body = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-13, -8, 26, 16), const Radius.circular(6));
+    c.drawRRect(body, Paint()..color = look.scooter);
+    c.drawRRect(body, ink);
+    c.drawRect(const Rect.fromLTWH(9, -6, 3, 12), Paint()..color = Vint.ink);
+    c.restore();
+    // The driver's face, the right way up whichever way the car points.
+    final r = 7.0 * s;
+    final face = Rect.fromCircle(center: at, radius: r);
+    c.drawCircle(at, r + 2.5, Paint()..color = ring ?? Vint.ink);
+    c.drawCircle(at, r, Paint()..color = Vint.paperDark);
+    c.save();
+    c.clipPath(Path()..addOval(face));
+    c.translate(at.dx - r * 1.2, at.dy - r);
+    FaceIcon(look).paint(c, Size(r * 2.4, r * 2));
+    c.restore();
+  }
 
   @override
-  void scene(Canvas c, double w) {}
-
-  @override
-  void paint(Canvas c, Size size) {
-    if (size.isEmpty) return;
-    ScenePainter(game).paint(c, size);
-    super.paint(c, size);
+  void backdrop(Canvas c, double w) {
+    _lay(w);
+    c.drawPicture(_track!);
   }
 
   @override
   void draw(Canvas c, double w) {
-    final word = game.word, i = game.index;
-    final tp = TextPainter(
-      text: TextSpan(
-          style: const TextStyle(
-              fontFamily: 'Rubik', fontSize: 46, fontWeight: FontWeight.w800),
-          children: [
-            TextSpan(
-                text: word.substring(0, i),
-                style: const TextStyle(color: Color(0xFFB9A48C))),
-            if (i < word.length)
-              TextSpan(
-                  text: word[i],
-                  style: const TextStyle(
-                      color: Vint.red, decoration: TextDecoration.underline)),
-            if (i < word.length)
-              TextSpan(
-                  text: word.substring(i + 1),
-                  style: const TextStyle(color: Vint.ink)),
-          ]),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final box = Rect.fromCenter(
-        center: Offset(w / 2, 150), width: tp.width + 70, height: 84);
-    card(c, box, Vint.paperLight);
-    tp.paint(c, box.center - Offset(tp.width / 2, tp.height / 2));
-    label(c, game.nextWord, Offset(w / 2, 214), 22, Palette.cream,
-        font: 'Rubik', weight: FontWeight.w600);
-    if (game.hasRocket) {
-      label(c, ctx.t('rocketkey'), Offset(w / 2, 250), 24, Palette.sun);
-    } else if (game.turboReady) {
-      label(c, ctx.t('turbokey'), Offset(w / 2, 250), 24, Palette.sun);
-    } else if (game.flashTime > 0 && game.flash.isNotEmpty) {
-      label(c, strings[ctx.lang]?[game.flash] ?? '', Offset(w / 2, 250), 24,
-          Palette.sun);
+    backdrop(c, w);
+    scene(c, w);
+  }
+
+  Color _tint(String key) => fingerColor(key) ?? Vint.inkSoft;
+
+  @override
+  void scene(Canvas c, double w) {
+    final split = w > 620;
+    // The others first, each a little to one side, then this player on top.
+    final ids = seen.keys.toList()..sort();
+    for (var i = 0; i < ids.length; i++) {
+      final m = party?.members[ids[i]];
+      if (m == null) continue;
+      final lane = ((i % 5) - 2) * _wide * .16;
+      _car(c, lookOf(m.look, m.color, m.ride), seen[ids[i]]!.shown, lane,
+          ring: Vint.teams[m.team.clamp(0, 1)]);
     }
-    ranking(c, 12, 12);
+    if (_boost > 0) {
+      // A push: flames out of the back.
+      final (p, dir) = place(_shown);
+      for (var k = 0; k < 3; k++) {
+        c.drawCircle(
+            p - dir * (_wide * (.7 + k * .3)),
+            _wide * (.26 - k * .06),
+            Paint()
+              ..color = (k == 0 ? Vint.mustard : Vint.red)
+                  .withAlpha((255 * _boost).round()));
+      }
+    }
+    _car(c, ctx.look, _shown, 0,
+        mine: true,
+        turn: stall > 0 ? (1 - stall / spin) * math.pi * 2 : 0,
+        ring: Vint.mustard);
+
+    // In the middle of the circuit: the lap and who is ahead.
+    final mid = _field.center;
+    // (On a narrow screen the list would not fit inside the loop.)
+    final rows = split ? math.min(4, seen.length + 1) : 0;
+    label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
+        mid - Offset(0, rows * 15 + 20), 24, Vint.paperLight);
+    if (split) ranking(c, mid.dx - 89, mid.dy - rows * 15);
+    if (_lapFlash > 0) {
+      label(c, ctx.t('racelapdone'), mid + Offset(0, rows * 15 + 26), 26,
+          Vint.mustard.withAlpha((255 * math.min(1, _lapFlash)).round()));
+    }
+
+    // The fingers' side: the keys of this stretch, the letters to come and
+    // the hands on the keyboard.
+    final area = split
+        ? Rect.fromLTWH(_field.right, 0, w - _field.right, MiniGame.high)
+        : Rect.fromLTWH(0, _field.bottom, w, MiniGame.high - _field.bottom);
+    card(c, area.deflate(8), Vint.paperLight, radius: 14);
+    final x = area.center.dx, max = area.width - 40;
+    var y = area.top + 22;
+    final now = currentLetter, ks = keys.split('');
+    final size = math.min(58.0, (max - (ks.length - 1) * 10) / ks.length);
+    if (split) {
+      label(c, ctx.t('racekeys'), Offset(x, y + 4), 18, Vint.inkSoft,
+          font: 'Rubik', weight: FontWeight.w600);
+      y += 24;
+    }
+    for (var i = 0; i < ks.length; i++) {
+      final on = ks[i] == now;
+      final at =
+          Offset(x + (i - (ks.length - 1) / 2) * (size + 10), y + size / 2 + 4);
+      final down = on && _press > 0 ? size * .06 : 0.0;
+      final k = on ? 1.0 : .82;
+      final r = Rect.fromCenter(
+          center: at + Offset(0, down), width: size * k, height: size * k);
+      final rr = RRect.fromRectAndRadius(r, Radius.circular(size * .2));
+      if (down == 0) {
+        c.drawRRect(rr.shift(Offset(0, size * .08)), Paint()..color = Vint.ink);
+      }
+      c.drawRRect(
+          rr,
+          Paint()
+            ..color = stall > 0 && on
+                ? Vint.red
+                : Color.lerp(_tint(ks[i]), Colors.white, on ? .15 : .6)!);
+      c.drawRRect(
+          rr,
+          Paint()
+            ..color = Vint.ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = on ? 4 : 2.5);
+      label(c, ks[i].toUpperCase(), r.center, size * k * .56,
+          on ? Colors.white : Vint.ink);
+    }
+    y += size + 22;
+
+    // The stretch, in groups of four: done, now and to come.
+    final from = at - at % stretch;
+    final step = math.min(24.0, max / (stretch + 3));
+    final left = x - (stretch + 3) * step / 2 + step / 2;
+    for (var i = 0; i < stretch; i++) {
+      final ch = _all[from + i];
+      final p = Offset(left + (i + i ~/ 4) * step, y + 4);
+      final done = from + i < at, cur = from + i == at;
+      if (cur) {
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromCenter(
+                    center: p, width: step * 1.05, height: step * 1.5),
+                const Radius.circular(6)),
+            Paint()..color = stall > 0 ? Vint.red : _tint(ch));
+      }
+      label(
+          c,
+          ch.toUpperCase(),
+          p,
+          step * 1.05,
+          cur
+              ? Colors.white
+              : done
+                  ? Vint.paperDark
+                  : Vint.ink,
+          font: 'Rubik',
+          weight: FontWeight.w800);
+    }
+    y += step * 1.5 + 4;
+
+    // A dot for each right key in a row: ten of them is a push.
+    for (var i = 0; i < combo; i++) {
+      final p = Offset(x + (i - (combo - 1) / 2) * 15, y);
+      final lit = i < streak % combo || _boost > .5;
+      c.drawCircle(p, 5, Paint()..color = lit ? Vint.mustard : Vint.paperDark);
+      c.drawCircle(
+          p,
+          5,
+          Paint()
+            ..color = Vint.ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
+    y += 16;
+    final note = stall > 0
+        ? ctx.t('raceoops')
+        : _boost > 0
+            ? ctx.t('racepush')
+            : '${ctx.t('racenext')} ${nextKeys.toUpperCase().split('').join(' ')}';
+    label(
+        c,
+        note,
+        Offset(x, y + 4),
+        17,
+        stall > 0
+            ? Vint.red
+            : _boost > 0
+                ? Vint.mustard
+                : Vint.inkSoft,
+        font: 'Rubik',
+        weight: FontWeight.w600);
+    y += 20;
+
+    // The keyboard, with a hand on it: the keys of this stretch in their
+    // fingers' colours and the one to press ringed.
+    final room = area.bottom - 14 - y;
+    if (room > 70) {
+      final gw = math.min(max, room * 10.6 / 6.3);
+      c.save();
+      c.translate(x - gw / 2, y);
+      HandGuide(
+              spanish: ctx.lang != 'en',
+              active: keys.split('').toSet(),
+              fresh: stall > 0 ? '' : now)
+          .paint(c, Size(gw, room));
+      c.restore();
+    }
   }
 }
 

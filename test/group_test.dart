@@ -122,7 +122,7 @@ void bot(PartyClient p, math.Random r) {
       m.key('${r.nextInt(10)}');
     }
   } else if (m is RaceMini) {
-    if (r.nextDouble() < .1) m.key(m.game.currentLetter);
+    if (r.nextDouble() < .1) m.key(m.currentLetter);
   } else if (m is CourseMini) {
     courseBot(m);
   } else if (m is DrawMini) {
