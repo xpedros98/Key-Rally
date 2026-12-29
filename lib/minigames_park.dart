@@ -156,22 +156,48 @@ class ParkMini extends MiniGame {
     return math.min(a, math.pi - a);
   }
 
+  static const _near = 24.0;
   bool get inBay =>
-      _cols > 0 && (bay(target).center - Offset(x, y)).distance < 16;
-  bool get straight => tilt < .3;
+      _cols > 0 && (bay(target).center - Offset(x, y)).distance < _near;
+  bool get straight => tilt < .4;
 
-  bool _hits(double px, double py) {
-    final dir = Offset(math.sin(heading), -math.cos(heading));
-    for (final k in [-15.0, 15.0]) {
-      final p = Offset(px, py) + dir * k;
-      if (p.dx < 18 ||
-          p.dx > _w - 18 ||
-          p.dy < 18 ||
-          p.dy > MiniGame.high - 18) {
+  /// Whether the car, at [px], [py] and turned to [hd], touches a kerb or a
+  /// parked car. The car is tested as its real outline, a little smaller to
+  /// be kind, and the parked cars as theirs, not the whole bay.
+  bool _hits(double px, double py, [double? hd]) {
+    final a = hd ?? heading;
+    final s = math.sin(a), co = math.cos(a);
+    const hw = 15.0, hh = 26.0;
+    // The car's corners and the middle of each side.
+    final pts = <Offset>[
+      for (final u in [-hw, 0.0, hw])
+        for (final v in [-hh, 0.0, hh])
+          if (u != 0 || v != 0) Offset(px + u * co - v * s, py + u * s + v * co),
+    ];
+    for (final p in pts) {
+      if (p.dx < 12 ||
+          p.dx > _w - 12 ||
+          p.dy < 12 ||
+          p.dy > MiniGame.high - 12) {
         return true;
       }
-      for (var i = 0; i < full.length; i++) {
-        if (full[i] && bay(i).deflate(9).inflate(13).contains(p)) return true;
+    }
+    for (var i = 0; i < full.length; i++) {
+      if (!full[i]) continue;
+      final other = Rect.fromCenter(center: bay(i).center, width: 36, height: 60);
+      if (pts.any(other.contains)) return true;
+      // And the parked car's corners poking into ours.
+      for (final q in [
+        other.topLeft,
+        other.topRight,
+        other.bottomLeft,
+        other.bottomRight,
+        other.centerLeft,
+        other.centerRight,
+      ]) {
+        final dx = q.dx - px, dy = q.dy - py;
+        final u = dx * co + dy * s, v = -dx * s + dy * co;
+        if (u.abs() < hw && v.abs() < hh) return true;
       }
     }
     return false;
@@ -190,24 +216,48 @@ class ParkMini extends MiniGame {
     _shown += (_gears[gear] - _shown) * math.min(1.0, dt * 6);
     final nx = x + math.sin(heading) * _shown * dt;
     final ny = y - math.cos(heading) * _shown * dt;
-    if (_shown.abs() > 2 && _hits(nx, ny)) {
-      // A bump: it stops where it is.
+    final stuck = _hits(x, y);
+    if (_shown.abs() > 2 && !stuck && _hits(nx, ny)) {
+      // A bump: it stops and rolls back a touch, so it is never left
+      // wedged against what it hit.
+      final back = _shown > 0 ? -4.0 : 4.0;
+      final bx = x + math.sin(heading) * back, by = y - math.cos(heading) * back;
+      if (!_hits(bx, by)) {
+        x = bx;
+        y = by;
+      }
       gear = 1;
       _shown = 0;
       bumps++;
       _bump = .5;
-      add(-8);
+      add(-4);
     } else {
+      // Moving freely, or getting out of a corner it was already in.
       x = nx;
       y = ny;
     }
-    if (gear == 1 && _shown.abs() < 6 && inBay && straight) {
+    // A helping hand once the car is inside the green bay: it drifts to the
+    // middle and straightens itself as it goes slowly.
+    final b = bay(target);
+    if (b.contains(Offset(x, y)) && _shown.abs() < 80) {
+      final pull = math.min(1.0, dt * 2.5);
+      final nx2 = x + (b.center.dx - x) * pull;
+      if (!_hits(nx2, y)) x = nx2;
+      final goal = (heading / math.pi).roundToDouble() * math.pi;
+      final nh = heading + (goal - heading) * math.min(1.0, dt * 2);
+      if (!_hits(x, y, nh)) heading = nh;
+      if (gear == 1) {
+        final ny2 = y + (b.center.dy - y) * pull;
+        if (!_hits(x, ny2)) y = ny2;
+      }
+    }
+    if (gear == 1 && _shown.abs() < 8 && inBay && straight) {
       parked++;
       // More for the middle of the bay, for standing straight and for speed.
-      final near = 1 - (bay(target).center - Offset(x, y)).distance / 16;
+      final near = 1 - (b.center - Offset(x, y)).distance / _near;
       add(50 +
           (25 * near).round() +
-          (15 * (1 - tilt / .3)).round() +
+          (15 * (1 - tilt / .4)).round() +
           math.max(0, 30 - _since * 2).round());
       _done = .9;
     }
@@ -218,11 +268,20 @@ class ParkMini extends MiniGame {
     if (_done > 0 || _cols == 0) return;
     // A press is a notch of the wheel, or a gear up or down.
     final turn = ctx.older ? math.pi / 16 : math.pi / 12;
+    // A turn that would push the car into another one is not made.
+    void steer(double by) {
+      if (!_hits(x, y, heading + by) || _hits(x, y)) {
+        heading += by;
+      } else {
+        _bump = .3;
+      }
+    }
+
     switch (k) {
       case 'left':
-        heading -= turn;
+        steer(-turn);
       case 'right':
-        heading += turn;
+        steer(turn);
       case 'up':
         gear = math.min(_gears.length - 1, gear + 1);
       case 'down':
