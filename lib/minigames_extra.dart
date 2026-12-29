@@ -41,6 +41,9 @@ const Map<String, Map<String, String>> extraStrings = {
     'm_tower': 'La pagoda',
     'h_tower':
         'Prem espai quan el pis estigui just a sobre de la torre. No té sostre: puja tant com aguanti!',
+    'm_ttower': 'La pagoda per equips',
+    'h_ttower':
+        "Prem espai quan el pis estigui just a sobre de la torre. Cada pis que poses puja també a la gran pagoda del teu equip: guanya l'equip que la fa més alta!",
     'm_pairs': 'Parelles',
     'h_pairs':
         'Mou-te amb les fletxes i gira les cartes amb espai. Troba les parelles!',
@@ -73,6 +76,9 @@ const Map<String, Map<String, String>> extraStrings = {
     'm_tower': 'La pagoda',
     'h_tower':
         'Pulsa espacio cuando el piso esté justo encima de la torre. No tiene techo: ¡sube mientras aguante!',
+    'm_ttower': 'La pagoda por equipos',
+    'h_ttower':
+        'Pulsa espacio cuando el piso esté justo encima de la torre. Cada piso que pones sube también a la gran pagoda de tu equipo: ¡gana el equipo que la hace más alta!',
     'm_pairs': 'Parejas',
     'h_pairs':
         'Muévete con las flechas y gira las cartas con espacio. ¡Encuentra las parejas!',
@@ -105,6 +111,9 @@ const Map<String, Map<String, String>> extraStrings = {
     'm_tower': 'The pagoda',
     'h_tower':
         'Press space when the floor is right above the tower. It has no roof: climb for as long as it holds!',
+    'm_ttower': 'The team pagoda',
+    'h_ttower':
+        "Press space when the floor is right above the tower. Every floor you place also goes on your team's big pagoda: the team that builds it highest wins!",
     'm_pairs': 'Pairs',
     'h_pairs':
         'Move with the arrows and turn the cards with space. Find the pairs!',
@@ -286,6 +295,10 @@ abstract class StyledMini extends MiniGame {
   void backdrop(Canvas c, double w);
   void scene(Canvas c, double w);
 
+  /// Whether the background is toned down like the others' (see
+  /// [calmLayer]). Snake's garden is already as calm as it should be.
+  bool get calm => true;
+
   ui.Picture? _bg;
   double _bgWidth = -1;
   String _said = '';
@@ -309,7 +322,11 @@ abstract class StyledMini extends MiniGame {
       _bg = rec.endRecording();
       _bgWidth = w;
     }
-    c.drawPicture(_bg!);
+    if (calm) {
+      calmLayer(c, w, () => c.drawPicture(_bg!));
+    } else {
+      c.drawPicture(_bg!);
+    }
     scene(c, w);
     final f = (clock - _saidAt) / .8;
     if (f < 1) {
@@ -1076,6 +1093,9 @@ class SnakeMini extends StyledMini {
   }
 
   static const cols = 16, rows = 9;
+
+  @override
+  bool get calm => false;
   static const _dirs = {
     'up': (0, -1),
     'down': (0, 1),
@@ -1358,6 +1378,15 @@ class TowerMini extends StyledMini {
   double fallen = 0; // time left of the message after a miss
   final chips = <({double x, double w, double y, double at})>[];
 
+  /// Floors placed in the whole game, the ones that fell with a tower
+  /// included: what the team version counts.
+  int built = 0;
+
+  // The others, when there are any: their pagodas stand faint behind.
+  List<Rival> _rivals = const [];
+  final ghosts = <String, double>{};
+  double _asked = 9;
+
   double get speed => math.min(big ? 640.0 : 440.0,
       (big ? 330.0 : 210.0) + (floors.length - 1) * (big ? 24 : 12));
 
@@ -1390,6 +1419,62 @@ class TowerMini extends StyledMini {
     final want = math.max(0, floors.length - _inView) * _floor;
     _climb += (want - _climb) * math.min(1.0, dt * 5);
     chips.removeWhere((f) => clock - f.at > 1);
+    _asked += dt;
+    if (_asked >= .5) {
+      _asked = 0;
+      _rivals = ctx.rivals?.call() ?? const [];
+      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
+    }
+    for (final r in _rivals) {
+      // Their points against this player's, as floors: about 24 a floor.
+      final to = math.max(0.0, floors.length - 1 + r.ahead / 24);
+      final was = ghosts[r.id] ?? to;
+      ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
+    }
+  }
+
+  /// Painted behind everything else, in screen space: the others' pagodas,
+  /// small and faint, as if further away.
+  void behind(Canvas c, double w) {
+    final list = _rivals.take(6).toList();
+    for (var i = 0; i < list.length; i++) {
+      final r = list[i];
+      final side = i.isEven ? -1 : 1, rank = i ~/ 2 + 1;
+      final gx = w / 2 + side * rank * math.min(150.0, w * .14);
+      ghostPagoda(c, gx, (ghosts[r.id] ?? 0).round(), r.look,
+          Vint.teams[r.team.clamp(0, 1)],
+          scale: .5, alpha: 90);
+    }
+  }
+
+  /// A pagoda of [n] floors seen from afar at [gx], with [look]'s face on
+  /// top on a ring of [ring], and how many floors it has.
+  void ghostPagoda(Canvas c, double gx, int n, Look? look, Color ring,
+      {double scale = .5, int alpha = 90, bool count = false}) {
+    const base = _base + 20;
+    final shown = math.min(n, (330 / (_floor * scale)).floor());
+    c.save();
+    c.translate(gx, base);
+    c.scale(scale);
+    c.translate(0, -_base);
+    for (var i = 0; i < shown; i++) {
+      _storey(c, 0, math.max(60.0, 150 - i * 2.0), _top(i), i, alpha);
+    }
+    c.restore();
+    final top = Offset(gx, base - shown * _floor * scale - 22);
+    final rad = 15.0;
+    c.drawCircle(top, rad + 3, _fill(ring.withAlpha(math.min(255, alpha * 2))));
+    c.drawCircle(top, rad, _fill(Vint.paperDark));
+    if (look != null) {
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: top, radius: rad)));
+      c.translate(top.dx - rad * 1.2, top.dy - rad);
+      FaceIcon(look).paint(c, Size(rad * 2.4, rad * 2));
+      c.restore();
+    }
+    if (count) {
+      label(c, '$n', top - const Offset(0, 30), 30, ring);
+    }
   }
 
   @override
@@ -1398,6 +1483,7 @@ class TowerMini extends StyledMini {
     final under = floors.last;
     final here = x;
     final off = here - under.x;
+    built++;
     if (off.abs() <= (big ? 6 : 10)) {
       // Perfect: nothing is lost, and a little comes back.
       width = math.min(floors.first.w, under.w + 8);
@@ -1407,6 +1493,7 @@ class TowerMini extends StyledMini {
       final keep = width - off.abs();
       final y = _top(floors.length);
       if (keep < 14) {
+        built--; // that one fell off
         chips.add((x: here, w: width, y: y, at: clock));
         add(-20);
         fallen = .8;
@@ -1511,6 +1598,7 @@ class TowerMini extends StyledMini {
 
   @override
   void scene(Canvas c, double w) {
+    behind(c, w);
     c.save();
     final k = math.min(1.0, w / field);
     c.translate(w / 2, _climb);

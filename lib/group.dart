@@ -29,6 +29,7 @@ const minPlayers = {
   'draw': 4,
   'race': 2,
   'wall': 2,
+  'ttower': 2,
 };
 
 /// Seconds between the teacher's messages while a group game has news.
@@ -523,7 +524,8 @@ class SeaRules extends GroupRules {
   /// Seconds the teams have to put their ships in their sea. Whatever is
   /// not placed by then is placed for them.
   /// The younger ones get longer.
-  double get placeSeconds => older ? 24.0 : 36.0;
+  double get placeSeconds => older ? 24.0 : longestPlace;
+  static const longestPlace = 36.0;
   bool placing = true;
   late double placeLeft = placeSeconds;
 

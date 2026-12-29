@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'group.dart';
 import 'hands.dart';
 import 'minigames.dart';
+import 'minigames_extra.dart' show TowerMini;
 import 'minigames_group.dart';
 import 'minigames_wall.dart';
 import 'painter.dart';
@@ -21,6 +22,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> liveMinis = {
   'rally': (seed, ctx) => RaceMini(seed, ctx, words: true),
   'course': CourseMini.new,
   'wall': WallMini.new,
+  'ttower': TeamTowerMini.new,
 };
 
 final Map<String, GroupRules Function(int seed, PartyState party)> liveRules = {
@@ -28,7 +30,100 @@ final Map<String, GroupRules Function(int seed, PartyState party)> liveRules = {
   'rally': RaceRules.new,
   'course': CourseRules.new,
   'wall': WallRules.new,
+  'ttower': TowerRules.new,
 };
+
+/// The team pagoda: floors placed.
+class TowerRules extends ProgressRules {
+  TowerRules(int seed, PartyState party)
+      : super(seed, party, most: 3, worth: 25);
+}
+
+/// The team pagoda: everyone builds a pagoda of their own, as in the one
+/// played alone, and every floor placed also goes on the big pagoda of
+/// their team, one each side of the screen.
+class TeamTowerMini extends GroupMini {
+  TeamTowerMini(int seed, MiniCtx ctx) : super(seed, ctx) {
+    inner = _TeamTower(seed, ctx, this);
+  }
+
+  late final _TeamTower inner;
+  int _told = 0;
+  double _since = 0;
+
+  /// Floors each team has put on its big pagoda, this player's own count
+  /// the freshest.
+  int teamFloors(int t) {
+    final p = v['p'];
+    var n = 0;
+    for (final m in mates(t)) {
+      n += m.id == me
+          ? inner.built
+          : p is Map
+              ? ((p[m.id] as num?) ?? 0).round()
+              : 0;
+    }
+    return n;
+  }
+
+  @override
+  void step(double dt) {
+    inner.tick(dt);
+    _since += dt;
+    if (_since >= .4 && inner.built > _told) {
+      _since = 0;
+      _told = inner.built;
+      send({'x': inner.built});
+    }
+  }
+
+  @override
+  void finish() {
+    if (inner.built > _told) send({'x': inner.built});
+  }
+
+  @override
+  void key(String k) => inner.key(k);
+
+  @override
+  void scene(Canvas c, double w) {}
+
+  @override
+  void draw(Canvas c, double w) => inner.draw(c, w);
+}
+
+class _TeamTower extends TowerMini {
+  _TeamTower(super.seed, super.ctx, this.game);
+  final TeamTowerMini game;
+
+  @override
+  void behind(Canvas c, double w) {
+    // The two big pagodas, in the teams' colours, and how many floors.
+    final a = game.teamFloors(0), b = game.teamFloors(1);
+    for (var t = 0; t < 2; t++) {
+      final n = t == 0 ? a : b;
+      final gx = t == 0 ? math.max(70.0, w * .12) : math.min(w - 70, w * .88);
+      final lead = n > (t == 0 ? b : a);
+      ghostPagoda(c, gx, n, null, Vint.teams[t],
+          scale: .55, alpha: t == game.team ? 235 : 170, count: true);
+      if (lead) {
+        // The one ahead wears a little crown above its number.
+        final top = Offset(gx, 150);
+        c.drawPath(
+            Path()
+              ..moveTo(top.dx - 16, top.dy)
+              ..lineTo(top.dx - 16, top.dy - 14)
+              ..lineTo(top.dx - 8, top.dy - 6)
+              ..lineTo(top.dx, top.dy - 18)
+              ..lineTo(top.dx + 8, top.dy - 6)
+              ..lineTo(top.dx + 16, top.dy - 14)
+              ..lineTo(top.dx + 16, top.dy)
+              ..close(),
+            Paint()..color = const Color(0xFFF2B632));
+      }
+    }
+  }
+}
 
 // ------------------------------------------------------------------- rules
 

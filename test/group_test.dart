@@ -124,7 +124,7 @@ void bot(PartyClient p, math.Random r) {
     if (r.nextDouble() < .1) m.key(m.currentLetter);
   } else if (m is CourseMini) {
     courseBot(m);
-  } else if (m is WallMini) {
+  } else if (m is WallMini || m is TeamTowerMini) {
     cpuPlay(p, r);
   } else if (m is DrawMini) {
     if (m.drawing) {
@@ -164,7 +164,7 @@ void main() {
         final r = math.Random(2);
         var frame = 0;
         final extra = (extraSeconds[id] ?? 0.0) +
-            (age == 13 ? olderExtra[id] ?? 0.0 : 0.0);
+            (age == 13 ? olderExtra[id] ?? 0.0 : youngerExtra[id] ?? 0.0);
         await pass(host, pupils, 149 + extra, (_) {
           if (frame++ % 40 == 0) {
             for (final p in pupils) {
@@ -328,7 +328,7 @@ void main() {
       expect({for (final ship in s.ships) ...ship}.length, 19);
     }
     final (host, _) = await playing('sea');
-    final g = SeaRules(1, host.state)..run(SeaRules.placeSeconds + 1);
+    final g = SeaRules(1, host.state)..run(SeaRules.longestPlace + 1);
     final red = g.team(0);
     final ship = g.seas[1].ships.last;
     g.move(red[0], {'c': ship[0], 'k': 0});

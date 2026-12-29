@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'group.dart';
 import 'minigames.dart';
+import 'minigames_extra.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
 import 'minigames_wall.dart';
@@ -23,7 +24,7 @@ bool playedTogether(String game) =>
 /// ones that need four in the room, and none for those played alone.
 int cpuCount(String game) => playedTogether(game)
     ? math.max(cpuLooks.length, (minPlayers[game] ?? 0) - 1)
-    : game == 'jump'
+    : game == 'jump' || game == 'tower'
         ? cpuLooks.length // the ghosts that ride along
         : 0;
 
@@ -135,6 +136,10 @@ void cpuPlay(PartyClient p, math.Random r) {
     if (r.nextDouble() < .93) cpuCourse(m);
   } else if (m is JumpMini) {
     if (r.nextDouble() < .9) cpuJump(m);
+  } else if (m is TeamTowerMini) {
+    cpuTower(m.inner, r);
+  } else if (m is TowerMini) {
+    cpuTower(m, r);
   } else if (m is WallMini) {
     // Towards the column where the brick falls deepest, then down.
     if (m.piece.isEmpty || r.nextDouble() > .22) return;
@@ -174,6 +179,14 @@ void cpuPlay(PartyClient p, math.Random r) {
       m.key('enter');
     }
   }
+}
+
+/// The pagoda: drops the floor when it is about over the top one, and
+/// misses now and then.
+void cpuTower(TowerMini m, math.Random r) {
+  if (m.floors.isEmpty) return;
+  if ((m.x - m.floors.last.x).abs() < 9 && r.nextDouble() < .5) m.key(' ');
+  if (r.nextDouble() < .004) m.key(' ');
 }
 
 /// The log jump: over the logs and the ponds, under the birds.

@@ -120,7 +120,7 @@ void olderTests() {
     final mine = run.host.state.group!;
     expect(mine['ph'], anyOf(0, 1));
     // Time runs out: whatever is missing is placed, and off they go.
-    for (var i = 0; i < 20 * 24; i++) {
+    for (var i = 0; i < 20 * 37; i++) {
       run.tick(.05);
     }
     await Future<void>.value();
@@ -148,7 +148,7 @@ void olderTests() {
     final (young, _) = await sea();
     final (old, _) = await sea(age: 13);
     expect(old.host.state.left - young.host.state.left,
-        closeTo(olderExtra['sea']!, 1));
+        closeTo(olderExtra['sea']! - youngerExtra['sea']!, 1));
     await young.close();
     await old.close();
   });
@@ -157,7 +157,7 @@ void olderTests() {
 /// A game of Battleships with the fleets already placed.
 Future<(Tryout, SeaMini)> battle({int age = 9}) async {
   final (run, m) = await sea(age: age);
-  for (var i = 0; i < 20 * 24 && m.placing; i++) {
+  for (var i = 0; i < 20 * 37 && m.placing; i++) {
     run.tick(.05);
     if (i % 10 == 0) await Future<void>.value();
   }
