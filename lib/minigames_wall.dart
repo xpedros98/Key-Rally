@@ -109,7 +109,9 @@ class WallRules extends GroupRules {
   static const tall = 14;
 
   /// The more players, the wider the box, so there is room for everyone.
-  static int widthFor(int players) => (6 + players * 2).clamp(8, 18);
+  /// Three columns each, so nobody is in anybody's way: up to 36 across
+  /// for a team of eleven or more.
+  static int widthFor(int players) => (3 + players * 3).clamp(8, 36);
 
   /// What a row is worth (two at once are worth more than two apart), and
   /// a brick put down.
@@ -129,7 +131,7 @@ class WallRules extends GroupRules {
     if (out.contains(null)) return null;
     final b = out.cast<int>();
     if (b[0] < 0 || b[0] >= BlocksMini.shapes.length) return null;
-    return [b[0], b[1] % 4, b[2].clamp(-2, 30), b[3].clamp(-6, tall)];
+    return [b[0], b[1] % 4, b[2].clamp(-2, 40), b[3].clamp(-6, tall)];
   }
 
   @override

@@ -85,7 +85,8 @@ class ParkMini extends MiniGame {
 
   /// The speeds of the gearbox, from reverse to the fastest.
   List<double> get _gears =>
-      ctx.older ? const [-70, 0, 85, 150, 210] : const [-55, 0, 65, 115];
+      // Gentle: one easy pace forward, and a second one at 13.
+      ctx.older ? const [-55, 0, 60, 100] : const [-45, 0, 55];
 
   double x = 0, y = 0, heading = 0; // 0 is nose up; it turns clockwise
   int gear = 1;
@@ -93,6 +94,11 @@ class ParkMini extends MiniGame {
   int target = 0; // which bay, counted along the top row then the bottom
   List<bool> full = [];
   final _colours = <Color>[];
+
+  /// How far each parked car has been shoved out of its place: a little
+  /// give, so a touch is a nudge and not a wall.
+  List<Offset> _nudge = [];
+  static const _give = 10.0;
   int parked = 0, bumps = 0;
   double _since = 0, _done = 0, _bump = 0;
   double _w = 0;
@@ -120,6 +126,7 @@ class ParkMini extends MiniGame {
     _cols = math.max(3, ((w - 60) / bayW).floor());
     final n = _cols * 2;
     full = List.filled(n, true);
+    _nudge = List.filled(n, Offset.zero);
     _colours
       ..clear()
       ..addAll(
@@ -164,7 +171,12 @@ class ParkMini extends MiniGame {
   /// Whether the car, at [px], [py] and turned to [hd], touches a kerb or a
   /// parked car. The car is tested as its real outline, a little smaller to
   /// be kind, and the parked cars as theirs, not the whole bay.
-  bool _hits(double px, double py, [double? hd]) {
+  bool _hits(double px, double py, [double? hd]) =>
+      _touch(px, py, hd) != -1;
+
+  /// What the car would touch there: -1 nothing, -2 a kerb, or the number
+  /// of the bay whose parked car it is.
+  int _touch(double px, double py, [double? hd]) {
     final a = hd ?? heading;
     final s = math.sin(a), co = math.cos(a);
     const hw = 15.0, hh = 26.0;
@@ -179,13 +191,14 @@ class ParkMini extends MiniGame {
           p.dx > _w - 12 ||
           p.dy < 12 ||
           p.dy > MiniGame.high - 12) {
-        return true;
+        return -2;
       }
     }
     for (var i = 0; i < full.length; i++) {
       if (!full[i]) continue;
-      final other = Rect.fromCenter(center: bay(i).center, width: 36, height: 60);
-      if (pts.any(other.contains)) return true;
+      final other = Rect.fromCenter(
+          center: bay(i).center + _nudge[i], width: 36, height: 60);
+      if (pts.any(other.contains)) return i;
       // And the parked car's corners poking into ours.
       for (final q in [
         other.topLeft,
@@ -197,10 +210,10 @@ class ParkMini extends MiniGame {
       ]) {
         final dx = q.dx - px, dy = q.dy - py;
         final u = dx * co + dy * s, v = -dx * s + dy * co;
-        if (u.abs() < hw && v.abs() < hh) return true;
+        if (u.abs() < hw && v.abs() < hh) return i;
       }
     }
-    return false;
+    return -1;
   }
 
   @override
@@ -213,11 +226,22 @@ class ParkMini extends MiniGame {
       return;
     }
     _since += dt;
-    _shown += (_gears[gear] - _shown) * math.min(1.0, dt * 6);
+    // Quick on the pedal: the car is at its gear's speed almost at once.
+    _shown += (_gears[gear] - _shown) * math.min(1.0, dt * 16);
     final nx = x + math.sin(heading) * _shown * dt;
     final ny = y - math.cos(heading) * _shown * dt;
     final stuck = _hits(x, y);
-    if (_shown.abs() > 2 && !stuck && _hits(nx, ny)) {
+    var hit = _shown.abs() > 2 && !stuck ? _touch(nx, ny) : -1;
+    if (hit >= 0 && _nudge[hit].distance < _give) {
+      // A parked car gives a little: it is shoved along, and ours slows.
+      final push = Offset(nx - x, ny - y) * 1.2;
+      _nudge[hit] += push;
+      _shown *= .82;
+      if (_bump <= 0) add(-1);
+      _bump = .15;
+      if (!_hits(nx, ny)) hit = -1;
+    }
+    if (hit != -1) {
       // A bump: it stops and rolls back a touch, so it is never left
       // wedged against what it hit.
       final back = _shown > 0 ? -4.0 : 4.0;
@@ -329,8 +353,9 @@ class ParkMini extends MiniGame {
           Offset(b.left, back), Offset(b.right, back), _s(Colors.white, 3));
       if (full[i]) {
         c.save();
-        c.translate(b.center.dx, b.center.dy);
+        c.translate(b.center.dx + _nudge[i].dx, b.center.dy + _nudge[i].dy);
         if (i >= _cols) c.rotate(math.pi);
+        c.rotate(_nudge[i].dx * .02);
         paintCarTop(c, _colours[i]);
         c.restore();
       }
