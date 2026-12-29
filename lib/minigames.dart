@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'game.dart';
 import 'lessons.dart';
 import 'minigames_extra.dart';
+import 'minigames_blocks.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
 import 'painter.dart';
@@ -212,6 +213,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   ...extraMinis,
   ...groupMinis,
   ...liveMinis,
+  'blocks': BlocksMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,

@@ -123,6 +123,7 @@ juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
 | Lletres barrejades | Escriu la paraula amagada |
 | Pregunta ràpida | Preguntes de nou temes amb quatre respostes: tria amb 1, 2, 3 o 4. Com més ràpid, més punts, i les ratxes d'encerts en donen més |
 
+| Blocs que cauen | Encaixa les peces de fusta: cada fila plena desapareix. ← → mou, ↑ gira, ↓ baixa, Espai deixa caure |
 | Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi |
 | Para el rellotge | El rellotge s'amaga: compta mentalment i prem Espai al segon que et demanen |
 
@@ -220,6 +221,7 @@ bé per a una classe, no per a una competició seriosa.
 | Quant avança cada equip i qui es queda la casella | `roll` i `_settle` a `lib/party.dart` |
 | Quant duren els resultats i el taulell abans de seguir sols | `resultsSeconds` i `boardSeconds` a `lib/party.dart` |
 | Minijocs que duren menys que els altres | `shortGames` a `lib/party.dart` |
+| El minijoc que obre sempre el taulell (ara «Tocat i enfonsat») | `firstGame` a `lib/party.dart`; buit perquè no n'hi hagi cap |
 | Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
 | Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
 | Segons d'instruccions abans de cada minijoc | `introSeconds` a `lib/party.dart` |
@@ -240,7 +242,9 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/board.dart`, `lib/board_scene.dart` | El taulell: el camí i les peces, i el prat amb les rodes de fusta |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | Els minijocs que cadascú juga a la seva pantalla |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | Els minijocs de tota la classe: les regles, les pantalles i els textos |
-| `lib/minigames_live.dart` | La cursa en directe i la cursa d'obstacles, on tothom es veu córrer |
+| `lib/minigames_live.dart`, `lib/runner.dart` | La cursa en directe i la cursa d'obstacles, on tothom es veu córrer, i el corredor vist d'esquena |
+| `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
+| `lib/minigames_blocks.dart` | Blocs que cauen |
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |
 | `lib/party_strings.dart` | Els textos del joc de taulell |

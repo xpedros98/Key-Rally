@@ -2,6 +2,19 @@
 /// strings.dart. To add a language, copy one block.
 const Map<String, Map<String, String>> partyStrings = {
   'ca': {
+    'trygames': 'Prova els jocs',
+    'trynote': 'Prova dels minijocs: només en aquest ordinador',
+    'trynext': 'Següent',
+    'tryprev': 'Anterior',
+    'tryagain': 'Torna-hi',
+    'tryend': 'Acaba la prova',
+    'trycpu': '+ {} jugadors de l\'ordinador',
+    'm_blocks': 'Blocs que cauen',
+    'h_blocks':
+        'Encaixa les peces: cada fila plena desapareix. ← → mou, ↑ gira, ↓ baixa, ESPAI deixa caure.',
+    'nextbrick': 'Següent',
+    'rows': 'files',
+    'blockkeys': '← → mou · ↑ gira · ESPAI cau',
     'm_race': 'Cursa en directe',
     'h_race':
         'Tots a la mateixa carretera! Escriu les paraules per avançar i mira qui va primer.',
@@ -110,6 +123,19 @@ const Map<String, Map<String, String>> partyStrings = {
         'Tria la resposta amb les tecles 1, 2, 3 o 4. Com més ràpid, més punts!',
   },
   'es': {
+    'trygames': 'Prueba los juegos',
+    'trynote': 'Prueba de los minijuegos: solo en este ordenador',
+    'trynext': 'Siguiente',
+    'tryprev': 'Anterior',
+    'tryagain': 'Otra vez',
+    'tryend': 'Termina la prueba',
+    'trycpu': '+ {} jugadores del ordenador',
+    'm_blocks': 'Bloques que caen',
+    'h_blocks':
+        'Encaja las piezas: cada fila llena desaparece. ← → mueve, ↑ gira, ↓ baja, ESPACIO deja caer.',
+    'nextbrick': 'Siguiente',
+    'rows': 'filas',
+    'blockkeys': '← → mueve · ↑ gira · ESPACIO cae',
     'm_race': 'Carrera en directo',
     'h_race':
         '¡Todos en la misma carretera! Escribe las palabras para avanzar y mira quién va primero.',
@@ -217,6 +243,19 @@ const Map<String, Map<String, String>> partyStrings = {
         'Elige la respuesta con las teclas 1, 2, 3 o 4. ¡Cuanto más rápido, más puntos!',
   },
   'en': {
+    'trygames': 'Try the games',
+    'trynote': 'Trying the minigames: on this computer only',
+    'trynext': 'Next',
+    'tryprev': 'Previous',
+    'tryagain': 'Again',
+    'tryend': 'End the test',
+    'trycpu': '+ {} computer players',
+    'm_blocks': 'Falling blocks',
+    'h_blocks':
+        'Fit the bricks: every full row is cleared away. ← → move, ↑ turns, ↓ lowers, SPACE drops.',
+    'nextbrick': 'Next',
+    'rows': 'rows',
+    'blockkeys': '← → move · ↑ turn · SPACE drop',
     'm_race': 'Live race',
     'h_race':
         'Everyone on the same road! Type the words to ride and see who is ahead.',

@@ -248,7 +248,8 @@ void main() {
     final first = game().toSet();
     expect(first.length, 10); // no repeats
     host.newGame();
-    expect(game().toSet().intersection(first), isEmpty);
+    // (but for the one that every game opens the board with)
+    expect(game().toSet().intersection(first)..remove(firstGame), isEmpty);
   });
 
   test('the older level asks harder sums', () {

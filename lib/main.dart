@@ -17,6 +17,7 @@ import 'party_strings.dart';
 import 'party_supabase.dart';
 import 'settings.dart';
 import 'space.dart';
+import 'tryout.dart';
 import 'strings.dart';
 import 'welcome.dart';
 
@@ -868,6 +869,27 @@ class StageView extends StatelessWidget {
   }
 }
 
+/// What a minigame calls the key just pressed, if it has a name for it.
+String? keyName(KeyEvent e) {
+  final k = e.logicalKey;
+  return k == LogicalKeyboardKey.arrowLeft
+      ? 'left'
+      : k == LogicalKeyboardKey.arrowRight
+          ? 'right'
+          : k == LogicalKeyboardKey.arrowUp
+              ? 'up'
+              : k == LogicalKeyboardKey.arrowDown
+                  ? 'down'
+                  : k == LogicalKeyboardKey.space
+                      ? ' '
+                      : k == LogicalKeyboardKey.enter ||
+                              k == LogicalKeyboardKey.numpadEnter
+                          ? 'enter'
+                          : k == LogicalKeyboardKey.backspace
+                              ? 'back'
+                              : e.character?.toLowerCase();
+}
+
 String clockText(double seconds) {
   final s = seconds.ceil().clamp(0, 5999);
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
@@ -1032,23 +1054,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!client.playing) return false;
     if (e is! KeyDownEvent) return true;
-    final k = e.logicalKey;
-    final name = k == LogicalKeyboardKey.arrowLeft
-        ? 'left'
-        : k == LogicalKeyboardKey.arrowRight
-            ? 'right'
-            : k == LogicalKeyboardKey.arrowUp
-                ? 'up'
-                : k == LogicalKeyboardKey.arrowDown
-                    ? 'down'
-                    : k == LogicalKeyboardKey.space
-                        ? ' '
-                        : k == LogicalKeyboardKey.enter ||
-                                k == LogicalKeyboardKey.numpadEnter
-                            ? 'enter'
-                            : k == LogicalKeyboardKey.backspace
-                                ? 'back'
-                                : e.character?.toLowerCase();
+    final name = keyName(e);
     if (name != null && name.isNotEmpty) client.key(name);
     return true;
   }
@@ -1142,6 +1148,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (sure == true) host?.newGame();
   }
 
+  /// The minigames one by one, on this computer only. The room stays
+  /// open underneath, and pupils can keep coming in.
+  void _tryGames() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => TryScreen(settings: settings, age: host!.state.age)));
+  }
+
   Widget _stepper(
           String title, String value, VoidCallback less, VoidCallback more) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1168,6 +1181,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         child: Row(children: [
           Text(t('admin'), style: _starBody.copyWith(fontSize: 16)),
           const Spacer(),
+          vButton(t('trygames'), _tryGames,
+              color: Vint.blue, size: 16, key: const Key('trygames')),
+          const SizedBox(width: 14),
           langButton(settings.uiLang, () {
             setState(() => settings.uiLang = nextLang(settings.uiLang));
             settings.save();
@@ -1687,5 +1703,257 @@ class _AdminScreenState extends State<AdminScreen> {
             ]),
           ),
         ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// The teacher tries the minigames out, one after another
+
+class TryScreen extends StatefulWidget {
+  const TryScreen(
+      {super.key, required this.settings, this.age = 9, this.games});
+  final Settings settings;
+  final int age;
+
+  /// The minigames to go through: all of them, unless told otherwise.
+  final List<String>? games;
+
+  @override
+  State<TryScreen> createState() => _TryScreenState();
+}
+
+class _TryScreenState extends State<TryScreen>
+    with SingleTickerProviderStateMixin {
+  late final games = widget.games ?? minis.keys.toList();
+  late int age = widget.age;
+  int at = 0;
+  Tryout? run; // the game on screen, once its room is ready
+  int _starts = 0;
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+  final frame = ValueNotifier(0);
+  final _strip = ScrollController();
+
+  Settings get settings => widget.settings;
+  String t(String key) => tr(settings.uiLang, key);
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((now) {
+      final dt = math.min((now - _last).inMicroseconds / 1e6, .05);
+      _last = now;
+      run?.tick(dt);
+      frame.value++;
+    })
+      ..start();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _start(0);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _ticker.dispose();
+    _starts++;
+    run?.close();
+    _strip.dispose();
+    super.dispose();
+  }
+
+  /// Opens minigame number [i], whatever was being played.
+  Future<void> _start(int i) async {
+    final mine = ++_starts;
+    at = i % games.length;
+    final old = run;
+    setState(() => run = null);
+    await old?.close();
+    final next = Tryout(games[at]);
+    await next.open(
+        name: settings.name.isEmpty ? t(settings.animal) : settings.name,
+        look: settings.animal,
+        color: settings.color,
+        ride: settings.vehicle,
+        lang: settings.uiLang,
+        age: age,
+        text: t);
+    // Another one was asked for meanwhile, or the page was left.
+    if (mine != _starts || !mounted) {
+      await next.close();
+      return;
+    }
+    next.me.addListener(() {
+      if (mine == _starts && mounted) setState(() {});
+    });
+    setState(() => run = next);
+  }
+
+  bool _onKey(KeyEvent e) {
+    final r = run;
+    if (r == null || !r.me.playing) return false;
+    if (e is! KeyDownEvent) return true;
+    final name = keyName(e);
+    if (name != null && name.isNotEmpty) r.me.key(name);
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = run, game = games[at];
+    final mini = r?.me.mini;
+    return Scaffold(
+      body: sheet(Column(children: [
+        Container(
+          width: double.infinity,
+          color: Vint.ink,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: ValueListenableBuilder(
+            valueListenable: frame,
+            builder: (_, __, ___) => Row(children: [
+              Text(clockText(r?.me.left ?? 0),
+                  style: _title.copyWith(fontSize: 34, color: Vint.paperLight)),
+              Expanded(
+                child: Text('${at + 1}/${games.length} · ${t('m_$game')}',
+                    key: const Key('trytitle'),
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        _title.copyWith(fontSize: 24, color: Vint.paperLight)),
+              ),
+              Text('${mini?.score ?? 0} ${t('points')}',
+                  style: _title.copyWith(fontSize: 30, color: Vint.mustard)),
+            ]),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Text(
+              [
+                t('h_$game'),
+                if (cpuCount(game) > 0)
+                  t('trycpu').replaceFirst('{}', '${cpuCount(game)}'),
+              ].join('  ·  '),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _body.copyWith(fontSize: 15)),
+        ),
+        Expanded(
+          child: mini == null || r == null
+              ? const SizedBox()
+              : Stack(fit: StackFit.expand, children: [
+                  RepaintBoundary(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (e) => r.me.touch('down', e.localPosition),
+                      onPointerMove: (e) => r.me.touch('move', e.localPosition),
+                      onPointerUp: (e) => r.me.touch('up', e.localPosition),
+                      onPointerCancel: (e) => r.me.touch('up', e.localPosition),
+                      onPointerHover: (e) =>
+                          r.me.touch('hover', e.localPosition),
+                      child: CustomPaint(painter: MiniPainter(mini, frame)),
+                    ),
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: frame,
+                    builder: (_, __, ___) => r.me.left > 0
+                        ? const SizedBox()
+                        : Container(
+                            color: const Color(0xAA3B2A20),
+                            alignment: Alignment.center,
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(t('timeup'),
+                                      style: _title.copyWith(
+                                          fontSize: 90,
+                                          color: Vint.paperLight)),
+                                  for (final m in r.host.state.ranking())
+                                    Text('${m.name}: ${m.pts}',
+                                        style: _body.copyWith(
+                                            fontSize: 22,
+                                            color: Vint.paperLight)),
+                                ]),
+                          ),
+                  ),
+                ]),
+        ),
+        _games(),
+        _bar(),
+      ])),
+    );
+  }
+
+  /// Every minigame, to jump straight to one.
+  Widget _games() => Container(
+        color: Vint.paperDark,
+        height: 40,
+        child: ListView(
+          controller: _strip,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          children: [
+            for (var i = 0; i < games.length; i++)
+              GestureDetector(
+                key: Key('try-${games[i]}'),
+                onTap: () => _start(i),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: i == at ? Vint.mustard : Vint.paperLight,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Vint.ink, width: 2),
+                    ),
+                    child: Text(t('m_${games[i]}'),
+                        style: _body.copyWith(fontSize: 14)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _bar() => Container(
+        width: double.infinity,
+        color: Vint.ink,
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+        child: Column(children: [
+          Text(t('trynote'),
+              overflow: TextOverflow.ellipsis,
+              style: _body.copyWith(fontSize: 14, color: Vint.paperLight)),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final a in const [9, 13])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: vButton(t('age').replaceFirst('{}', '$a'), () {
+                    age = a;
+                    _start(at);
+                  },
+                      color: age == a ? Vint.blue : Vint.inkSoft,
+                      size: 15,
+                      key: Key('tryage-$a')),
+                ),
+              const SizedBox(width: 30),
+              vButton(t('tryend'), () => Navigator.of(context).pop(),
+                  color: Vint.inkSoft, size: 15, key: const Key('tryend')),
+              const SizedBox(width: 12),
+              vButton(t('tryprev'), () => _start(at + games.length - 1),
+                  color: Vint.blue, size: 18, key: const Key('tryprev')),
+              const SizedBox(width: 8),
+              vButton(t('tryagain'), () => _start(at),
+                  color: Vint.blue, size: 18, key: const Key('tryagain')),
+              const SizedBox(width: 12),
+              vButton(t('trynext'), () => _start(at + 1),
+                  color: Vint.red, size: 26, key: const Key('trynext')),
+            ]),
+          ),
+        ]),
       );
 }

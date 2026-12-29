@@ -8,6 +8,7 @@ import 'minigames.dart';
 import 'minigames_group.dart';
 import 'painter.dart';
 import 'party.dart';
+import 'runner.dart';
 import 'settings.dart';
 import 'strings.dart';
 import 'words.dart';
@@ -311,6 +312,7 @@ class CourseMini extends GroupMini with _Others {
   final things = <Thing>[];
   double _made = 26; // the course is laid as far as here
   double _told = 0, _since = 0;
+  double _landed = -9; // when it last came down from a jump
 
   @override
   double get mine => dist + bonus;
@@ -403,9 +405,13 @@ class CourseMini extends GroupMini with _Others {
     duck = math.max(0, duck - dt);
     dist += speed * dt;
     x += (lanes[lane] - x) * math.min(1.0, dt * 13);
+    final high = y > 0;
     vy -= 18 * dt;
     y = math.max(0, y + vy * dt);
-    if (y == 0) vy = 0;
+    if (y == 0) {
+      vy = 0;
+      if (high) _landed = clock;
+    }
     for (final t in things) {
       if (t.done || t.z - dist > .25) continue;
       t.done = true;
@@ -582,45 +588,6 @@ class CourseMini extends GroupMini with _Others {
     }
   }
 
-  /// A runner seen from behind, feet at [feet], [s] pixels to the metre.
-  void _runner(Canvas c, Offset feet, double s, Look look,
-      {double alpha = 1, double duck = 0, double step = 0, bool hurt = false}) {
-    Paint fill(Color color) => Paint()
-      ..color = (hurt ? Color.lerp(color, const Color(0xFFE0483A), .5)! : color)
-          .withAlpha((255 * alpha).round());
-    final squat = duck > 0 ? .5 : 1.0;
-    final body = .7 * squat, legs = .42 * squat;
-    // Legs, one forward and one back.
-    for (final (dx, lift) in [
-      (-.14, math.max(0.0, step)),
-      (.14, math.max(0.0, -step))
-    ]) {
-      c.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromLTWH(feet.dx + (dx - .09) * s,
-                  feet.dy - (legs + lift * .16) * s, .18 * s, legs * s),
-              Radius.circular(.08 * s)),
-          fill(const Color(0xFF2B2440)));
-    }
-    final top = feet.dy - (legs + body) * s;
-    c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(feet.dx - .3 * s, top, .6 * s, (body + .05) * s),
-            Radius.circular(.2 * s)),
-        fill(look.scooter));
-    // A scarf, blowing back.
-    c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(feet.dx - .32 * s, top - .02 * s, .64 * s, .14 * s),
-            Radius.circular(.07 * s)),
-        fill(const Color(0xFFE0483A)));
-    final head = Offset(feet.dx, top - .22 * s);
-    for (final dx in [-.2, .2]) {
-      c.drawCircle(head + Offset(dx * s, -.22 * s), .11 * s, fill(look.fur));
-    }
-    c.drawCircle(head, .28 * s, fill(look.fur));
-  }
-
   @override
   void scene(Canvas c, double w) {}
 
@@ -733,8 +700,8 @@ class CourseMini extends GroupMini with _Others {
         if (m == null) continue;
         final lx = lanes[id.codeUnits.fold<int>(3, (a, b) => a * 7 + b) % 3];
         final feet = _at(lx * .9 + .35, 0, gz);
-        _runner(c, feet, _unit * _s(gz), lookOf(m.look, m.color, m.ride),
-            alpha: .55, step: math.sin(clock * 14 + gz));
+        paintRunner(c, feet, _unit * _s(gz), lookOf(m.look, m.color, m.ride),
+            alpha: .55, run: clock * 14 + gz * 3);
         if (gz < 30) {
           label(c, m.name, feet - Offset(0, 1.75 * _unit * _s(gz)),
               math.max(10, 20 * _s(gz) + 6), Vint.teams[m.team.clamp(0, 1)],
@@ -753,9 +720,26 @@ class CourseMini extends GroupMini with _Others {
         Rect.fromCenter(
             center: _at(x, 0, 0), width: 74 - y * 22, height: 16 - y * 4),
         Paint()..color = const Color(0x55201A44));
+    // Dust where it has just landed, or where it slides.
+    final since = clock - _landed;
+    if (since < .35 || (duck > 0 && y == 0)) {
+      final f = duck > 0 ? (clock * 3) % 1 : since / .35;
+      for (final side in [-1.0, 1.0]) {
+        c.drawCircle(
+            _at(x, 0, 0) + Offset(side * (26 + f * 34), -6 - f * 10),
+            9 + f * 12,
+            Paint()
+              ..color =
+                  const Color(0xFFFFFFFF).withAlpha((170 * (1 - f)).round()));
+      }
+    }
     final shake = stumble > 0 ? math.sin(clock * 50) * 5 : 0.0;
-    _runner(c, feet + Offset(shake, 0), _unit, ctx.look,
-        duck: duck, step: y > 0 ? 0 : math.sin(clock * 16), hurt: stumble > .6);
+    paintRunner(c, feet + Offset(shake, 0), _unit, ctx.look,
+        run: clock * (9 + speed * .45),
+        air: y,
+        duck: duck > 0 && y == 0,
+        lean: (lanes[lane] - x) * 1.6,
+        hurt: stumble > .45);
     // Not what is right at the eye: it would fill the screen.
     for (final t in things.where((t) => t.z - dist <= .3 && t.z - dist > -.7)) {
       _thing(c, t);

@@ -122,6 +122,7 @@ keyboard and a few with the mouse. They have two levels: age 9 and age 13.
 | Jumbled letters | Type the hidden word |
 | Quick question | Questions on nine topics with four answers: pick with 1, 2, 3 or 4. The faster, the more points, and streaks of right answers give more |
 
+| Falling blocks | Fit the wooden bricks: every full row is cleared away. ← → move, ↑ turns, ↓ lowers, Space drops |
 | Find your friend | Somebody from the class hides in the crowd: find them and click on them |
 | Stop the clock | The clock hides: count in your head and press Space on the second you are asked for |
 
@@ -217,6 +218,7 @@ serious competition.
 | How far each team moves and who keeps the square | `roll` and `_settle` in `lib/party.dart` |
 | How long the results and the board stay before going on | `resultsSeconds` and `boardSeconds` in `lib/party.dart` |
 | Minigames that last less than the others | `shortGames` in `lib/party.dart` |
+| The minigame that always opens the board (now Battleships) | `firstGame` in `lib/party.dart`; empty for none |
 | Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
 | Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
 | Seconds of instructions before each minigame | `introSeconds` in `lib/party.dart` |
@@ -237,7 +239,9 @@ serious competition.
 | `lib/board.dart`, `lib/board_scene.dart` | The board: the path and the pieces, and the meadow with its wooden wheels |
 | `lib/minigames.dart`, `lib/minigames_extra.dart` | The minigames each player plays on their own screen |
 | `lib/group.dart`, `lib/minigames_group.dart`, `lib/group_strings.dart` | The whole-class minigames: the rules, the screens and the texts |
-| `lib/minigames_live.dart` | The live race and the obstacle course, where everyone sees the others run |
+| `lib/minigames_live.dart`, `lib/runner.dart` | The live race and the obstacle course, where everyone sees the others run, and the runner seen from behind |
+| `lib/tryout.dart` | Trying the minigames out from the teacher's page (the "Try the games" button in the waiting room): one by one, on this computer only, with computer players in the games played together |
+| `lib/minigames_blocks.dart` | Falling blocks |
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |
 | `lib/party_strings.dart` | The board game's texts |

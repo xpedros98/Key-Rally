@@ -1,0 +1,181 @@
+// Trying the minigames out from the teacher's page: one game at a time, on
+// this computer only, with players moved by the computer wherever a game
+// needs company.
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import 'group.dart';
+import 'minigames_group.dart';
+import 'minigames_live.dart';
+import 'party.dart';
+
+/// What the computer's players look like, in the order they come in.
+const cpuLooks = ['robot', 'owl', 'frog'];
+
+/// The minigames that need, or are better with, someone else in the room.
+bool playedTogether(String game) =>
+    groupMinis.containsKey(game) || liveMinis.containsKey(game);
+
+/// How many players the computer adds to try [game] out: enough for the
+/// ones that need four in the room, and none for those played alone.
+int cpuCount(String game) => playedTogether(game)
+    ? math.max(cpuLooks.length, (minPlayers[game] ?? 0) - 1)
+    : 0;
+
+/// One minigame being tried out: a room of its own with the teacher, the
+/// computer's players and nobody else. Nothing leaves this computer.
+class Tryout {
+  Tryout(this.game, {math.Random? random}) : _r = random ?? math.Random();
+
+  final String game;
+  final math.Random _r;
+  final hub = LocalHub();
+  late final PartyHost host;
+  late final PartyClient me;
+  final cpus = <PartyClient>[];
+  double _since = 0;
+  bool closed = false;
+
+  Future<void> open(
+      {required String name,
+      required String look,
+      int? color,
+      String ride = 'scooter',
+      String lang = 'ca',
+      int age = 9,
+      String Function(String key)? text}) async {
+    host = PartyHost(hub.link(), random: _r, id: 'me');
+    await host.open();
+    host.setAge(age);
+    me = PartyClient(host.seat(), id: 'me')..lang = lang;
+    if (text != null) me.text = text;
+    await me.connect();
+    await me.join(name: name, look: look, color: color, ride: ride);
+    for (var i = 0; i < cpuCount(game); i++) {
+      final c = PartyClient(hub.link(), id: 'cpu$i')..lang = lang;
+      if (text != null) c.text = text;
+      await c.connect();
+      await c.join(name: 'CPU ${i + 1}', look: cpuLooks[i % cpuLooks.length]);
+      cpus.add(c);
+    }
+    host.tryGame(game);
+  }
+
+  /// Call every frame.
+  void tick(double dt) {
+    if (closed) return;
+    host.tick(dt);
+    me.tick(dt);
+    for (final c in cpus) {
+      c.tick(dt);
+    }
+    // The computer's players think twenty times a second.
+    _since += dt;
+    while (_since >= .05) {
+      _since -= .05;
+      for (final c in cpus) {
+        if (c.playing) cpuPlay(c, _r);
+      }
+    }
+  }
+
+  bool get over => host.state.phase != Phase.play;
+
+  Future<void> close() async {
+    if (closed) return;
+    closed = true;
+    for (final c in cpus) {
+      await c.close();
+    }
+    await me.close();
+    await host.close();
+  }
+}
+
+/// A turn of one of the computer's players, twenty times a second: a
+/// decent rival, not an unbeatable one.
+void cpuPlay(PartyClient p, math.Random r) {
+  final m = p.mini;
+  if (m is BombMini) {
+    if (m.word.isNotEmpty && m.at < m.word.length && r.nextDouble() < .07) {
+      m.key(m.word[m.at]);
+    }
+  } else if (m is TugMini) {
+    final n = m.beat.round();
+    if ((m.beat - n).abs() < .06 && r.nextDouble() < .6) {
+      m.key(n.isEven ? 'left' : 'right');
+    }
+  } else if (m is ChoiceMini) {
+    if (m.choice < 0 && !m.shown && m.options > 0 && r.nextDouble() < .015) {
+      m.choose(r.nextInt(m.options));
+    }
+  } else if (m is SeaMini) {
+    if (m.sum.isNotEmpty) {
+      if (r.nextDouble() < .012) m.answer.split('').forEach(m.key);
+    } else if (m.ready && r.nextDouble() < .02) {
+      m.fire(r.nextInt(m.size * m.size));
+    }
+  } else if (m is RaceMini) {
+    if (r.nextDouble() < .09) m.key(m.game.currentLetter);
+  } else if (m is CourseMini) {
+    // Good, but it nods off now and then.
+    if (r.nextDouble() < .93) cpuCourse(m);
+  } else if (m is DrawMini) {
+    if (m.shown) return;
+    if (m.drawing) {
+      // No artist: a curl here and there.
+      if (r.nextDouble() > .02) return;
+      final x = .2 + r.nextDouble() * .6, y = .25 + r.nextDouble() * .5;
+      final size = .05 + r.nextDouble() * .15;
+      m.send({
+        'n': m.number('n'),
+        's': '${r.nextInt(5)}${[
+          for (var i = 0; i <= 14; i++)
+            packPoint(Offset(x + size * math.cos(i * .45),
+                y + size * 1.6 * math.sin(i * .45)))
+        ].join()}',
+      });
+    } else if (m.left < 14 && r.nextDouble() < .006) {
+      m.word.split('').forEach(m.key);
+      m.key('enter');
+    }
+  }
+}
+
+/// The obstacle course: looks at what comes next and does the right thing
+/// in time.
+void cpuCourse(CourseMini m) {
+  final next = m.things
+      .where((t) => !t.done && t.kind != Hurdle.star)
+      .fold<Thing?>(null, (a, t) => a == null || t.z < a.z ? t : a);
+  if (next == null) return;
+  final away = next.z - m.dist, time = away / m.speed;
+  switch (next.kind) {
+    case Hurdle.block:
+      if (time < 1.2 && next.lanes & (1 << m.lane) != 0) {
+        final free = [0, 1, 2]
+            .firstWhere((l) => next.lanes & (1 << l) == 0, orElse: () => -1);
+        if (free >= 0) m.key(free < m.lane ? 'left' : 'right');
+      }
+    case Hurdle.wall:
+    case Hurdle.hole:
+      if (time < .2) m.key(' ');
+    case Hurdle.bar:
+      if (time < .3) m.key('down');
+    case Hurdle.swing:
+      if (time < .9) {
+        final ball = m.swingX(next, time);
+        var best = m.lane;
+        for (var l = 0; l < 3; l++) {
+          if ((CourseMini.lanes[l] - ball).abs() >
+              (CourseMini.lanes[best] - ball).abs() + .2) {
+            best = l;
+          }
+        }
+        if (best != m.lane) m.key(best < m.lane ? 'left' : 'right');
+      }
+    case Hurdle.star:
+      break;
+  }
+}

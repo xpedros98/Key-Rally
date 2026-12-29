@@ -155,3 +155,5 @@ void main() {
     }
   });
 }
+
+// (see blocks_test.dart for the falling blocks)

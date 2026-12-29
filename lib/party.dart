@@ -23,6 +23,11 @@ int squareKind(int i) => 0;
 /// the game; the button stays for whoever is in a hurry.
 const resultsSeconds = 9.0, boardSeconds = 4.0;
 
+/// A minigame to show off: it is the first one played on the board,
+/// whatever the first roll is, when there are enough players for it.
+/// '' for none.
+const firstGame = 'sea';
+
 /// Minigames that last less than the others, in seconds at most.
 const shortGames = {'quiz': 75.0};
 
@@ -584,7 +589,15 @@ class PartyHost extends ChangeNotifier {
       ...can.where((g) => !_lastPlayed.contains(g)).toList()..shuffle(_random),
       ...can.where(_lastPlayed.contains).toList()..shuffle(_random),
     ];
-    return [for (var i = 0; i < boardSquares; i++) all[i % all.length]];
+    final board = [for (var i = 0; i < boardSquares; i++) all[i % all.length]];
+    // Wherever the first roll lands, it lands on [firstGame]. Once it has
+    // been played, those squares get other minigames like any other.
+    if (can.contains(firstGame)) {
+      for (var i = 1; i <= 6 && i < board.length; i++) {
+        board[i] = firstGame;
+      }
+    }
+    return board;
   }
 
   /// A square whose minigame has been played gets another: one not played
@@ -820,6 +833,32 @@ class PartyHost extends ChangeNotifier {
     _auto = 6;
   }
 
+  /// Trying a minigame out: nothing goes on by itself after it.
+  bool trial = false;
+
+  /// Starts [game] right away with whoever is here, with no board and no
+  /// introduction: for the teacher to try the minigames out. When its time
+  /// is up the results stay until another one is started.
+  void tryGame(String game) {
+    trial = true;
+    _rules = null;
+    final s = state;
+    for (final m in s.members.values) {
+      m.pts = 0;
+    }
+    s
+      ..game = game
+      ..round = s.round + 1
+      ..seed = _random.nextInt(1 << 30)
+      ..group = null
+      ..claim = -1
+      ..target = -1
+      ..win = -1
+      ..rolled = 2;
+    shuffleTeams();
+    _toPlay();
+  }
+
   /// Back to the waiting room, with whoever is still connected.
   void newGame() {
     final keep = state;
@@ -901,6 +940,7 @@ class PartyHost extends ChangeNotifier {
         if (_grace <= 0) _rules = null; // too late for any more moves
         if (_dirty && _beat >= 1) _push();
       }
+      if (trial) return;
       // The results have been seen: back to the board.
       _auto -= dt;
       if (_auto <= 0) next();
