@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -228,30 +229,38 @@ class StopMini extends MiniGame {
     _next();
   }
 
+  /// Three goes and that is the game: it is a short one.
+  static const rounds = 3;
+
   int target = 10;
   double time = 0;
   bool stopped = false;
   double _wait = 0;
   int _turn = 0;
 
+  /// The three goes are done: nothing more to stop.
+  bool get over => _turn > rounds;
+
   double get _seen => ctx.older ? 2 : 3;
   double get miss => (time - target).abs();
 
   void _next() {
-    target = _turn++ == 0 ? 10 : 5 + rnd.nextInt(ctx.older ? 9 : 6);
+    target = _turn++ == 0 ? 10 : 5 + rnd.nextInt(ctx.older ? 5 : 4);
+    if (over) return;
     time = 0;
     stopped = false;
   }
 
   void _stop() {
     stopped = true;
-    _wait = 2.2;
+    _wait = 1.8;
     final near = math.max(0.0, 1 - miss / 1.5);
     add(miss <= .1 ? 250 : (200 * near).round());
   }
 
   @override
   void update(double dt) {
+    if (over) return;
     if (stopped) {
       _wait -= dt;
       if (_wait <= 0) _next();
@@ -263,7 +272,7 @@ class StopMini extends MiniGame {
 
   @override
   void key(String k) {
-    if (k == ' ' && !stopped && time > 1) _stop();
+    if (k == ' ' && !over && !stopped && time > 1) _stop();
   }
 
   @override
@@ -274,7 +283,14 @@ class StopMini extends MiniGame {
   @override
   void draw(Canvas c, double w) {
     paintGroupArt('stop', c, w);
-    _fit(c, _say(ctx, 'stopat', target), Offset(w / 2, 46), 40, Vint.red,
+    _fit(
+        c,
+        over
+            ? _say(ctx, 'stopdone')
+            : '${math.min(_turn, rounds)}/$rounds · ${_say(ctx, 'stopat', target)}',
+        Offset(w / 2, 46),
+        40,
+        Vint.red,
         w - 30);
     final at = Offset(w / 2, 232);
     const r = 128.0;
@@ -289,9 +305,19 @@ class StopMini extends MiniGame {
       final d = Offset(math.sin(i * math.pi / 6), -math.cos(i * math.pi / 6));
       c.drawLine(at + d * (r - 14), at + d * (r - 4), _ink(i % 3 == 0 ? 5 : 2));
     }
-    if (stopped || time < _seen) {
-      label(c, time.toStringAsFixed(stopped ? 2 : 1), at, 76,
+    // The seconds blur away and the question mark comes in over them.
+    final fade =
+        stopped ? 0.0 : ((time - _seen) / .9).clamp(0.0, 1.0).toDouble();
+    if (fade < 1) {
+      c.saveLayer(
+          Rect.fromCircle(center: at, radius: r),
+          Paint()
+            ..color = Colors.white.withAlpha((255 * (1 - fade)).round())
+            ..imageFilter =
+                ui.ImageFilter.blur(sigmaX: fade * 12, sigmaY: fade * 12));
+      label(c, time.toStringAsFixed(stopped ? 2 : 1), at, 76 * (1 + fade * .25),
           !stopped || miss < .5 ? Vint.ink : Vint.red);
+      c.restore();
       if (stopped) {
         final text = miss <= .1
             ? _say(ctx, 'perfect')
@@ -301,8 +327,50 @@ class StopMini extends MiniGame {
         label(
             c, text, Offset(w / 2, 412), 36, miss < .5 ? Vint.green : Vint.red);
       }
-    } else {
-      label(c, '?', at, 130, Vint.inkSoft);
+    }
+    if (fade > 0) {
+      label(c, '?', at, 130 * (.75 + .25 * Curves.easeOutBack.transform(fade)),
+          Vint.inkSoft.withAlpha((255 * fade).round()));
+    }
+    if (w > 640) {
+      // Two things to keep time by, for whoever spots them: a hand that
+      // goes round once every two seconds...
+      final small = at - const Offset(236, -10);
+      c.drawCircle(small + const Offset(0, 4), 50, Paint()..color = Vint.ink);
+      c.drawCircle(small, 50, Paint()..color = Vint.paperLight);
+      c.drawCircle(small, 50, _ink(4));
+      for (var i = 0; i < 8; i++) {
+        final d = Offset(math.sin(i * math.pi / 4), -math.cos(i * math.pi / 4));
+        c.drawLine(small + d * 40, small + d * 46, _ink(i.isEven ? 4 : 2));
+      }
+      final turn = clock * math.pi;
+      c.drawLine(small, small + Offset(math.sin(turn), -math.cos(turn)) * 36,
+          _ink(5)..color = Vint.red);
+      c.drawCircle(small, 5, Paint()..color = Vint.ink);
+      label(c, '2 s', small + const Offset(0, 70), 18, Vint.inkSoft,
+          font: 'Rubik');
+      // ...and a metronome that changes side three times a second.
+      final foot = at + const Offset(236, 62);
+      final box = Path()
+        ..moveTo(foot.dx - 40, foot.dy)
+        ..lineTo(foot.dx + 40, foot.dy)
+        ..lineTo(foot.dx + 16, foot.dy - 104)
+        ..lineTo(foot.dx - 16, foot.dy - 104)
+        ..close();
+      c.drawPath(box.shift(const Offset(0, 4)), Paint()..color = Vint.ink);
+      c.drawPath(box, Paint()..color = const Color(0xFFB98B4E));
+      c.drawPath(box, _ink(4));
+      final swing = math.sin(clock * math.pi * 3) * .42;
+      final pivot = foot - const Offset(0, 16);
+      final tip = pivot + Offset(math.sin(swing), -math.cos(swing)) * 96;
+      c.drawLine(pivot, tip, _ink(4));
+      c.drawRect(
+          Rect.fromCenter(
+              center: Offset.lerp(pivot, tip, .62)!, width: 18, height: 12),
+          Paint()..color = Vint.mustard);
+      c.drawCircle(pivot, 5, Paint()..color = Vint.ink);
+      label(c, '3 / s', foot + const Offset(0, 22), 18, Vint.inkSoft,
+          font: 'Rubik');
     }
     if (!stopped) {
       label(c, _say(ctx, 'space'), Offset(w / 2, 412), 32,
@@ -554,26 +622,37 @@ void _typed(Canvas c, String word, int at, Rect box) {
 // --------------------------------------------------------------------- tug
 
 class TugMini extends GroupMini {
-  TugMini(super.seed, super.ctx);
+  TugMini(super.seed, super.ctx) {
+    _words = [
+      for (final w in (wordLists[ctx.lang] ?? wordLists['ca']!).split(' '))
+        if (RegExp(r'^[a-z]+$').hasMatch(w) &&
+            w.length >= 3 &&
+            w.length <= (ctx.older ? 7 : 4))
+          w
+    ]..shuffle(rnd);
+    _next();
+  }
 
-  /// The beat: whole numbers are the moments to press, ← on the even ones
-  /// and → on the odd.
-  double beat = 0;
-  int _last = 0;
+  late final List<String> _words;
+  int _turn = 0;
+
+  /// The word to type, and how many of its letters are in. Every word
+  /// finished is a pull on the rope.
+  String word = '';
+  int at = 0;
   int combo = 0;
   int _pull = 0;
   double _wait = 0, _x = 0, _flash = 0;
   bool _good = true;
 
-  double get _period => ctx.older
-      ? math.max(.38, .62 - clock * .002)
-      : math.max(.52, .9 - clock * .003);
+  void _next() {
+    word = _words[_turn++ % _words.length];
+    at = 0;
+  }
 
   @override
   void step(double dt) {
-    beat += dt / _period;
     _flash = math.max(0, _flash - dt);
-    if (beat - _last > 1.6) combo = 0; // let one go by
     final to = (v['x'] as num?)?.toDouble() ?? 0;
     _x += (to - _x) * math.min(1, dt * 5);
     _wait += dt;
@@ -592,21 +671,19 @@ class TugMini extends GroupMini {
 
   @override
   void key(String k) {
-    if (k != 'left' && k != 'right') return;
-    final n = beat.round();
-    if (n <= _last) return; // this one is already played
-    final off = (beat - n).abs();
-    _good = off < .28 && n.isEven == (k == 'left');
+    if (k.length != 1 || k == ' ') return;
     _flash = .18;
+    _good = k == word[at];
     if (!_good) {
       combo = 0;
-      // A wrong key uses up the beat, so hitting both keys does not help.
-      if (off < .28) _last = n;
       return;
     }
-    _last = n;
+    at++;
+    if (at < word.length) return;
+    // The whole word: a pull, harder for a long one.
     combo++;
-    _pull += off < .13 ? 2 : 1;
+    _pull += word.length > 4 ? 3 : 2;
+    _next();
   }
 
   @override
@@ -663,44 +740,18 @@ class TugMini extends GroupMini {
           won == 2 ? Vint.ink : Vint.teams[won],
           w * .8);
     } else if (combo > 2) {
-      label(c, '×$combo', Offset(w / 2, 60), 40, Vint.mustard);
+      label(c, '×$combo', Offset(w / 2, 104), 34, Vint.mustard);
     }
-    // The beat: the ball swings from one arrow to the other.
-    final reach = math.min(w / 2 - 50, 220.0);
-    const by = 350.0;
-    c.drawLine(Offset(w / 2 - reach, by), Offset(w / 2 + reach, by), _ink(6));
-    for (final s in [-1, 1]) {
-      final at = Offset(w / 2 + s * reach, by);
-      final next = _last + 1;
-      final on = next.isEven == (s < 0);
-      c.drawCircle(at, 38, Paint()..color = on ? Vint.mustard : Vint.paperDark);
-      c.drawCircle(at, 38, _ink(4));
-      _arrow(c, at, s < 0);
-    }
-    final ball = Offset(w / 2 - reach * math.cos(beat * math.pi), by);
-    c.drawCircle(
-        ball,
-        20,
-        Paint()
-          ..color = _flash <= 0
-              ? Vint.paperLight
-              : _good
-                  ? Vint.green
-                  : Vint.red);
-    c.drawCircle(ball, 20, _ink(4));
+    // The word to type, big, with what is done greyed out.
+    final box = Rect.fromCenter(
+        center: Offset(
+            w / 2 + (_flash > 0 && !_good ? math.sin(clock * 60) * 5 : 0), 350),
+        width: math.min(w - 30, 420),
+        height: 84);
+    card(c, box,
+        _flash > 0 && !_good ? const Color(0xFFF0B7A6) : Vint.paperLight);
+    _typed(c, word, at, box);
   }
-}
-
-void _arrow(Canvas c, Offset at, bool left) {
-  final s = left ? -1.0 : 1.0;
-  c.drawPath(
-      Path()
-        ..moveTo(at.dx - 15 * s, at.dy)
-        ..lineTo(at.dx + 15 * s, at.dy)
-        ..moveTo(at.dx + 3 * s, at.dy - 12)
-        ..lineTo(at.dx + 15 * s, at.dy)
-        ..lineTo(at.dx + 3 * s, at.dy + 12),
-      _ink(6));
 }
 
 // ----------------------------------------------------------------- choices
@@ -1987,32 +2038,47 @@ class DrawMini extends GroupMini {
     c.restore();
   }
 
-  /// Every drawing of the game, side by side: just to look at them.
+  /// Every drawing of the game, just to look at them: a column for each
+  /// word and a row for each team, so the two drawings of the same word
+  /// are one above the other.
   void _gallery(Canvas c, double w) {
-    _fit(c, say('gallery'), Offset(w / 2, 30), 34, Vint.ink, w - 30);
-    final shots = [
-      for (final g in gallery.reversed.take(4).toList().reversed)
-        for (var t = 0; t < 2; t++)
-          if (g.by[t].isNotEmpty) (g.word, g.lines[t], g.by[t], t)
+    _fit(c, say('gallery'), Offset(w / 2, 24), 30, Vint.ink, w - 30);
+    final turns = gallery.reversed.take(4).toList().reversed.toList();
+    if (turns.isEmpty) return;
+    final teams = [
+      for (var t = 0; t < 2; t++)
+        if (turns.any((g) => g.by[t].isNotEmpty)) t
     ];
-    if (shots.isEmpty) return;
-    final cols = shots.length <= 3 ? shots.length : (shots.length / 2).ceil();
-    final rows = (shots.length / cols).ceil();
-    const top = 62.0, gap = 14.0;
-    final bw = math.min((w - gap * (cols + 1)) / cols,
-        ((MiniGame.high - top - 8) / rows - 34 - gap) / .625);
+    if (teams.isEmpty) return;
+    const top = 74.0, gap = 14.0, side = 30.0, under = 24.0;
+    final cols = turns.length, rows = teams.length;
+    final bw = math.min((w - side - gap * (cols + 1)) / cols,
+        ((MiniGame.high - top - 6) / rows - under - gap) / .625);
     final bh = bw * .625;
-    final left = (w - cols * bw - (cols - 1) * gap) / 2;
-    for (var i = 0; i < shots.length; i++) {
-      final (word, lines, by, t) = shots[i];
-      final r = Rect.fromLTWH(left + (i % cols) * (bw + gap),
-          top + (i ~/ cols) * (bh + 34 + gap), bw, bh);
+    final left = (w - side - cols * bw - (cols - 1) * gap) / 2 + side;
+    for (var i = 0; i < cols; i++) {
+      // The word over its column.
+      _fit(c, turns[i].word.toUpperCase(),
+          Offset(left + i * (bw + gap) + bw / 2, top - 18), 22, Vint.red, bw);
+    }
+    for (var row = 0; row < rows; row++) {
+      final t = teams[row];
+      final y = top + row * (bh + under + gap);
+      // The team's colour down the side of its row.
       c.drawRRect(
-          RRect.fromRectAndRadius(r.inflate(5), const Radius.circular(12)),
+          RRect.fromRectAndRadius(Rect.fromLTWH(left - side, y - 4, 14, bh + 8),
+              const Radius.circular(7)),
           Paint()..color = Vint.teams[t]);
-      _drawing(c, r, lines);
-      _fit(c, '${word.toUpperCase()} · $by', Offset(r.center.dx, r.bottom + 20),
-          19, Vint.teams[t], bw);
+      for (var i = 0; i < cols; i++) {
+        final g = turns[i];
+        final r = Rect.fromLTWH(left + i * (bw + gap), y, bw, bh);
+        c.drawRRect(
+            RRect.fromRectAndRadius(r.inflate(5), const Radius.circular(12)),
+            Paint()..color = Vint.teams[t]);
+        _drawing(c, r, g.by[t].isEmpty ? const [] : g.lines[t]);
+        _fit(c, g.by[t], Offset(r.center.dx, r.bottom + 17), 17, Vint.teams[t],
+            bw);
+      }
     }
   }
 

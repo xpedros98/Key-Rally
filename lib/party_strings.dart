@@ -117,14 +117,18 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_after': 'Quina lletra va després de la {}?',
     'm_rally': 'Cursa de teclat',
     'h_rally':
-        'Escriu les paraules que surten. Cada lletra correcta et fa avançar. Espai: turbo!',
+        "Tots al mateix circuit! Escriu les paraules per fer voltes i mira on van els altres. Cada error et fa girar.",
     'm_maths': 'Càlcul llampec',
-    'h_maths': 'Escriu el resultat de cada operació amb les xifres.',
+    'h_maths':
+        'Cada resultat és on comença l\'operació següent: escriu-lo i salta una casella.',
+    'rainhow': "Dits a la fila del mig: els índexs, a la F i la J",
+    'rainnew': 'Lletres noves:',
     'm_rain': 'Pluja de lletres',
     'h_rain': 'Prem cada lletra abans que toqui a terra.',
     'jumpkeys': 'ESPAI salta · ↓ ajup-te · puja a les fustes!',
     'm_jump': 'Salta troncs',
-    'h_jump': 'Prem ESPAI per saltar els troncs. Cada cop va més de pressa!',
+    'h_jump':
+        'Prem ESPAI per saltar els troncs. Cada cop va més de pressa, i els altres corren al teu costat com a fantasmes!',
     'm_memory': 'Memòria de fletxes',
     'h_memory':
         'Mira quines fletxes s\'il·luminen i repeteix-les en ordre amb les fletxes del teclat.',
@@ -253,14 +257,18 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_after': '¿Qué letra va después de la {}?',
     'm_rally': 'Carrera de teclado',
     'h_rally':
-        'Escribe las palabras que salen. Cada letra correcta te hace avanzar. Espacio: ¡turbo!',
+        "¡Todos en el mismo circuito! Escribe las palabras para dar vueltas y mira por dónde van los demás. Cada error te hace girar.",
     'm_maths': 'Cálculo relámpago',
-    'h_maths': 'Escribe el resultado de cada operación con las cifras.',
+    'h_maths':
+        'Cada resultado es donde empieza la operación siguiente: escríbelo y salta una casilla.',
+    'rainhow': "Dedos en la fila del medio: los índices, en la F y la J",
+    'rainnew': 'Letras nuevas:',
     'm_rain': 'Lluvia de letras',
     'h_rain': 'Pulsa cada letra antes de que toque el suelo.',
     'jumpkeys': 'ESPACIO salta · ↓ agáchate · ¡sube a las tablas!',
     'm_jump': 'Salta troncos',
-    'h_jump': 'Pulsa ESPACIO para saltar los troncos. ¡Cada vez va más rápido!',
+    'h_jump':
+        'Pulsa ESPACIO para saltar los troncos. ¡Cada vez va más rápido, y los demás corren a tu lado como fantasmas!',
     'm_memory': 'Memoria de flechas',
     'h_memory':
         'Mira qué flechas se iluminan y repítelas en orden con las flechas del teclado.',
@@ -387,14 +395,18 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_after': 'Which letter comes after {}?',
     'm_rally': 'Typing race',
     'h_rally':
-        'Type the words you see. Every right letter moves you forward. Space: turbo!',
+        "Everyone on the same circuit! Type the words to lap it and see where the others are. A mistake spins you round.",
     'm_maths': 'Lightning sums',
-    'h_maths': 'Type the answer to each sum with the digits.',
+    'h_maths':
+        'Each answer is where the next sum starts: type it and hop one stone on.',
+    'rainhow': "Fingers on the middle row: index fingers on F and J",
+    'rainnew': 'New letters:',
     'm_rain': 'Letter rain',
     'h_rain': 'Press each letter before it lands.',
     'jumpkeys': 'SPACE jumps · ↓ ducks · get on the planks!',
     'm_jump': 'Log jump',
-    'h_jump': 'Press SPACE to jump the logs. It keeps getting faster!',
+    'h_jump':
+        'Press SPACE to jump the logs. It keeps getting faster, and the others ride beside you as ghosts!',
     'm_memory': 'Arrow memory',
     'h_memory':
         'Watch which arrows light up and repeat them in order with the arrow keys.',

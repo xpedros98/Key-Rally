@@ -33,7 +33,7 @@ const Map<String, Map<String, String>> groupStrings = {
         'Escriviu paraules entre tots per llançar la bomba a l\'altre equip abans que exploti!',
     'm_tug': 'Estira la corda',
     'h_tug':
-        'Prem ← i → al ritme, just quan la bola arriba a cada costat. Estireu tots alhora!',
+        "Escriu les paraules tan de pressa com puguis: cada paraula acabada és una estirada per al teu equip!",
     'm_alike': 'Pensem igual?',
     'h_alike':
         'Tria el que creus que triarà la majoria del teu equip: tecles 1 i 2 o el ratolí. Sense parlar!',
@@ -47,6 +47,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'h_draw':
         'Un de cada equip dibuixa amb el ratolí i els altres escriuen què és. Sense lletres ni números!',
     'find': 'Busca: {}',
+    'stopdone': 'Fet! Ara esperem els altres',
     'stopat': 'Para\'l als {} segons!',
     'space': 'ESPAI',
     'perfect': 'Perfecte!',
@@ -138,7 +139,7 @@ const Map<String, Map<String, String>> groupStrings = {
         '¡Escribid palabras entre todos para lanzar la bomba al otro equipo antes de que explote!',
     'm_tug': 'Tira de la cuerda',
     'h_tug':
-        'Pulsa ← y → al ritmo, justo cuando la bola llega a cada lado. ¡Tirad todos a la vez!',
+        "Escribe las palabras tan deprisa como puedas: ¡cada palabra acabada es un tirón para tu equipo!",
     'm_alike': '¿Pensamos igual?',
     'h_alike':
         'Elige lo que crees que elegirá la mayoría de tu equipo: teclas 1 y 2 o el ratón. ¡Sin hablar!',
@@ -152,6 +153,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'h_draw':
         'Uno de cada equipo dibuja con el ratón y los demás escriben qué es. ¡Sin letras ni números!',
     'find': 'Busca: {}',
+    'stopdone': '¡Hecho! Ahora esperamos a los demás',
     'stopat': '¡Páralo a los {} segundos!',
     'space': 'ESPACIO',
     'perfect': '¡Perfecto!',
@@ -243,7 +245,7 @@ const Map<String, Map<String, String>> groupStrings = {
         'Type words together to throw the bomb to the other team before it goes off!',
     'm_tug': 'Tug of war',
     'h_tug':
-        'Press ← and → to the beat, just as the ball reaches each side. All pull together!',
+        "Type the words as fast as you can: every word finished is a pull for your team!",
     'm_alike': 'Think alike',
     'h_alike':
         'Pick what you think most of your team will pick: keys 1 and 2, or the mouse. No talking!',
@@ -257,6 +259,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'h_draw':
         'One player of each team draws with the mouse and the others type what it is. No letters or numbers!',
     'find': 'Find: {}',
+    'stopdone': 'Done! Now we wait for the others',
     'stopat': 'Stop it at {} seconds!',
     'space': 'SPACE',
     'perfect': 'Perfect!',

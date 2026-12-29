@@ -116,7 +116,7 @@ juguen amb el teclat i uns quants amb el ratolí. Tenen dos nivells: 9 anys i
 | Cursa de teclat | Escriu les paraules; cada lletra correcta et fa avançar. Espai: turbo |
 | Càlcul llampec | Escriu el resultat de cada operació |
 | Pluja de lletres | Prem cada lletra abans que caigui: les que cauen esquitxen i van omplint la pantalla d'aigua |
-| Salta troncs | Espai per saltar |
+| Salta troncs | Espai per saltar. Els altres hi corren al teu costat com a fantasmes: davant si tenen més punts, darrere si en tenen menys |
 | La pagoda | Espai quan el pis és just a sobre: no té sostre, puja tant com aguanti |
 | Memòria de fletxes | Repeteix la seqüència amb les fletxes |
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |

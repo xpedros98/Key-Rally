@@ -1,0 +1,449 @@
+// Two games of aim and timing: shooting at the tins that fall, and keeping
+// a feather in the air by clapping under it.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'minigames.dart';
+
+final Map<String, MiniGame Function(int seed, MiniCtx ctx)> airMinis = {
+  'cans': CansMini.new,
+  'feather': FeatherMini.new,
+};
+
+const airStrings = <String, Map<String, String>>{
+  'ca': {
+    'm_cans': 'Tir a les llaunes',
+    'h_cans':
+        "Clica les llaunes que cauen abans que toquin a terra. Les daurades valen més. Les bombes, ni tocar-les!",
+    'canshint': 'Apunta amb el ratolí i clica',
+    'm_feather': 'La ploma',
+    'h_feather':
+        "Que no caigui la ploma! Posa les mans a sota amb ← → o el ratolí i pica de mans amb ESPAI per fer aire.",
+    'featherhint': '← → mou les mans · ESPAI pica de mans',
+  },
+  'es': {
+    'm_cans': 'Tiro a las latas',
+    'h_cans':
+        'Haz clic en las latas que caen antes de que toquen el suelo. Las doradas valen más. ¡Las bombas, ni tocarlas!',
+    'canshint': 'Apunta con el ratón y haz clic',
+    'm_feather': 'La pluma',
+    'h_feather':
+        '¡Que no caiga la pluma! Pon las manos debajo con ← → o el ratón y da una palmada con ESPACIO para hacer aire.',
+    'featherhint': '← → mueve las manos · ESPACIO da una palmada',
+  },
+  'en': {
+    'm_cans': 'Tin shooting',
+    'h_cans':
+        'Click the tins as they fall, before they reach the ground. Golden ones are worth more. Leave the bombs alone!',
+    'canshint': 'Aim with the mouse and click',
+    'm_feather': 'The feather',
+    'h_feather':
+        'Keep the feather up! Put your hands under it with ← → or the mouse and clap with SPACE to make a puff of air.',
+    'featherhint': '← → move the hands · SPACE claps',
+  },
+};
+
+String _say(MiniCtx ctx, String key) =>
+    (airStrings[ctx.lang] ?? airStrings['ca']!)[key] ?? key;
+
+Paint _p(Color c) => Paint()..color = c;
+Paint _s(Color c, double w) => Paint()
+  ..color = c
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = w
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+// -------------------------------------------------------------------- tins
+
+/// A tin on its way down. [kind]: 0 a plain one, 1 golden, 2 a bomb.
+class Tin {
+  Tin(this.x, this.y, this.vy, this.kind, this.colour);
+  double x, y, vy, vx = 0, turn = 0, spin = 0;
+  final int kind;
+  final Color colour;
+  bool hit = false;
+}
+
+/// Tins fall from above: a click on one sends it flying.
+class CansMini extends MiniGame {
+  CansMini(super.seed, super.ctx);
+
+  static const _floor = 404.0, reach = 36.0;
+  static const _colours = [
+    Color(0xFFE0483A),
+    Color(0xFF2E9E5B),
+    Color(0xFF3565C9),
+    Color(0xFF7B4FD6),
+    Color(0xFFFF8F3F),
+  ];
+
+  final tins = <Tin>[];
+  double _wait = .8, _w = 900;
+  Offset aim = const Offset(450, 220);
+  double _bang = 0;
+  Offset _bangAt = Offset.zero;
+  int streak = 0, shot = 0;
+
+  double get _pace => math.max(ctx.older ? .32 : .5, .95 - clock * .006);
+
+  @override
+  void update(double dt) {
+    _bang = math.max(0, _bang - dt);
+    _wait -= dt;
+    if (_wait <= 0) {
+      _wait = _pace * (.6 + rnd.nextDouble() * .8);
+      final roll = rnd.nextDouble();
+      final kind = roll < .1
+          ? 1
+          : roll < (ctx.older ? .28 : .2)
+              ? 2
+              : 0;
+      tins.add(Tin(
+          60 + rnd.nextDouble() * (_w - 120),
+          -30,
+          (ctx.older ? 120 : 90) +
+              math.min(110.0, clock * 1.1) +
+              rnd.nextDouble() * 40,
+          kind,
+          _colours[rnd.nextInt(_colours.length)])
+        ..spin = (rnd.nextDouble() - .5) * 2);
+    }
+    for (final t in tins) {
+      if (t.hit) t.vy += 900 * dt;
+      t.y += t.vy * dt;
+      t.x += t.vx * dt;
+      t.turn += t.spin * dt;
+    }
+    tins.removeWhere(
+        (t) => t.y > MiniGame.high + 60 || (!t.hit && t.y > _floor));
+  }
+
+  @override
+  void key(String k) {}
+
+  @override
+  void pointer(String kind, Offset at) {
+    aim = at;
+    if (kind != 'down') return;
+    _bang = .22;
+    _bangAt = at;
+    // The nearest one under the sights.
+    Tin? best;
+    var near = reach;
+    for (final t in tins) {
+      final d = (Offset(t.x, t.y) - at).distance;
+      if (!t.hit && d < near) {
+        near = d;
+        best = t;
+      }
+    }
+    if (best == null) {
+      streak = 0;
+      return;
+    }
+    best
+      ..hit = true
+      ..vy = -320
+      ..vx = (best.x - at.dx) * 9 + (rnd.nextDouble() - .5) * 160
+      ..spin = 14 * (rnd.nextBool() ? 1 : -1);
+    if (best.kind == 2) {
+      streak = 0;
+      add(-25);
+      return;
+    }
+    shot++;
+    streak++;
+    add((best.kind == 1 ? 30 : 10) + math.min(streak, 10));
+  }
+
+  void _tin(Canvas c, Tin t) {
+    c.save();
+    c.translate(t.x, t.y);
+    c.rotate(t.turn);
+    if (t.kind == 2) {
+      c.drawCircle(Offset.zero, 21, _p(const Color(0xFF2A2630)));
+      c.drawCircle(const Offset(-7, -8), 5, _p(const Color(0x66FFFFFF)));
+      c.drawLine(const Offset(8, -18), const Offset(15, -30),
+          _s(const Color(0xFF9A6430), 4));
+      c.drawCircle(const Offset(15, -30), 5 + math.sin(clock * 20) * 1.5,
+          _p(const Color(0xFFFFB03A)));
+    } else {
+      final gold = t.kind == 1;
+      final body = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: 34, height: 46),
+          const Radius.circular(5));
+      c.drawRRect(
+          body, _p(gold ? const Color(0xFFF2C14B) : const Color(0xFFC9CED6)));
+      c.drawRect(Rect.fromCenter(center: Offset.zero, width: 34, height: 22),
+          _p(gold ? const Color(0xFFE39A00) : t.colour));
+      c.drawRect(
+          const Rect.fromLTWH(-12, -21, 5, 42), _p(const Color(0x55FFFFFF)));
+      c.drawOval(
+          Rect.fromCenter(center: const Offset(0, -23), width: 34, height: 9),
+          _p(gold ? const Color(0xFFFFE9A8) : const Color(0xFFE9ECF0)));
+      c.drawRRect(body, _s(Vint.ink, 2.5));
+      if (gold) {
+        c.drawPath(starPath(Offset.zero, 8), _p(const Color(0xFFFFF3C4)));
+      }
+    }
+    c.restore();
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    _w = w;
+    const h = MiniGame.high;
+    // A stall at the fair: sky, a striped awning and a wooden counter.
+    c.drawRect(
+        Rect.fromLTWH(0, 0, w, h),
+        Paint()
+          ..shader = const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF9ED8F0), Color(0xFFFFF1D6)])
+              .createShader(Rect.fromLTWH(0, 0, w, h)));
+    for (var x = 0.0; x < w; x += 60) {
+      c.drawPath(
+          Path()
+            ..moveTo(x, 0)
+            ..lineTo(x + 60, 0)
+            ..lineTo(x + 60, 26)
+            ..quadraticBezierTo(x + 30, 44, x, 26)
+            ..close(),
+          _p((x ~/ 60).isEven ? Vint.red : Vint.paperLight));
+    }
+    c.drawRect(
+        Rect.fromLTWH(0, _floor, w, h - _floor), _p(const Color(0xFF9A6430)));
+    c.drawRect(Rect.fromLTWH(0, _floor, w, 8), _p(const Color(0xFFD9A35B)));
+    for (var x = 40.0; x < w; x += 110) {
+      c.drawLine(
+          Offset(x, _floor + 10), Offset(x, h), _s(const Color(0x55503C28), 2));
+    }
+    for (final t in tins) {
+      _tin(c, t);
+    }
+    if (_bang > 0) {
+      final f = 1 - _bang / .22;
+      c.drawCircle(_bangAt, 10 + f * 34,
+          _s(Colors.white.withAlpha((255 * (1 - f)).round()), 5));
+    }
+    // The sights.
+    c.drawCircle(aim, 22, _s(Vint.ink, 3));
+    c.drawCircle(aim, 22, _s(Vint.red, 1.5));
+    for (var i = 0; i < 4; i++) {
+      final d = Offset(math.cos(i * math.pi / 2), math.sin(i * math.pi / 2));
+      c.drawLine(aim + d * 12, aim + d * 32, _s(Vint.ink, 3));
+    }
+    c.drawCircle(aim, 3, _p(Vint.red));
+    if (clock < 6) {
+      label(c, _say(ctx, 'canshint'), Offset(w / 2, 70), 24, Vint.ink);
+    }
+    if (streak > 2) {
+      label(c, '×$streak', Offset(58, 70), 34, Vint.mustard);
+    }
+  }
+}
+
+// ----------------------------------------------------------------- feather
+
+/// A feather that must not come down: a clap under it sends it up again.
+class FeatherMini extends MiniGame {
+  FeatherMini(super.seed, super.ctx);
+
+  static const _floor = 404.0, _hands = 372.0, reach = 120.0;
+
+  double fx = 450, fy = 120, vx = 0, vy = 0;
+  double hx = 450; // where the hands are
+  double _w = 900;
+  double _clap = 0; // seconds left of the hands being together
+  double _cool = 0;
+  double _points = 0;
+  int drops = 0;
+  final stars = <({double x, double y})>[];
+  double _star = 3;
+  bool _placed = false;
+
+  /// How fast it falls when left alone, and how hard the wind pushes.
+  double get _sink => ctx.older ? 95 : 70;
+  double get _gust => ctx.older ? 70 : 40;
+
+  void clap() {
+    if (_cool > 0) return;
+    _cool = .22;
+    _clap = .16;
+    final d = fx - hx;
+    final high = _hands - fy;
+    if (d.abs() > reach || high < 0 || high > 300) return;
+    // The nearer the hands, the harder the puff; off to one side, it blows
+    // the feather the other way.
+    final power = (1 - d.abs() / reach) * (1 - high / 420);
+    vy = math.min(vy, 0) - 330 * power;
+    vx += d * 2.2 * power;
+  }
+
+  @override
+  void update(double dt) {
+    if (!_placed) {
+      _placed = true;
+      fx = hx = _w / 2;
+    }
+    _clap = math.max(0, _clap - dt);
+    _cool = math.max(0, _cool - dt);
+    // It floats: the air holds it back both ways, and the wind wanders.
+    vy += (_sink - vy) * math.min(1.0, dt * 1.6);
+    vx += (math.sin(clock * .9) * _gust +
+            math.sin(clock * 2.3) * _gust * .4 -
+            vx) *
+        math.min(1.0, dt * .9);
+    fx += vx * dt;
+    fy += vy * dt;
+    if (fx < 30 || fx > _w - 30) {
+      fx = fx.clamp(30.0, _w - 30);
+      vx = -vx * .5;
+    }
+    if (fy < 36) {
+      fy = 36;
+      vy = math.max(vy, 0);
+    }
+    _points += dt * 5;
+    if (fy >= _floor - 8) {
+      // Down it came: from the top again.
+      drops++;
+      _points = math.max(0, _points - 25);
+      add(-25);
+      fx = _w * (.3 + rnd.nextDouble() * .4);
+      fy = 60;
+      vx = vy = 0;
+    }
+    _star -= dt;
+    if (_star <= 0 && stars.length < 3) {
+      _star = 2.5 + rnd.nextDouble() * 2.5;
+      stars.add((
+        x: 60 + rnd.nextDouble() * (_w - 120),
+        y: 70 + rnd.nextDouble() * 170
+      ));
+    }
+    for (var i = stars.length - 1; i >= 0; i--) {
+      if ((Offset(stars[i].x, stars[i].y) - Offset(fx, fy)).distance < 40) {
+        stars.removeAt(i);
+        _points += 25;
+        add(25);
+      }
+    }
+    score = _points.round();
+  }
+
+  @override
+  void key(String k) {
+    switch (k) {
+      case 'left':
+        hx = math.max(40, hx - 70);
+      case 'right':
+        hx = math.min(_w - 40, hx + 70);
+      case ' ' || 'up' || 'enter':
+        clap();
+    }
+  }
+
+  @override
+  void pointer(String kind, Offset at) {
+    hx = at.dx.clamp(40.0, _w - 40);
+    if (kind == 'down') clap();
+  }
+
+  void _hand(Canvas c, Offset at, double side) {
+    c.save();
+    c.translate(at.dx, at.dy);
+    c.scale(side, 1);
+    c.rotate(-.5);
+    final palm = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-13, -20, 26, 40), const Radius.circular(11));
+    c.drawRRect(palm, _p(const Color(0xFFF2C9A0)));
+    for (var i = 0; i < 4; i++) {
+      final f = RRect.fromRectAndRadius(
+          Rect.fromLTWH(-13 + i * 6.6, -40, 6, 26), const Radius.circular(3));
+      c.drawRRect(f, _p(const Color(0xFFF2C9A0)));
+      c.drawRRect(f, _s(Vint.ink, 1.6));
+    }
+    c.drawRRect(palm, _s(Vint.ink, 2.2));
+    c.restore();
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    _w = w;
+    const h = MiniGame.high;
+    c.drawRect(
+        Rect.fromLTWH(0, 0, w, h),
+        Paint()
+          ..shader = const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFBFE6F7), Color(0xFFFDF3DF)])
+              .createShader(Rect.fromLTWH(0, 0, w, h)));
+    for (var i = 0; i < 5; i++) {
+      final x = ((i * 260.0 + clock * (8 + i * 3)) % (w + 240)) - 120;
+      final y = 50.0 + (i * 53) % 150;
+      for (final (dx, k) in const [(-26.0, .7), (0.0, 1.0), (26.0, .75)]) {
+        c.drawCircle(Offset(x + dx, y), 24 * k, _p(const Color(0xCCFFFFFF)));
+      }
+    }
+    c.drawRect(
+        Rect.fromLTWH(0, _floor, w, h - _floor), _p(const Color(0xFF8FC25A)));
+    c.drawRect(Rect.fromLTWH(0, _floor, w, 6), _p(const Color(0xFF5E9E45)));
+    for (final s in stars) {
+      final at = Offset(s.x, s.y + math.sin(clock * 3 + s.x) * 4);
+      c.drawPath(starPath(at, 15), _p(const Color(0xFFB9791F)));
+      c.drawPath(
+          starPath(at - const Offset(0, 2), 13), _p(const Color(0xFFF2C14B)));
+    }
+    // Where the feather would land, as a shadow: it says where to stand.
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(fx, _floor + 5),
+            width: 60 - (_floor - fy) * .1,
+            height: 8),
+        _p(const Color(0x33203A1C)));
+    // The feather: a quill and its barbs, leaning the way it drifts.
+    c.save();
+    c.translate(fx, fy);
+    c.rotate((vx * .004).clamp(-.7, .7) + math.sin(clock * 2.2) * .18);
+    final vane = Path()
+      ..moveTo(0, -34)
+      ..quadraticBezierTo(17, -10, 5, 26)
+      ..quadraticBezierTo(0, 30, -5, 26)
+      ..quadraticBezierTo(-17, -10, 0, -34);
+    c.drawPath(vane.shift(const Offset(2, 3)), _p(const Color(0x33203A1C)));
+    c.drawPath(vane, _p(Colors.white));
+    c.drawPath(vane, _s(const Color(0xFF8AA7C2), 2));
+    c.drawLine(const Offset(0, -30), const Offset(0, 40),
+        _s(const Color(0xFF8AA7C2), 2.5));
+    for (var i = -3; i <= 2; i++) {
+      c.drawLine(Offset(0, i * 8.0), Offset(9, i * 8.0 - 6),
+          _s(const Color(0x668AA7C2), 1.4));
+      c.drawLine(Offset(0, i * 8.0), Offset(-9, i * 8.0 - 6),
+          _s(const Color(0x668AA7C2), 1.4));
+    }
+    c.restore();
+    // The hands, and the puff of air when they meet.
+    final gap = _clap > 0 ? 10.0 : 34.0;
+    _hand(c, Offset(hx - gap, _hands), 1);
+    _hand(c, Offset(hx + gap, _hands), -1);
+    if (_clap > 0) {
+      final f = 1 - _clap / .16;
+      for (var i = -2; i <= 2; i++) {
+        final x = hx + i * 18.0;
+        c.drawLine(
+            Offset(x, _hands - 50 - f * 40),
+            Offset(x + i * 4, _hands - 80 - f * 70),
+            _s(Colors.white.withAlpha((230 * (1 - f)).round()), 4));
+      }
+    }
+    if (clock < 8) {
+      label(c, _say(ctx, 'featherhint'), Offset(w / 2, 428), 20, Vint.ink,
+          font: 'Rubik', weight: FontWeight.w800);
+    }
+  }
+}

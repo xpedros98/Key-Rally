@@ -11,7 +11,10 @@ import 'board.dart';
 import 'board_space.dart';
 import 'group_strings.dart';
 import 'minigames.dart';
+import 'minigames_air.dart';
+import 'minigames_water.dart';
 import 'minigames_extra.dart';
+import 'minigames_labels.dart';
 import 'painter.dart';
 import 'party.dart';
 import 'party_strings.dart';
@@ -49,6 +52,9 @@ String tr(String lang, String key) =>
     partyStrings[lang]?[key] ??
     extraStrings[lang]?[key] ??
     groupStrings[lang]?[key] ??
+    labelStrings[lang]?[key] ??
+    airStrings[lang]?[key] ??
+    waterStrings[lang]?[key] ??
     strings[lang]?[key] ??
     partyStrings['ca']?[key] ??
     key;
@@ -697,9 +703,16 @@ class StageView extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: vCard(
+                color: s.members[myId] == null
+                    ? Vint.paperLight
+                    : Vint.teams[s.members[myId]!.team.clamp(0, 1)],
                 child: Text(t('h_${s.game}'),
                     textAlign: TextAlign.center,
-                    style: _body.copyWith(fontSize: 24)),
+                    style: _body.copyWith(
+                        fontSize: 24,
+                        color: s.members[myId] == null
+                            ? Vint.ink
+                            : Vint.paperLight)),
               ),
             ),
             const SizedBox(height: 22),
@@ -1120,15 +1133,39 @@ class _PlayerScreenState extends State<PlayerScreen>
           onReady: client.ready,
           myId: client.joined ? client.id : null);
     }
+    // Once there are teams, the player's own is always in sight: a strip
+    // along the top and an edge all round, in its colour.
+    final mine = client.joined ? s?.members[client.id] : null;
+    final team =
+        mine != null && s!.phase != Phase.lobby ? mine.team.clamp(0, 1) : -1;
     final page = Column(children: [
       if (!widget.online) _note(t('noserver')),
       if (widget.online && !(h?.live ?? client.live)) _note(t('connecting')),
+      if (team >= 0)
+        Container(
+          key: const Key('myteam'),
+          width: double.infinity,
+          color: Vint.teams[team],
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Text(t('yourteam').replaceFirst('{}', t('t$team')),
+              textAlign: TextAlign.center,
+              style: _title.copyWith(fontSize: 22, color: Vint.paperLight)),
+        ),
       Expanded(child: body),
       if (h != null && (client.joined || _watching)) _controls(h),
     ]);
     // Everything floats in the galaxy: the way in, the board and whatever
     // comes between one minigame and the next.
-    return Scaffold(body: galaxy(page, frame));
+    return Scaffold(
+        body: galaxy(
+            team < 0
+                ? page
+                : DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                        border: Border.all(color: Vint.teams[team], width: 7)),
+                    child: page),
+            frame));
   }
 
   /// In the waiting room, with nothing to run yet: time for the dinosaur.
@@ -1250,19 +1287,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                     : minutes.toStringAsFixed(1),
                 () => h.setMinutes(minutes - .5),
                 () => h.setMinutes(minutes + .5)),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(t('level'), style: _starBody.copyWith(fontSize: 18)),
-              const SizedBox(width: 10),
-              for (final age in const [9, 13])
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: vButton(
-                      t('age').replaceFirst('{}', '$age'), () => h.setAge(age),
-                      color: s.age == age ? Vint.blue : Vint.inkSoft,
-                      size: 18,
-                      key: Key('age-$age')),
-                ),
-            ]),
             Text(t('aboutlong').replaceFirst('{}', '$long'),
                 style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
           ],
@@ -1607,7 +1631,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         myId: client.id);
     return Column(children: [
       Container(
-        color: Vint.ink,
+        color: Vint.teams[(s.members[client.id]?.team ?? 0).clamp(0, 1)],
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: ValueListenableBuilder(
           valueListenable: frame,
@@ -1769,7 +1793,8 @@ class TryScreen extends StatefulWidget {
 
 class _TryScreenState extends State<TryScreen>
     with SingleTickerProviderStateMixin {
-  late final games = widget.games ?? minis.keys.toList();
+  late final games =
+      widget.games ?? minis.keys.where((g) => !retired.contains(g)).toList();
   late int age = widget.age;
   int at = 0;
   Tryout? run; // the game on screen, once its room is ready

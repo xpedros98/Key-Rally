@@ -802,6 +802,22 @@ class MazeMini extends StyledMini {
 
   int get goal => cols * rows - 1;
 
+  /// The one way from the start to the sun, and how far along it this
+  /// player has got: the points come little by little along it, so they
+  /// say how far everyone is.
+  List<int> route = const [];
+  int best = 0;
+  int _given = 0;
+  int get _worth => cols * rows * (big ? 3 : 4);
+
+  /// The part of the way done, from 0 to 1.
+  double get progress => route.length < 2 ? 0 : best / (route.length - 1);
+
+  // The others, as the teacher's page has them: more points, further on.
+  List<Rival> _rivals = const [];
+  final ghosts = <String, double>{};
+  double _asked = 9;
+
   void _new() {
     final size = math.min(4, done ~/ (big ? 1 : 2));
     cols = (big ? 11 : 7) + size * 2;
@@ -810,6 +826,7 @@ class MazeMini extends StyledMini {
     // Wander at random, going back at each dead end.
     final seen = {0};
     final path = [0];
+    final from = <int, int>{};
     while (path.isNotEmpty) {
       final cell = path.last;
       final ways = [
@@ -825,7 +842,15 @@ class MazeMini extends StyledMini {
       open[n] |= 1 << ((d + 2) % 4);
       seen.add(n);
       path.add(n);
+      from[n] = cell;
     }
+    // Back from the sun to the start: that is the way.
+    final back = [goal];
+    while (back.last != 0) {
+      back.add(from[back.last]!);
+    }
+    route = back.reversed.toList();
+    best = _given = 0;
     at = 0;
     _x = _y = win = 0;
     _trail.clear();
@@ -857,6 +882,18 @@ class MazeMini extends StyledMini {
       win -= dt;
       if (win <= 0) _new();
     }
+    _asked += dt;
+    if (_asked >= .3) {
+      _asked = 0;
+      _rivals = ctx.rivals?.call() ?? const [];
+      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
+    }
+    for (final r in _rivals) {
+      // Their points against this player's, as a part of this maze.
+      final to = (progress + r.ahead / (_worth * .6)).clamp(0.0, 1.0);
+      final was = ghosts[r.id] ?? to;
+      ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
+    }
   }
 
   /// One press runs along the corridor to the next crossing or corner.
@@ -867,9 +904,18 @@ class MazeMini extends StyledMini {
     while (open[at] & (1 << d) != 0) {
       at = _beside(at, d)!;
       _trail.add(at);
+      if (best + 1 < route.length && route[best + 1] == at) {
+        // A step further along the good way: its share of the points.
+        best++;
+        if (at != goal) {
+          final due = (_worth * progress * .6).round();
+          score += due - _given;
+          _given = due;
+        }
+      }
       if (at == goal) {
         done++;
-        add(cols * rows * (big ? 3 : 4));
+        add(_worth - _given);
         win = .7;
         return;
       }
@@ -925,6 +971,27 @@ class MazeMini extends StyledMini {
     c.drawPath(walls, _line(_Inca.clay, cell * .11));
     _goldSun(c, Offset((cols - .5) * cell, (rows - .5) * cell),
         cell * (win > 0 ? .5 + math.sin(win * 9).abs() * .25 : .4), clock * .5);
+    // The others, as ghosts on this maze's way: as far along it as their
+    // points say.
+    for (final r in _rivals.take(10)) {
+      final f = (ghosts[r.id] ?? 0) * (route.length - 1);
+      final i = f.floor().clamp(0, route.length - 1);
+      final j = math.min(route.length - 1, i + 1);
+      Offset mid(int cellAt) =>
+          Offset((cellAt % cols + .5) * cell, (cellAt ~/ cols + .5) * cell);
+      final at = Offset.lerp(mid(route[i]), mid(route[j]), f - i)!;
+      final rad = cell * .3;
+      c.saveLayer(Rect.fromCircle(center: at, radius: rad * 1.4),
+          Paint()..color = const Color(0x99FFFFFF));
+      c.drawCircle(at, rad + 2.5, _fill(Vint.teams[r.team.clamp(0, 1)]));
+      c.drawCircle(at, rad, _fill(Vint.paperDark));
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: at, radius: rad)));
+      c.translate(at.dx - rad * 1.2, at.dy - rad);
+      FaceIcon(r.look).paint(c, Size(rad * 2.4, rad * 2));
+      c.restore();
+      c.restore();
+    }
     c.save();
     c.translate((_x + .5) * cell, (_y + .85) * cell);
     drawRider(c, ctx.look, 0, 0, cell * .0045, clock * 3, clock,
@@ -961,8 +1028,27 @@ class SnakeMini extends StyledMini {
   List<({String ch, (int, int) cell})> letters = [];
   double _step = 0, hurt = 0;
 
+  /// How fast this player likes the snake: from half to one and a half
+  /// times its pace, set with the mouse on the bar at the edge.
+  double speed = 1;
+  Rect _bar = Rect.zero;
+
   double get pace =>
-      math.max(big ? .135 : .21, (big ? .2 : .3) - solved * .006);
+      math.max(big ? .135 : .21, (big ? .2 : .3) - solved * .006) /
+      speed /
+      (sprint > 0 ? 2 : 1);
+
+  /// Seconds left of a dash: the arrow of the way it is already going
+  /// makes it run for a moment.
+  double sprint = 0;
+
+  @override
+  void pointer(String kind, Offset at) {
+    if (kind != 'down' && kind != 'move') return;
+    if (!_bar.inflate(22).contains(at)) return;
+    // The top of the bar is the fastest.
+    speed = (1.5 - (at.dy - _bar.top) / _bar.height).clamp(.5, 1.5);
+  }
 
   void _next() {
     var w = word;
@@ -999,6 +1085,7 @@ class SnakeMini extends StyledMini {
 
   @override
   void update(double dt) {
+    sprint = math.max(0, sprint - dt);
     hurt = math.max(0, hurt - dt);
     _step += dt;
     while (_step >= pace) {
@@ -1049,6 +1136,7 @@ class SnakeMini extends StyledMini {
     final d = _dirs[k];
     if (d == null || _turns.length >= 2) return;
     final from = _turns.isEmpty ? dir : _turns.last;
+    if (d == from) sprint = 1.2; // the same way again: a dash
     if (d.$1 == from.$1 || d.$2 == from.$2) return; // no change, or backwards
     _turns.add(d);
   }
@@ -1124,6 +1212,17 @@ class SnakeMini extends StyledMini {
 
   @override
   void scene(Canvas c, double w) {
+    // The speed, on a bar at the edge: a hare at the top, a snail below.
+    _bar = Rect.fromLTWH(w - 30, 110, 12, 230);
+    c.drawRRect(RRect.fromRectAndRadius(_bar, const Radius.circular(6)),
+        _fill(const Color(0xFF8A5530)));
+    c.drawRRect(RRect.fromRectAndRadius(_bar, const Radius.circular(6)),
+        _line(_Naive.ink, 2));
+    final knob = Offset(_bar.center.dx, _bar.top + (1.5 - speed) * _bar.height);
+    c.drawCircle(knob, 13, _fill(_Naive.sun));
+    c.drawCircle(knob, 13, _line(_Naive.ink, 3));
+    label(c, '+', Offset(_bar.center.dx, _bar.top - 16), 26, _Naive.ink);
+    label(c, '−', Offset(_bar.center.dx, _bar.bottom + 16), 26, _Naive.ink);
     final cell = _cell(w), o = _corner(w);
     Offset mid((int, int) p) =>
         o + Offset((p.$1 + .5) * cell, (p.$2 + .5) * cell);
@@ -1167,10 +1266,6 @@ class SnakeMini extends StyledMini {
       } else {
         c.drawCircle(a, cell * .31, _fill(skin));
       }
-    }
-    for (var i = 1; i < body.length; i++) {
-      c.drawCircle(
-          mid(body[i]), cell * .15, _fill(i.isEven ? _Naive.pink : _Naive.sun));
     }
     final h = mid(body.first);
     final f = Offset(dir.$1.toDouble(), dir.$2.toDouble());

@@ -108,10 +108,7 @@ void bot(PartyClient p, math.Random r) {
   if (m is BombMini) {
     if (m.word.isNotEmpty && r.nextDouble() < .1) m.key(m.word[m.at]);
   } else if (m is TugMini) {
-    final n = m.beat.round();
-    if ((m.beat - n).abs() < .06 && r.nextDouble() < .8) {
-      m.key(n.isEven ? 'left' : 'right');
-    }
+    if (m.word.isNotEmpty && r.nextDouble() < .14) m.key(m.word[m.at]);
   } else if (m is ChoiceMini) {
     if (m.choice < 0 && !m.shown && r.nextDouble() < .02) {
       m.key('${1 + r.nextInt(math.max(1, m.options))}');
@@ -189,7 +186,8 @@ void main() {
         expect(pupils.first.mini!.score, pupils.first.mine!.pts);
         await pass(host, pupils, 2);
         expect(host.state.phase, Phase.results);
-        expect(host.state.avg(0), greaterThanOrEqualTo(a));
+        // (A bomb may still go off in the very last second.)
+        expect(host.state.avg(0), greaterThanOrEqualTo(a - 80));
         expect(pupils.first.state!.group, isNull);
         host.next();
         expect(host.state.phase, Phase.board);
@@ -220,11 +218,13 @@ void main() {
               Offset(r.nextDouble() * 960, r.nextDouble() * 540));
         }
         if (r.nextInt(20) == 0) {
-          paint(pupils[r.nextInt(5)].mini!, const Size(960, 540));
+          // (A short game may be over by now.)
+          final m = pupils[r.nextInt(5)].mini;
+          if (m != null) paint(m, const Size(960, 540));
         }
       });
       for (final p in pupils) {
-        expect(p.mini!.score, greaterThanOrEqualTo(0));
+        expect(p.mini?.score ?? 0, greaterThanOrEqualTo(0));
       }
     }
   });

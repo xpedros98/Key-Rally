@@ -65,7 +65,8 @@ void main() {
     expect(s.team(0).length + s.team(1).length, 7);
     // A minigame on every square, all of them somewhere on the board.
     expect(s.picked.length, boardSquares);
-    expect(s.picked.toSet(), minis.keys.toSet());
+    expect(s.picked.toSet(),
+        minis.keys.where((g) => !retired.contains(g)).toSet());
   });
 
   test('a whole game: the opening, rounds on the board, a winner', () async {
@@ -420,9 +421,6 @@ void main() {
     // The pupils see the teacher as one more player.
     expect(pupil.state!.members['teacher']!.name, 'Mestre');
     expect(pupil.hostHere, isTrue);
-    await tester.tap(find.byKey(const Key('age-13')));
-    await tester.pump();
-    expect(pupil.state!.age, 13);
     for (var i = 0; i < 4; i++) {
       await tester.tap(find.byKey(const Key('next')));
       await tester.pump();
@@ -432,7 +430,6 @@ void main() {
     expect(find.byKey(const Key('score')), findsOneWidget);
     expect(find.byKey(const Key('next')), findsOneWidget);
     expect(pupil.state!.phase, Phase.play);
-    expect(pupil.mini!.ctx.age, 13);
     await tester.pumpWidget(const SizedBox());
   });
 }

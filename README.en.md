@@ -115,7 +115,7 @@ keyboard and a few with the mouse. They have two levels: age 9 and age 13.
 | Typing race | Type the words; every right letter moves you on. Space: turbo |
 | Lightning sums | Type the answer to each sum |
 | Letter rain | Press each letter before it falls: those that land splash and fill the screen with water |
-| Log jump | Space to jump |
+| Log jump | Space to jump. The others ride beside you as ghosts: ahead with more points, behind with fewer |
 | The pagoda | Space when the floor is right above: it has no roof, climb for as long as it holds |
 | Arrow memory | Repeat the sequence with the arrow keys |
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |

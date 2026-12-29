@@ -13,6 +13,10 @@ import 'painter.dart';
 /// square but the first holds a minigame.
 const boardSquares = 40;
 
+/// Minigames that are still in the program but no longer come up on the
+/// board: the treasure thieves made way for the pictures to label.
+const retired = {'thieves', 'dance'};
+
 /// With anyone this old or younger in the room, every minigame is played
 /// at its easy level; with everyone older, at the hard one.
 const easyUpTo = 10;
@@ -42,7 +46,7 @@ const resultsSeconds = 9.0, boardSeconds = 4.0;
 const firstGame = 'sea';
 
 /// Minigames that last less than the others, in seconds at most.
-const shortGames = {'quiz': 75.0};
+const shortGames = {'quiz': 75.0, 'stop': 46.0};
 
 /// Extra seconds for the 13-year-olds in the minigames where their level
 /// takes longer: in Battleships their sea is bigger.
@@ -88,7 +92,7 @@ const rollSeconds = 25.0, awaySeconds = 4.0, rollRest = 4.2;
 /// The minigames that can open the game: quick, played alone, and with
 /// nothing to explain. The opening one lasts [openingSeconds] at most.
 const openers = [
-  'stop', 'rally', 'maths', 'rain', 'jump', //
+  'stop', 'maths', 'rain', 'jump', //
   'dodge', 'quiz', 'count', 'ink', 'friend',
 ];
 const openingSeconds = 60.0;
@@ -616,7 +620,7 @@ class PartyHost extends ChangeNotifier {
   /// The minigames that can be played with whoever is here.
   List<String> _playable() => [
         for (final g in minis.keys)
-          if (connected >= (minPlayers[g] ?? 0)) g
+          if (connected >= (minPlayers[g] ?? 0) && !retired.contains(g)) g
       ];
 
   /// What each square of the board holds: a minigame, in an order that is
@@ -734,7 +738,8 @@ class PartyHost extends ChangeNotifier {
   void _toPlay() {
     state
       ..left = state.round == 0 && openers.contains(state.game)
-          ? math.min(state.dur, openingSeconds)
+          ? math.min(math.min(state.dur, openingSeconds),
+              shortGames[state.game] ?? openingSeconds)
           : math.min(state.dur, shortGames[state.game] ?? state.dur) +
               (extraSeconds[state.game] ?? 0) +
               (state.age >= 13 ? olderExtra[state.game] ?? 0 : 0)
@@ -1143,12 +1148,37 @@ class PartyClient extends ChangeNotifier {
                 animal: '${me['look'] ?? 'fox'}',
                 color: (me['color'] as num?)?.toInt(),
                 vehicle: '${me['ride'] ?? 'scooter'}',
-                age: s.age,
+                // Alone, each one plays at the level of their own age;
+                // together, at the level of the room.
+                age: groupRules.containsKey(s.game)
+                    ? s.age
+                    : switch (me['age']) {
+                        final num a => a <= easyUpTo ? 9 : 13,
+                        _ => s.age,
+                      },
                 friends: [
                   for (final m in s.members.values)
                     if (m.id != id && m.on)
                       (name: m.name, look: lookOf(m.look, m.color, m.ride))
                 ],
+                // Both sides as the teacher's page has them, so that the
+                // same delay falls on everyone.
+                rivals: () {
+                  final now = state;
+                  if (now == null) return const [];
+                  final mine = now.members[id]?.pts ?? 0;
+                  return [
+                    for (final m in now.members.values)
+                      if (m.id != id && m.on)
+                        (
+                          id: m.id,
+                          name: m.name,
+                          look: lookOf(m.look, m.color, m.ride),
+                          team: m.team,
+                          ahead: m.pts - mine
+                        )
+                  ];
+                },
                 t: text));
         _miniRound = s.round;
         _sent = -1;
@@ -1164,7 +1194,14 @@ class PartyClient extends ChangeNotifier {
     } else {
       if (before?.phase == Phase.play && mini != null && !_last) {
         _last = true;
-        _send(); // the teacher ended it early: the final score
+        // The teacher ended it early: the final score, or the last moves.
+        final m = mini;
+        if (m is GroupMini) {
+          m.finish();
+          _sendMoves(m);
+        } else {
+          _send();
+        }
       }
       if (s.phase != Phase.results) mini = null;
     }

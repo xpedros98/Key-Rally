@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joc_rally/minigames.dart';
+import 'package:joc_rally/painter.dart';
 
 /// Someone who plays well: jumps what must be jumped, ducks under birds.
 void play(JumpMini g) {
@@ -36,6 +37,32 @@ void play(JumpMini g) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('the others ride along as ghosts, ahead or behind', () {
+    var ahead = 40;
+    final g = JumpMini(
+        1,
+        MiniCtx(
+            rivals: () => [
+                  (
+                    id: 'a',
+                    name: 'Ada',
+                    look: lookOf('owl'),
+                    team: 1,
+                    ahead: ahead
+                  )
+                ]));
+    g.tick(.05);
+    expect(g.ghosts['a'], 40);
+    ahead = -20;
+    for (var i = 0; i < 200; i++) {
+      g.tick(.05);
+    }
+    expect(g.ghosts['a'], closeTo(-20, 1));
+    final rec = ui.PictureRecorder();
+    g.paint(Canvas(rec), const Size(900, 450)); // and they can be drawn
+    rec.endRecording();
+  });
 
   test('at 9 there are only logs; at 13 everything comes along', () {
     final young = JumpMini(1, MiniCtx()), old = JumpMini(1, MiniCtx(age: 13));

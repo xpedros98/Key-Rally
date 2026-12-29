@@ -80,10 +80,7 @@ void _play(PartyClient p, math.Random r) {
   if (m is BombMini) {
     if (m.word.isNotEmpty && r.nextDouble() < .08) m.key(m.word[m.at]);
   } else if (m is TugMini) {
-    final n = m.beat.round();
-    if ((m.beat - n).abs() < .06 && r.nextDouble() < .6) {
-      m.key(n.isEven ? 'left' : 'right');
-    }
+    if (m.word.isNotEmpty && r.nextDouble() < .09) m.key(m.word[m.at]);
   } else if (m is ChoiceMini) {
     if (m.choice < 0 && !m.shown && m.options > 0 && r.nextDouble() < .015) {
       m.choose(r.nextInt(m.options));

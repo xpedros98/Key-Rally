@@ -1,0 +1,531 @@
+// A game about gravity: a big bucket pours its water out, and the player
+// draws guides with the mouse to lead it into a smaller one. What misses
+// is lost. The same water falls differently on the Earth, the Moon and
+// Jupiter.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'minigames.dart';
+
+final Map<String, MiniGame Function(int seed, MiniCtx ctx)> waterMinis = {
+  'water': WaterMini.new,
+};
+
+const waterStrings = <String, Map<String, String>>{
+  'ca': {
+    'm_water': "El cubell d'aigua",
+    'h_water':
+        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit sense perdre'n gaire.",
+    'waterdraw': "Dibuixa amb el ratolí un camí per a l'aigua",
+    'waterkeys': "ESPAI aboca ja · ESBORRA treu l'última guia",
+    'waterwhy': "L'aigua només baixa: la gravetat l'estira cap a terra",
+    'waterin': "L'aigua cau en",
+    'waterg': 'Gravetat',
+    'waterink': 'Llapis',
+    'waterlost': 'Perduda',
+    'waterfull': 'Ple!',
+    'waterspill': "S'ha perdut massa aigua",
+    'p_earth': 'la Terra',
+    'p_moon': 'la Lluna',
+    'p_jupiter': 'Júpiter',
+  },
+  'es': {
+    'm_water': 'El cubo de agua',
+    'h_water':
+        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande llene el pequeño sin perder mucha.',
+    'waterdraw': 'Dibuja con el ratón un camino para el agua',
+    'waterkeys': 'ESPACIO vierte ya · BORRAR quita la última guía',
+    'waterwhy': 'El agua solo baja: la gravedad tira de ella hacia el suelo',
+    'waterin': 'El agua cae en',
+    'waterg': 'Gravedad',
+    'waterink': 'Lápiz',
+    'waterlost': 'Perdida',
+    'waterfull': '¡Lleno!',
+    'waterspill': 'Se ha perdido demasiada agua',
+    'p_earth': 'la Tierra',
+    'p_moon': 'la Luna',
+    'p_jupiter': 'Júpiter',
+  },
+  'en': {
+    'm_water': 'The water bucket',
+    'h_water':
+        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket fills the small one without losing much.',
+    'waterdraw': 'Draw a path for the water with the mouse',
+    'waterkeys': 'SPACE pours now · BACKSPACE removes the last guide',
+    'waterwhy': 'Water only runs down: gravity pulls it to the ground',
+    'waterin': 'The water falls in',
+    'waterg': 'Gravity',
+    'waterink': 'Pencil',
+    'waterlost': 'Lost',
+    'waterfull': 'Full!',
+    'waterspill': 'Too much water was lost',
+    'p_earth': 'the Earth',
+    'p_moon': 'the Moon',
+    'p_jupiter': 'Jupiter',
+  },
+};
+
+String _say(MiniCtx ctx, String key) =>
+    (waterStrings[ctx.lang] ?? waterStrings['ca']!)[key] ?? key;
+
+Paint _p(Color c) => Paint()..color = c;
+Paint _s(Color c, double w) => Paint()
+  ..color = c
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = w
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+double _h(num n) {
+  final x = math.sin(n * 127.1 + 3) * 43758.5;
+  return x - x.floorToDouble();
+}
+
+/// Where the game happens: its name in the texts, the real gravity in
+/// m/s² (to show) and the one on the sheet, in its units a second squared.
+typedef Planet = ({String key, String g, double pull});
+
+const planets = <Planet>[
+  (key: 'earth', g: '9,8', pull: 620),
+  (key: 'moon', g: '1,6', pull: 150),
+  (key: 'jupiter', g: '24,8', pull: 1300),
+];
+
+/// The order they come in: home first and in between.
+const _tour = [0, 1, 0, 2];
+
+class Drop {
+  Drop(this.x, this.y, this.vx, this.vy);
+  double x, y, vx, vy;
+}
+
+class WaterMini extends MiniGame {
+  WaterMini(super.seed, super.ctx);
+
+  static const floor = 418.0, total = 100;
+  static const _reach = 7.5; // a drop and half a guide
+  static const _top = 92.0; // nothing is drawn above the spout
+
+  /// Drops the small bucket needs, how wide it is and how much line there
+  /// is to draw with.
+  int get need => ctx.older ? 70 : 55;
+  double get mouth => ctx.older ? 54 : 68;
+  double get inkMax => ctx.older ? 460 : 620;
+
+  double _w = 900;
+  bool _laid = false;
+  int level = 0;
+  Planet get planet => planets[_tour[level % _tour.length]];
+
+  /// The spout, the small bucket, which way it lies and a rock in between.
+  double sx = 0, tx = 0;
+  int dir = 1;
+  Offset? rock;
+  static const _rockSize = 24.0;
+
+  final strokes = <List<Offset>>[];
+  double ink = 0;
+  bool _drawing = false;
+
+  final drops = <Drop>[];
+  final splashes = <({double x, double t})>[];
+  int poured = 0, got = 0, lost = 0;
+  double wait = 0, _spawn = 0, _after = 0, _end = 0;
+  bool won = false;
+
+  bool get pouring => wait <= 0 && poured < total;
+  double get _bucketTop => floor - 62;
+
+  void _lay() {
+    strokes.clear();
+    drops.clear();
+    ink = 0;
+    poured = got = lost = 0;
+    _spawn = _after = _end = 0;
+    _drawing = false;
+    wait = level == 0 ? 9 : (ctx.older ? 5 : 6.5);
+    sx = 80 + rnd.nextDouble() * (_w - 160);
+    dir = sx < _w / 2 ? 1 : -1;
+    tx = (sx + dir * (170 + rnd.nextDouble() * 150)).clamp(70.0, math.max(70.0, _w - 70));
+    final stone = rnd.nextDouble();
+    rock = level >= 2 || ctx.older
+        ? Offset((sx + tx) / 2 + (stone - .5) * 40, 215 + stone * 60)
+        : null;
+  }
+
+  void _finish(bool ok) {
+    won = ok;
+    _end = 2;
+    if (ok) add(60);
+  }
+
+  /// The small bucket's two sides: water that hits them from outside
+  /// bounces off.
+  List<(Offset, Offset)> get _walls {
+    final m = mouth / 2;
+    return [
+      (Offset(tx - m, _bucketTop), Offset(tx - m + 5, floor)),
+      (Offset(tx + m, _bucketTop), Offset(tx + m - 5, floor)),
+    ];
+  }
+
+  void _bounce(Drop d, Offset a, Offset b) {
+    final ab = b - a, len2 = ab.distanceSquared;
+    final p = Offset(d.x, d.y);
+    final f = len2 == 0
+        ? 0.0
+        : (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
+    final q = a + ab * f;
+    var n = p - q;
+    final dist = n.distance;
+    if (dist >= _reach) return;
+    n = dist < .001 ? const Offset(0, -1) : n / dist;
+    d.x = q.dx + n.dx * _reach;
+    d.y = q.dy + n.dy * _reach;
+    final into = d.vx * n.dx + d.vy * n.dy;
+    if (into < 0) {
+      d.vx -= n.dx * into * 1.05;
+      d.vy -= n.dy * into * 1.05;
+    }
+    // A little rub: on a flat guide the water ends up standing still.
+    d.vx *= .997;
+    d.vy *= .997;
+  }
+
+  void _step(double h) {
+    final walls = _walls;
+    final m = mouth / 2;
+    for (var i = drops.length - 1; i >= 0; i--) {
+      final d = drops[i];
+      d.vy += planet.pull * h;
+      final speed = math.sqrt(d.vx * d.vx + d.vy * d.vy);
+      if (speed > 900) {
+        d.vx *= 900 / speed;
+        d.vy *= 900 / speed;
+      }
+      d.x += d.vx * h;
+      d.y += d.vy * h;
+      for (final s in strokes) {
+        for (var j = 1; j < s.length; j++) {
+          _bounce(d, s[j - 1], s[j]);
+        }
+      }
+      for (final (a, b) in walls) {
+        _bounce(d, a, b);
+      }
+      final r = rock;
+      if (r != null) {
+        final n = Offset(d.x, d.y) - r;
+        final dist = n.distance;
+        if (dist < _rockSize + 4 && dist > .001) {
+          final u = n / dist;
+          d.x = r.dx + u.dx * (_rockSize + 4);
+          d.y = r.dy + u.dy * (_rockSize + 4);
+          final into = d.vx * u.dx + d.vy * u.dy;
+          if (into < 0) {
+            d.vx -= u.dx * into * 1.2;
+            d.vy -= u.dy * into * 1.2;
+          }
+        }
+      }
+      if (d.y > _bucketTop + 10 && (d.x - tx).abs() < m - 2) {
+        drops.removeAt(i);
+        got++;
+        if (_end <= 0 || won) score++;
+      } else if (d.y > floor || d.x < -20 || d.x > _w + 20) {
+        drops.removeAt(i);
+        lost++;
+        if (d.y > floor) splashes.add((x: d.x, t: clock));
+      }
+    }
+  }
+
+  @override
+  void update(double dt) {
+    if (!_laid) {
+      _laid = true;
+      _lay();
+    }
+    dt = math.min(dt, .05);
+    splashes.removeWhere((s) => clock - s.t > .4);
+    if (_end > 0) {
+      _end -= dt;
+      if (_end <= 0) {
+        level++;
+        _lay();
+        return;
+      }
+    } else if (wait > 0) {
+      wait -= dt;
+    } else if (poured < total) {
+      _spawn += dt * 26;
+      while (_spawn >= 1 && poured < total) {
+        _spawn--;
+        poured++;
+        drops.add(Drop(sx + (rnd.nextDouble() - .5) * 8, 82,
+            dir * 22 + (rnd.nextDouble() - .5) * 22, 40));
+      }
+    } else {
+      _after += dt;
+      // Water left standing on a flat guide never arrives: it is lost too.
+      if (drops.isEmpty || _after > 6) _finish(got >= need);
+    }
+    final n = (dt * 240).ceil().clamp(1, 12);
+    for (var i = 0; i < n; i++) {
+      _step(dt / n);
+    }
+    if (_end <= 0 && got >= need) _finish(true);
+  }
+
+  @override
+  void key(String k) {
+    if (_end > 0) return;
+    if (k == 'back' && strokes.isNotEmpty) {
+      final s = strokes.removeLast();
+      for (var j = 1; j < s.length; j++) {
+        ink -= (s[j] - s[j - 1]).distance;
+      }
+      ink = math.max(0, ink);
+      _drawing = false;
+    } else if (k == ' ' || k == 'enter') {
+      wait = 0;
+    }
+  }
+
+  @override
+  void pointer(String kind, Offset at) {
+    if (_end > 0) return;
+    final p = Offset(at.dx.clamp(4.0, math.max(4.0, _w - 4)), at.dy.clamp(_top, floor - 4));
+    switch (kind) {
+      case 'down':
+        _drawing = ink < inkMax;
+        if (_drawing) strokes.add([p]);
+      case 'move':
+        if (!_drawing || strokes.isEmpty) return;
+        final d = (p - strokes.last.last).distance;
+        if (d < 8 || ink + d > inkMax) return;
+        strokes.last.add(p);
+        ink += d;
+      case 'up':
+        _drawing = false;
+        if (strokes.isNotEmpty && strokes.last.length < 2) strokes.removeLast();
+    }
+  }
+
+  void _sky(Canvas c, double w) {
+    const h = MiniGame.high;
+    final all = Rect.fromLTWH(0, 0, w, h);
+    final colours = switch (planet.key) {
+      'moon' => const [Color(0xFF0E1430), Color(0xFF2B3358)],
+      'jupiter' => const [Color(0xFFE9B27A), Color(0xFFF6DDB5)],
+      _ => const [Color(0xFFAEE0F5), Color(0xFFFDF3DF)],
+    };
+    c.drawRect(
+        all,
+        Paint()
+          ..shader = LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: colours)
+              .createShader(all));
+    switch (planet.key) {
+      case 'moon':
+        for (var i = 0; i < 60; i++) {
+          c.drawCircle(Offset(_h(i) * w, _h(i + 90) * (floor - 20)),
+              .8 + _h(i + 300) * 1.4, _p(const Color(0xCCFFFFFF)));
+        }
+        // Home, far away.
+        final e = Offset(w - 90, 150);
+        c.drawCircle(e, 26, _p(const Color(0xFF3D8FD9)));
+        c.drawCircle(e + const Offset(-7, -5), 10, _p(const Color(0xFF58B368)));
+        c.drawCircle(e + const Offset(9, 9), 7, _p(const Color(0xFF58B368)));
+      case 'jupiter':
+        for (var i = 0; i < 6; i++) {
+          c.drawRect(
+              Rect.fromLTWH(0, 30 + i * 66.0, w, 24),
+              _p(i.isEven
+                  ? const Color(0x55C4703A)
+                  : const Color(0x44FFF3DC)));
+        }
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(w * .78, 190), width: 110, height: 50),
+            _p(const Color(0x77B8452A)));
+      default:
+        for (var i = 0; i < 4; i++) {
+          final x = ((i * 280.0 + clock * (6 + i * 2)) % (w + 240)) - 120;
+          final y = 120.0 + (i * 61) % 130;
+          for (final (dx, k) in const [(-24.0, .7), (0.0, 1.0), (24.0, .75)]) {
+            c.drawCircle(
+                Offset(x + dx, y), 22 * k, _p(const Color(0xBBFFFFFF)));
+          }
+        }
+    }
+    final ground = switch (planet.key) {
+      'moon' => const Color(0xFFB4B7C2),
+      'jupiter' => const Color(0xFF9A5B3A),
+      _ => const Color(0xFF8FC25A),
+    };
+    c.drawRect(Rect.fromLTWH(0, floor, w, h - floor), _p(ground));
+    c.drawRect(Rect.fromLTWH(0, floor, w, 5), _p(const Color(0x33000000)));
+  }
+
+  /// A wooden bucket [wide] at the mouth and [tall], standing on (0, 0),
+  /// with water up to [full] of it.
+  void _bucket(Canvas c, double wide, double tall, double full) {
+    final shape = Path()
+      ..moveTo(-wide / 2, -tall)
+      ..lineTo(wide / 2, -tall)
+      ..lineTo(wide / 2 - 5, 0)
+      ..lineTo(-wide / 2 + 5, 0)
+      ..close();
+    c.drawPath(shape, _p(const Color(0xFFC98F4E)));
+    if (full > 0) {
+      c.save();
+      c.clipPath(shape);
+      c.drawRect(
+          Rect.fromLTWH(-wide / 2, -tall * full.clamp(0.0, 1.0), wide, tall),
+          _p(const Color(0xFF3D9BE9)));
+      c.restore();
+    }
+    c.drawPath(shape, _s(Vint.ink, 3));
+    for (final f in const [.25, .75]) {
+      c.drawLine(Offset(-wide / 2 + 5 * f, -tall * (1 - f)),
+          Offset(wide / 2 - 5 * f, -tall * (1 - f)), _s(Vint.ink, 2.5));
+    }
+  }
+
+  @override
+  void draw(Canvas c, double w) {
+    _w = w;
+    _sky(c, w);
+    final dark = planet.key == 'moon';
+    final fg = dark ? Vint.paperLight : Vint.ink;
+
+    // The rock in the way.
+    final r = rock;
+    if (r != null) {
+      c.drawCircle(r, _rockSize, _p(const Color(0xFF8D8478)));
+      c.drawCircle(
+          r + const Offset(-7, -8), 8, _p(const Color(0x55FFFFFF)));
+      c.drawCircle(r, _rockSize, _s(Vint.ink, 3));
+    }
+
+    // The guides.
+    for (final s in strokes) {
+      final path = Path()..moveTo(s.first.dx, s.first.dy);
+      for (final p in s.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      c.drawPath(path, _s(Vint.ink, 9));
+      c.drawPath(path, _s(const Color(0xFFD9A35B), 5));
+    }
+
+    // The water.
+    for (final d in drops) {
+      c.drawCircle(Offset(d.x, d.y), 4.5, _p(const Color(0xDD3D9BE9)));
+      c.drawCircle(
+          Offset(d.x - 1.2, d.y - 1.4), 1.4, _p(const Color(0xAAFFFFFF)));
+    }
+    for (final s in splashes) {
+      final f = (clock - s.t) / .4;
+      c.drawArc(
+          Rect.fromCenter(
+              center: Offset(s.x, floor), width: 10 + f * 26, height: 14),
+          math.pi,
+          math.pi,
+          false,
+          _s(const Color(0xFF3D9BE9).withAlpha((220 * (1 - f)).round()), 2.5));
+    }
+
+    // The big bucket, tipping over when it pours.
+    c.save();
+    c.translate(sx - dir * 30, 66);
+    c.rotate(dir * (wait > 0 ? .25 : 1.75));
+    c.translate(0, 28);
+    _bucket(c, 64, 56, wait > 0 ? .85 : 0);
+    c.restore();
+    if (wait <= 0 && poured < total) {
+      c.drawLine(Offset(sx - dir * 4, 70), Offset(sx, 84),
+          _s(const Color(0xDD3D9BE9), 8));
+    }
+    // How much is left in it.
+    final left = 1 - poured / total;
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(sx - dir * 30 - 32, 14, 64, 9),
+            const Radius.circular(5)),
+        _p(const Color(0x55000000)));
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(sx - dir * 30 - 32, 14, 64 * left, 9),
+            const Radius.circular(5)),
+        _p(const Color(0xFF3D9BE9)));
+
+    // The small one, filling up.
+    c.save();
+    c.translate(tx, floor);
+    _bucket(c, mouth, 62, got / need);
+    c.restore();
+    label(c, '${(100 * got / need).clamp(0, 100).round()}%',
+        Offset(tx, _bucketTop - 20), 24, fg);
+
+    // Which way gravity pulls, and how hard here.
+    label(
+        c,
+        '${_say(ctx, 'waterg')}: ${_say(ctx, 'p_${planet.key}')} · ${planet.g} m/s²',
+        Offset(w / 2, 24),
+        22,
+        fg);
+    final arrow = Offset(w / 2, 46);
+    final long = 14 + planet.pull / 40;
+    c.drawLine(arrow, arrow + Offset(0, long), _s(Vint.red, 4));
+    c.drawPath(
+        Path()
+          ..moveTo(arrow.dx - 8, arrow.dy + long - 2)
+          ..lineTo(arrow.dx + 8, arrow.dy + long - 2)
+          ..lineTo(arrow.dx, arrow.dy + long + 10)
+          ..close(),
+        _p(Vint.red));
+
+    // The pencil that is left, and the water that got away.
+    const bar = Rect.fromLTWH(18, 420, 150, 12);
+    label(c, _say(ctx, 'waterink'), Offset(bar.center.dx, 406), 16, fg,
+        font: 'Rubik', weight: FontWeight.w800);
+    c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(6)),
+        _p(const Color(0x55000000)));
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(bar.left, bar.top,
+                bar.width * (1 - ink / inkMax).clamp(0.0, 1.0), bar.height),
+            const Radius.circular(6)),
+        _p(const Color(0xFFD9A35B)));
+    c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(6)),
+        _s(Vint.ink, 2));
+    if (lost > 0) {
+      label(c, '${_say(ctx, 'waterlost')}: $lost', Offset(w - 90, 426), 18,
+          lost > total - need ? Vint.red : Vint.ink,
+          font: 'Rubik', weight: FontWeight.w800);
+    }
+
+    if (_end > 0) {
+      label(c, _say(ctx, won ? 'waterfull' : 'waterspill'), Offset(w / 2, 200),
+          won ? 64 : 36, won ? const Color(0xFF2F7D3B) : Vint.red,
+          maxWidth: math.max(80.0, w - 60));
+    } else if (wait > 0) {
+      label(c, '${_say(ctx, 'waterin')} ${wait.ceil()}',
+          Offset(sx.clamp(110.0, math.max(110.0, w - 110)), 112), 22, fg);
+      if (strokes.isEmpty) {
+        label(c, _say(ctx, 'waterdraw'), Offset(w / 2, 170), 26, fg,
+            maxWidth: math.max(80.0, w - 60));
+        label(c, _say(ctx, 'waterwhy'), Offset(w / 2, 204), 18, fg,
+            font: 'Rubik', weight: FontWeight.w800, maxWidth: math.max(80.0, w - 60));
+      }
+      if (level == 0) {
+        label(c, _say(ctx, 'waterkeys'), Offset(w / 2, 388), 16, fg,
+            font: 'Rubik', weight: FontWeight.w800, maxWidth: math.max(80.0, w - 380));
+      }
+    }
+  }
+}

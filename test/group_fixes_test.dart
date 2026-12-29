@@ -468,10 +468,10 @@ void main() {
   test('tug: the last pulls are not lost when time runs out', () async {
     final (host, pupils, _) = await playing('tug');
     final p = pupils.first, mini = p.mini! as TugMini;
-    // Wait for a beat and hit it.
+    // Type a word.
     await pass(host, pupils, .3);
     for (var i = 0; i < 200 && p.mine!.pts == 0 && mini.combo == 0; i++) {
-      p.key(mini.beat.round().isEven ? 'left' : 'right');
+      p.key(mini.word[mini.at]);
       await pass(host, pupils, .05);
     }
     expect(mini.combo, greaterThan(0));

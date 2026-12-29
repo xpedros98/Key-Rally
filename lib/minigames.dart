@@ -3,11 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'game.dart';
+import 'hands.dart';
 import 'lessons.dart';
 import 'minigames_extra.dart';
+import 'minigames_air.dart';
 import 'minigames_blocks.dart';
+import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
+import 'minigames_water.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
 import 'settings.dart';
@@ -103,6 +107,10 @@ Path starPath(Offset at, double r) {
   return p..close();
 }
 
+/// Someone else playing the same minigame right now, and how many points
+/// [ahead] of this player they are (behind, if negative).
+typedef Rival = ({String id, String name, Look look, int team, int ahead});
+
 /// What a minigame needs to know about its player.
 class MiniCtx {
   MiniCtx(
@@ -112,6 +120,7 @@ class MiniCtx {
       this.vehicle = 'scooter',
       this.age = 9,
       this.friends = const [],
+      this.rivals,
       String Function(String)? t})
       : t = t ?? ((k) => k);
   final String lang;
@@ -121,6 +130,10 @@ class MiniCtx {
 
   /// The others in the room, for the games about them.
   final List<({String name, Look look})> friends;
+
+  /// Where the others are in this round, asked for now and then: for the
+  /// games that show them alongside. Null when playing alone.
+  final List<Rival> Function()? rivals;
 
   /// Who the game is for: 9-year-olds or 13-year-olds. Every minigame has
   /// an easier and a harder level.
@@ -214,6 +227,9 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   ...groupMinis,
   ...liveMinis,
   'blocks': BlocksMini.new,
+  'labels': LabelsMini.new,
+  ...airMinis,
+  ...waterMinis,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -308,25 +324,88 @@ class RallyMini extends MiniGame {
   }
 }
 
-/// 2. Sums on the blackboard: type the answer.
+/// 2. A path of stones: each one is an operation on the result of the one
+/// before, and a right answer hops the pawn on to it.
 class MathsMini extends MiniGame {
   MathsMini(super.seed, super.ctx) {
     _next();
   }
 
-  String question = '', answer = '', typed = '';
-  int streak = 0;
-  double shake = 0;
+  /// The path: every stone is an operation on the number the stone before
+  /// left. The same seed lays the same path for everyone.
+  final steps = <({String op, int to})>[];
+  late final int start = ctx.older ? 10 + rnd.nextInt(20) : 2 + rnd.nextInt(8);
+
+  /// The stone the player stands on, and where the pawn is drawn on its
+  /// way there.
+  int pos = 0;
+  double shown = 0;
+
+  String typed = '';
+  int streak = 0, fails = 0;
+  double shake = 0, wait = 0;
+
+  /// Every fifth stone is golden and counts double.
+  static bool golden(int stone) => stone > 0 && stone % 5 == 0;
+
+  int valueAt(int stone) => stone == 0 ? start : steps[stone - 1].to;
+  int get value => valueAt(pos);
+
+  /// What is being asked right now, and what has to be typed.
+  String get question => '$value ${steps[pos].op}';
+  String get answer => '${steps[pos].to}';
 
   void _next() {
-    final p = sumFor(rnd, ctx.older);
-    answer = p.$1;
-    question = p.$2;
+    while (steps.length < pos + 16) {
+      _grow();
+    }
     typed = '';
+    fails = 0;
+    wait = 0;
+  }
+
+  /// One more stone: sums and subtractions at first, tables and exact
+  /// divisions from the fourth on, always inside what the age can handle.
+  void _grow() {
+    final n = steps.length;
+    final v = valueAt(n);
+    final before = n == 0 ? -1 : valueAt(n - 1);
+    final top = ctx.older ? 200 : 50;
+    final big = ctx.older ? 30 : 10;
+    final table = ctx.older ? 9 : 5;
+    final kinds = <List<({String op, int to})>>[
+      [
+        for (var a = 2; a <= big; a++)
+          if (v + a <= top) (op: '+ $a', to: v + a)
+      ],
+      [
+        for (var a = 2; a <= big; a++)
+          if (v - a >= 1) (op: '− $a', to: v - a)
+      ],
+      if (n >= 3) ...[
+        [
+          for (var m = 2; m <= table; m++)
+            if (v * m <= top) (op: '× $m', to: v * m)
+        ],
+        [
+          for (var d = 2; d <= table; d++)
+            if (v % d == 0 && v ~/ d >= 2) (op: '÷ $d', to: v ~/ d)
+        ],
+      ],
+    ]
+        .map((k) => k.where((s) => s.to != before).toList())
+        .where((k) => k.isNotEmpty)
+        .toList();
+    final kind = kinds[rnd.nextInt(kinds.length)];
+    steps.add(kind[rnd.nextInt(kind.length)]);
   }
 
   @override
-  void update(double dt) => shake = math.max(0, shake - dt);
+  void update(double dt) {
+    shake = math.max(0, shake - dt);
+    wait += dt;
+    shown += (pos - shown) * math.min(1, dt * 9);
+  }
 
   @override
   void key(String k) {
@@ -335,18 +414,27 @@ class MathsMini extends MiniGame {
       return;
     }
     if (!RegExp(r'^[0-9]$').hasMatch(k)) return;
+    final answer = '${steps[pos].to}';
     typed += k;
-    if (typed.length < answer.length) return;
-    if (typed == answer) {
-      streak++;
-      add(40 + math.min(streak, 5) * 4);
-      _next();
-    } else {
+    if (!answer.startsWith(typed)) {
+      // A wrong digit shows at once, without saying how long the answer is.
       streak = 0;
+      fails++;
       shake = .4;
       typed = '';
       add(-5);
+      return;
     }
+    if (typed != answer) return;
+    pos++;
+    if (fails >= 2) {
+      add(10); // the answer was on show
+    } else {
+      streak++;
+      final quick = math.max(0, (20 - wait * 4).round());
+      add((30 + quick + math.min(streak, 5) * 4) * (golden(pos) ? 2 : 1));
+    }
+    _next();
   }
 
   @override
@@ -354,19 +442,92 @@ class MathsMini extends MiniGame {
     paintArt('maths', c, w);
     final dx = shake > 0 ? math.sin(clock * 70) * 8 : 0.0;
     final r = Rect.fromCenter(
-        center: Offset(w / 2 + dx, 235),
-        width: math.min(w - 40, 640),
-        height: 270);
+        center: Offset(w / 2 + dx, 112),
+        width: math.min(w - 40, 600),
+        height: 168);
     papyrusSheet(c, r);
-    label(c, '$question =', r.center - const Offset(0, 55), 84, Art.kohl);
-    final slots = [
-      for (var i = 0; i < answer.length; i++) i < typed.length ? typed[i] : '_'
-    ].join(' ');
-    label(c, slots, r.center + const Offset(0, 55), 84,
-        shake > 0 ? Art.brick : Art.lapis);
+    final step = steps[pos];
+    label(
+        c, '$value ${step.op} =', r.center - const Offset(0, 36), 60, Art.kohl);
+    // After two misses the answer shows faintly, to copy and move on.
+    final hint = fails >= 2 && typed.isEmpty;
+    label(c, hint ? '${step.to}' : '${typed}_', r.center + const Offset(0, 36),
+        60, shake > 0 ? Art.brick : (hint ? Art.reed : Art.lapis));
     if (streak > 1) {
-      label(c, '${ctx.t('streak')} ×$streak', Offset(w / 2, 392), 24, Art.kohl);
+      label(
+          c, '${ctx.t('streak')} ×$streak', Offset(w * .72, 232), 24, Art.kohl);
     }
+
+    // The path of stones, sliding under the pawn.
+    const gap = 104.0;
+    Offset at(num i) =>
+        Offset(w * .3 + (i - shown) * gap, 348 + math.sin(i * .9) * 24);
+    final first = math.max(0, shown.floor() - 4);
+    final last = math.min(steps.length, first + (w / gap).ceil() + 6);
+    final cord = Path()..moveTo(at(first).dx, at(first).dy);
+    for (var i = first + 1; i <= last; i++) {
+      cord.lineTo(at(i).dx, at(i).dy);
+    }
+    c.drawPath(
+        cord,
+        Paint()
+          ..color = Art.reed
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+    for (var i = first; i <= last; i++) {
+      final o = at(i);
+      final gold = golden(i), done = i < pos, next = i == pos + 1;
+      final grow = next ? 1 + math.sin(clock * 6) * .05 : 1.0;
+      final oval =
+          Rect.fromCenter(center: o, width: 88 * grow, height: 60 * grow);
+      c.drawOval(oval.shift(const Offset(0, 6)), Paint()..color = Art.kohl);
+      c.drawOval(
+          oval,
+          Paint()
+            ..color = done
+                ? const Color(0xFFD3B77E)
+                : (gold ? const Color(0xFFF2B632) : Art.papyrus));
+      c.drawOval(
+          oval,
+          Paint()
+            ..color = next ? Art.lapis : Art.kohl
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = next ? 5 : 3);
+      label(c, i <= pos ? '${valueAt(i)}' : steps[i - 1].op, o, 26,
+          done ? Art.reed : Art.kohl);
+      if (gold && !done) {
+        c.drawPath(starPath(o - const Offset(0, 40), 11),
+            Paint()..color = const Color(0xFFF2B632));
+        c.drawPath(
+            starPath(o - const Offset(0, 40), 11),
+            Paint()
+              ..color = Art.kohl
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2);
+      }
+    }
+
+    // The pawn hops from stone to stone.
+    final hop = math.sin(math.pi * (pos - shown).clamp(0.0, 1.0)) * 34;
+    final foot = at(shown) - Offset(0, 22 + hop);
+    final body = Path()
+      ..moveTo(foot.dx - 18, foot.dy)
+      ..lineTo(foot.dx + 18, foot.dy)
+      ..lineTo(foot.dx + 5, foot.dy - 44)
+      ..lineTo(foot.dx - 5, foot.dy - 44)
+      ..close();
+    final ink = Paint()
+      ..color = Art.kohl
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeJoin = StrokeJoin.round;
+    final paint = Paint()..color = Vint.teams[0];
+    c.drawPath(body, paint);
+    c.drawPath(body, ink);
+    c.drawCircle(foot - const Offset(0, 52), 13, paint);
+    c.drawCircle(foot - const Offset(0, 52), 13, ink);
   }
 }
 
@@ -377,7 +538,25 @@ class RainMini extends MiniGame {
   static const _ground = 405.0;
   final drops = <({String ch, double x, double y, double v})>[];
   final pops = <({double x, double y, double t, bool good})>[];
-  double _wait = .4;
+
+  /// Seconds at the start with no rain: time to put the fingers in place.
+  static const lesson = 5.5;
+  double _wait = lesson;
+
+  /// The letters that fall come in a few at a time, with the fingers that
+  /// rest on them first: every so many seconds another pair joins in.
+  static const _steps = ['fj', 'dk', 'sl', 'a', 'ei', 'ru', 'gh', 'ot', 'nm'];
+  double get _every => ctx.older ? 9 : 14;
+  int get _open =>
+      (1 + (ctx.older ? 2 : 0) + math.max(0, clock - lesson) ~/ _every)
+          .clamp(1, _steps.length);
+
+  /// The letters in play now, and the ones that have just come in.
+  String get letters => _steps.take(_open).join();
+  String get fresh =>
+      (math.max(0, clock - lesson) % _every) < 4 && _open > 1 && clock > lesson
+          ? _steps[_open - 1]
+          : '';
 
   /// How full of water the screen is, 0 to 1: every letter that lands adds
   /// to the pool, so the next ones have less far to fall.
@@ -421,7 +600,7 @@ class RainMini extends MiniGame {
     if (_wait <= 0) {
       _wait = math.max(.42, 1.15 - clock * .006) * (.7 + rnd.nextDouble() * .6);
       drops.add((
-        ch: String.fromCharCode(97 + rnd.nextInt(26)),
+        ch: letters[rnd.nextInt(letters.length)],
         x: .06 + rnd.nextDouble() * .88,
         y: -20.0,
         v: (55 + math.min(70.0, clock * .5) + rnd.nextDouble() * 25) *
@@ -616,6 +795,37 @@ class RainMini extends MiniGame {
             ..color = const Color(0xFFBFE6F7)
                 .withAlpha((255 * (1 - t / .9)).round().clamp(0, 255)));
     }
+    // The hands on the keyboard: big while there is no rain yet, then small
+    // in a corner, with the letters in play in their fingers' colours.
+    final first = clock < lesson;
+    final gw = first ? math.min(w - 60, 520.0) : math.min(w * .3, 250.0);
+    final gh = gw * 6.3 / 10.6;
+    final at = first ? Offset((w - gw) / 2, 150) : Offset(w - gw - 10, 8);
+    if (first) {
+      card(c, Rect.fromLTWH(at.dx - 20, 70, gw + 40, gh + 100),
+          const Color(0xF2FBF1DA),
+          radius: 18);
+      label(c, ctx.t('rainhow'), Offset(w / 2, 108), 24, Vint.ink,
+          maxWidth: gw + 20);
+    } else {
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(at.dx - 6, at.dy - 4, gw + 12, gh + 8),
+              const Radius.circular(10)),
+          Paint()..color = const Color(0xCCFBF1DA));
+    }
+    c.save();
+    c.translate(at.dx, at.dy);
+    HandGuide(
+            spanish: ctx.lang != 'en',
+            active: letters.split('').toSet(),
+            fresh: first ? 'fj' : fresh)
+        .paint(c, Size(gw, gh));
+    c.restore();
+    if (!first && fresh.isNotEmpty) {
+      label(c, '${ctx.t('rainnew')} ${fresh.toUpperCase().split('').join(' ')}',
+          Offset(at.dx + gw / 2, at.dy + gh + 22), 20, Vint.red);
+    }
   }
 }
 
@@ -664,6 +874,13 @@ class JumpMini extends MiniGame {
   double _points = 0;
   double duck = 0;
   double _landed = 9; // seconds since the wheels last came down
+
+  /// The others, riding along as ghosts: how many points ahead each one
+  /// is, eased so that nobody jumps about between one message and the next.
+  final ghosts = <String, double>{};
+  List<Rival> _rivals = const [];
+  double _asked = 9;
+  static const _ghostStep = 4.0; // pixels for each point of difference
 
   /// Off the scooter: which way, and for how long now.
   JumpFall fall = JumpFall.none;
@@ -762,6 +979,16 @@ class JumpMini extends MiniGame {
     }
     duck = math.max(0, duck - dt);
     _landed += dt;
+    _asked += dt;
+    if (_asked >= .3) {
+      _asked = 0;
+      _rivals = ctx.rivals?.call() ?? const [];
+      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
+    }
+    for (final r in _rivals) {
+      final was = ghosts[r.id] ?? r.ahead.toDouble();
+      ghosts[r.id] = was + (r.ahead - was) * math.min(1.0, dt * 1.2);
+    }
     travelled += v * dt;
     _points += v * dt / 25;
 
@@ -1024,6 +1251,48 @@ class JumpMini extends MiniGame {
     }
   }
 
+  /// The others as ghosts on the same path: ahead of the rider if they
+  /// have more points, behind with fewer. Only the nearest few, and whoever
+  /// is far off waits at the edge of the sheet.
+  void _drawGhosts(Canvas c, double w) {
+    if (_rivals.isEmpty) return;
+    double of(Rival r) => ghosts[r.id] ?? 0;
+    final far = [..._rivals]
+      ..sort((a, b) => of(b).abs().compareTo(of(a).abs()));
+    for (final r in far.skip(math.max(0, far.length - 8))) {
+      final gx = (_me + of(r) * _ghostStep)
+          .clamp(40.0, math.max(40.0, w - 50))
+          .toDouble();
+      // They hop over whatever is on the path where they are.
+      var lift = 0.0;
+      for (final t in things) {
+        if (t.kind != JumpKind.log &&
+            t.kind != JumpKind.stack &&
+            t.kind != JumpKind.pond) {
+          continue;
+        }
+        final d = (t.x + t.w / 2 - gx).abs(), reach = 80 + t.w / 2;
+        if (d < reach) {
+          lift = math.max(lift, (t.h + 40) * (1 - d * d / (reach * reach)));
+        }
+      }
+      c.saveLayer(
+          Rect.fromLTRB(gx - 64, _floor - lift - 96, gx + 64, _floor + 14),
+          Paint()..color = const Color(0x80FFFFFF));
+      drawRider(c, r.look, gx, _floor - lift, .5, (travelled + gx * 3) / 14,
+          clock, RideMood.normal,
+          style: CharStyle.naive);
+      c.restore();
+      label(c, r.name, Offset(gx, _floor - lift - 84), 13,
+          Vint.teams[r.team.clamp(0, 1)],
+          font: 'Rubik', weight: FontWeight.w800, maxWidth: 110);
+    }
+    // Where this rider is among them all.
+    final place = 1 + _rivals.where((r) => of(r) > 0).length;
+    label(c, '$place / ${_rivals.length + 1}', const Offset(58, 34), 24,
+        Vint.ink);
+  }
+
   @override
   void draw(Canvas c, double w) {
     paintArt('jump', c, w);
@@ -1031,6 +1300,7 @@ class JumpMini extends MiniGame {
     for (final t in things) {
       if (t.kind != JumpKind.bird && t.kind != JumpKind.star) _thing(c, t);
     }
+    _drawGhosts(c, w);
     final (dx, lift, angle, squash) = _pose;
     final ground = _floor - support;
     c.drawOval(

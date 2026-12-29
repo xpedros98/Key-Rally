@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'group.dart';
+import 'minigames.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
 import 'minigames_wall.dart';
@@ -22,7 +23,9 @@ bool playedTogether(String game) =>
 /// ones that need four in the room, and none for those played alone.
 int cpuCount(String game) => playedTogether(game)
     ? math.max(cpuLooks.length, (minPlayers[game] ?? 0) - 1)
-    : 0;
+    : game == 'jump'
+        ? cpuLooks.length // the ghosts that ride along
+        : 0;
 
 /// One minigame being tried out: a room of its own with the teacher, the
 /// computer's players and nobody else. Nothing leaves this computer.
@@ -103,10 +106,7 @@ void cpuPlay(PartyClient p, math.Random r) {
       m.key(m.word[m.at]);
     }
   } else if (m is TugMini) {
-    final n = m.beat.round();
-    if ((m.beat - n).abs() < .06 && r.nextDouble() < .6) {
-      m.key(n.isEven ? 'left' : 'right');
-    }
+    if (m.word.isNotEmpty && r.nextDouble() < .09) m.key(m.word[m.at]);
   } else if (m is ChoiceMini) {
     if (m.choice < 0 && !m.shown && m.options > 0 && r.nextDouble() < .015) {
       m.choose(r.nextInt(m.options));
@@ -133,6 +133,8 @@ void cpuPlay(PartyClient p, math.Random r) {
   } else if (m is CourseMini) {
     // Good, but it nods off now and then.
     if (r.nextDouble() < .93) cpuCourse(m);
+  } else if (m is JumpMini) {
+    if (r.nextDouble() < .9) cpuJump(m);
   } else if (m is WallMini) {
     // Towards the column where the brick falls deepest, then down.
     if (m.piece.isEmpty || r.nextDouble() > .22) return;
@@ -170,6 +172,26 @@ void cpuPlay(PartyClient p, math.Random r) {
     } else if (m.left < 14 && r.nextDouble() < .006) {
       m.word.split('').forEach(m.key);
       m.key('enter');
+    }
+  }
+}
+
+/// The log jump: over the logs and the ponds, under the birds.
+void cpuJump(JumpMini m) {
+  for (final t in m.things) {
+    final ahead = t.x - 150;
+    if (t.hit || ahead < -10) continue;
+    switch (t.kind) {
+      case JumpKind.log:
+      case JumpKind.stack:
+        if (ahead < m.speed * .28 + 30) m.key(' ');
+      case JumpKind.pond:
+        if (ahead < 34) m.key(' ');
+      case JumpKind.bird:
+        if (ahead < 130 && m.grounded) m.key('down');
+      case JumpKind.platform:
+      case JumpKind.star:
+        break;
     }
   }
 }
