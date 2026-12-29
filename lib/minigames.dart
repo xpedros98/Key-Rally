@@ -1399,8 +1399,22 @@ class JumpMini extends MiniGame {
 
   @override
   void draw(Canvas c, double w) {
+    // The countryside behind, toned down: less colour and a little paler,
+    // so the logs and the runners stand out against it.
+    const s = .5, l = 22.0; // how much colour is kept, and how much lighter
+    const r = .2126 * (1 - s), g = .7152 * (1 - s), b = .0722 * (1 - s);
+    c.saveLayer(
+        Rect.fromLTWH(0, 0, w, MiniGame.high),
+        Paint()
+          ..colorFilter = const ColorFilter.matrix([
+            r + s, g, b, 0, l, //
+            r, g + s, b, 0, l, //
+            r, g, b + s, 0, l, //
+            0, 0, 0, 1, 0,
+          ]));
     paintArt('jump', c, w);
     movingFields(c, w, _floor, travelled);
+    c.restore();
     for (final t in things) {
       if (t.kind != JumpKind.bird && t.kind != JumpKind.star) _thing(c, t);
     }
