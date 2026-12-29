@@ -9,9 +9,38 @@ import 'minigames.dart';
 import 'minigames_group.dart';
 import 'painter.dart';
 
-/// The board: squares 0 (start) to [boardSquares] - 1 (the end). Every
-/// square but the first holds a minigame.
+/// The board: squares 0 (start) to the last (the end). Every square but
+/// the first holds a minigame. [boardSquares] is the most there can be.
 const boardSquares = 40;
+
+/// How many squares a game of [rounds] rounds is played on: a short game
+/// gets a short path, so that the end can be reached.
+int squaresFor(int rounds) =>
+    (rounds * 4 / 3).round().clamp(14, boardSquares);
+
+/// The scenes the path goes through, in order, from the start to the end.
+const scenes = ['coast', 'desert', 'asia', 'andes', 'volcano'];
+
+/// Which scene square [i] is in, on a board of [squares]: four stretches
+/// of the same length, and the volcano for the last few squares.
+int sceneOf(int i, int squares) {
+  final lava = math.max(2, (squares * .12).round());
+  if (i >= squares - lava) return 4;
+  return (i * 4 ~/ math.max(1, squares - lava)).clamp(0, 3);
+}
+
+/// The minigames that belong to each scene, by the style they are painted
+/// in: each square holds one of its own scene's, while there are any.
+const sceneGames = <String, Set<String>>{
+  'coast': {
+    'sea', 'jump', 'rally', 'race', 'course', 'park', 'snake', 'count', //
+    'friend', 'feather', 'water',
+  },
+  'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans', 'dodge'},
+  'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
+  'andes': {'maze', 'pairs', 'dance', 'blocks', 'alike', 'thieves'},
+  'volcano': {'smash', 'stop', 'wall', 'bomb', 'tug', 'memory'},
+};
 
 /// Minigames that are still in the program but no longer come up on the
 /// board: the treasure thieves made way for the pictures to label.
@@ -27,8 +56,7 @@ const easyUpTo = 10;
 /// Where a team on square [from] goes with [die]: on along the path, and
 /// if that is past the end, back from the end by what is left over. Only
 /// the exact number stays on the last square.
-int landing(int from, int die) {
-  const last = boardSquares - 1;
+int landing(int from, int die, [int last = boardSquares - 1]) {
   final at = from + die;
   return (at > last ? last - (at - last) : at).clamp(0, last);
 }
@@ -276,7 +304,10 @@ class PartyState {
   int over = -1;
 
   /// A team has got to the last square, and won it.
-  bool get arrived => claim < 0 && pos.any((p) => p >= boardSquares - 1);
+  bool get arrived => claim < 0 && pos.any((p) => p >= squares - 1);
+
+  /// How many squares this game's board has.
+  int get squares => picked.length > 1 ? picked.length : squaresFor(rounds);
 
   /// The die: in each round one team rolls it, a team each time. Which
   /// team ([first]), who rolls for it ('' for nobody), whether it has
@@ -637,14 +668,32 @@ class PartyHost extends ChangeNotifier {
       ...can.where((g) => !_lastPlayed.contains(g)).toList()..shuffle(_random),
       ...can.where(_lastPlayed.contains).toList()..shuffle(_random),
     ];
-    final board = [for (var i = 0; i < boardSquares; i++) all[i % all.length]];
+    // Every minigame comes up before any comes up twice, as fresh as can
+    // be; then they are laid along the path by scene, so that each land
+    // holds the ones painted in its style, as far as the numbers allow.
+    final n = squaresFor(state.rounds);
+    int sceneOfGame(String g) {
+      final z = scenes.indexWhere((s) => sceneGames[s]!.contains(g));
+      return z < 0 ? 2 : z;
+    }
+
+    final board = [for (var i = 0; i < n; i++) all[i % all.length]];
     // Wherever the first roll lands, it lands on [firstGame]. Once it has
     // been played, those squares get other minigames like any other.
+    var fixed = 1;
     if (can.contains(firstGame)) {
       for (var i = 1; i <= 6 && i < board.length; i++) {
         board[i] = firstGame;
       }
+      fixed = math.min(7, board.length);
     }
+    final rest = board.sublist(fixed);
+    final order = [for (var i = 0; i < rest.length; i++) i]
+      ..sort((x, y) {
+        final d = sceneOfGame(rest[x]) - sceneOfGame(rest[y]);
+        return d != 0 ? d : x - y;
+      });
+    board.setRange(fixed, board.length, [for (final i in order) rest[i]]);
     return board;
   }
 
@@ -665,7 +714,11 @@ class PartyHost extends ChangeNotifier {
       can.where((g) => g != s.picked[square]),
       can,
     ];
-    final from = tiers.firstWhere((t) => t.isNotEmpty).toList();
+    final best = tiers.firstWhere((t) => t.isNotEmpty).toList();
+    // Among those, one of the square's own scene if there is one.
+    final scene = sceneGames[scenes[sceneOf(square, s.picked.length)]]!;
+    final own = best.where(scene.contains).toList();
+    final from = own.isEmpty ? best : own;
     s.picked[square] = from[_random.nextInt(from.length)];
   }
 
@@ -802,7 +855,7 @@ class PartyHost extends ChangeNotifier {
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
     final die = 1 + _random.nextInt(6);
-    final at = landing(s.pos[t], die);
+    final at = landing(s.pos[t], die, s.squares - 1);
     s.members[s.rollers[t]]?.rolls++;
     s.over = -1;
     _home = s.pos[t];

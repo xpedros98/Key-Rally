@@ -1,0 +1,430 @@
+// The board as a journey: the path leaves a green coast, crosses a desert,
+// a land of pagodas and the high mountains, and ends on a volcano. It has
+// as many squares as the game has rounds for (see squaresFor), and every
+// square holds a minigame painted in the style of its scene.
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'board_scene.dart';
+import 'minigames.dart';
+import 'party.dart';
+
+double _hash(num n) {
+  final x = math.sin(n * 57.3 + 7) * 43758.5;
+  return x - x.floorToDouble();
+}
+
+Paint _fill(Color c) => Paint()..color = c;
+Paint _line(Color c, double w) => Paint()
+  ..color = c
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = w
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+/// The ground of each scene, and the colour of its squares.
+const _ground = [
+  Color(0xFF8CCB6B), // coast: grass
+  Color(0xFFE9C876), // desert: sand
+  Color(0xFFF1C9CF), // Asia: blossom
+  Color(0xFF8FA6B8), // Andes: rock and mist
+  Color(0xFF4A3836), // volcano: burnt rock
+];
+const _stones = [
+  Color(0xFFF4F1DE),
+  Color(0xFFFFE9B0),
+  Color(0xFFFFF4F0),
+  Color(0xFFE3ECF2),
+  Color(0xFFFFB86B),
+];
+const _ink = Color(0xFF2B2420);
+
+ui.Image? _kept;
+Object? _keptFor;
+BoardLayout? _layout;
+
+/// The whole board. What does not move is painted once and kept as an
+/// image; the volcano's smoke and glow, the little boat and the clouds are
+/// drawn on every frame.
+BoardLayout paintWorldBoard(Canvas c, Size size, double clock, String start,
+    String end, int squares) {
+  final ratio =
+      ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
+  final key = (size, ratio, start, end, squares);
+  if (_kept == null || _keptFor != key) {
+    _kept?.dispose();
+    _layout = BoardLayout(size, squares);
+    final rec = ui.PictureRecorder();
+    _paintStill(Canvas(rec)..scale(ratio), _layout!, start, end);
+    final picture = rec.endRecording();
+    _kept = picture.toImageSync(
+        (size.width * ratio).ceil(), (size.height * ratio).ceil());
+    picture.dispose();
+    _keptFor = key;
+  }
+  final l = _layout!;
+  c.drawImageRect(
+      _kept!,
+      Rect.fromLTWH(0, 0, size.width * ratio, size.height * ratio),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium);
+  _moving(c, l, clock);
+  return l;
+}
+
+int _scene(BoardLayout l, int i) => sceneOf(i, l.count);
+
+void _paintStill(Canvas c, BoardLayout l, String start, String end) {
+  final size = l.size, step = l.step, n = l.count;
+  final all = (Offset.zero & size).deflate(3);
+  final sheet = RRect.fromRectAndRadius(all, Radius.circular(step * .32));
+  c.save();
+  c.clipRRect(sheet);
+  // An old map in the middle; each land spreads from its own squares.
+  c.drawRect(all, _fill(const Color(0xFFEADFC2)));
+  for (var pass = 0; pass < 2; pass++) {
+    for (var i = 0; i < n; i++) {
+      c.drawCircle(
+          l.stones[i],
+          step * (pass == 0 ? 1.9 : 1.25),
+          Paint()
+            ..color = _ground[_scene(l, i)].withAlpha(pass == 0 ? 150 : 255)
+            ..maskFilter =
+                MaskFilter.blur(BlurStyle.normal, step * (pass == 0 ? .7 : .3)));
+    }
+  }
+  // The sea in the middle of the map, where the die is thrown.
+  if (l.wheel > 24) {
+    final sea = Rect.fromCenter(
+        center: l.wheels[1] + Offset(0, l.wheel * .35),
+        width: l.wheel * 6.4,
+        height: l.wheel * 2.5);
+    c.drawOval(
+        sea,
+        Paint()
+          ..color = const Color(0xFF8CC9DD)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, step * .25));
+    for (var i = 0; i < 16; i++) {
+      final at = Offset(sea.left + sea.width * (.12 + _hash(i) * .76),
+          sea.top + sea.height * (.2 + _hash(i + 40) * .6));
+      c.drawArc(Rect.fromCenter(center: at, width: step * .3, height: step * .14),
+          math.pi, math.pi, false, _line(const Color(0xAAFFFFFF), step * .03));
+    }
+    _compass(c, l.wheels[0] + Offset(-l.wheel * .2, l.wheel * .1), l.wheel * .42);
+  }
+
+  // What grows and stands in each land, wherever the path leaves room.
+  for (var k = 0; k < n * 3; k++) {
+    final i = k % n;
+    if (i == n - 1) continue;
+    final a = _hash(k + 11) * math.pi * 2;
+    final at = l.stones[i] +
+        Offset(math.cos(a), math.sin(a)) * step * (.78 + _hash(k + 5) * .5);
+    if (!all.deflate(step * .3).contains(at)) continue;
+    if (l.stones.any((o) => (o - at).distance < step * .62)) continue;
+    if ((l.stones.last - at).distance < step * 1.5) continue;
+    _thing(c, _scene(l, i), at, step * (.3 + _hash(k + 3) * .14), k);
+  }
+
+  // The path: trodden earth under the squares.
+  final trail = Path()..addPolygon(l.stones, false);
+  c.drawPath(trail, _line(const Color(0x44201810), step * .56));
+  c.drawPath(trail, _line(const Color(0x88F4E6C4), step * .4));
+
+  // The volcano the journey ends on, behind its square.
+  _volcano(c, l.stones.last, step);
+
+  for (var i = 0; i < n; i++) {
+    _square(c, l, i, start, end);
+  }
+  c.restore();
+  c.drawRRect(sheet, _line(const Color(0xFF6B4322), 6));
+  c.drawRRect(sheet.deflate(3.5), _line(const Color(0xFFE9D3A3), 1.6));
+}
+
+void _compass(Canvas c, Offset at, double r) {
+  c.drawCircle(at, r, _line(const Color(0x885B4630), r * .06));
+  for (var k = 0; k < 8; k++) {
+    final a = k * math.pi / 4;
+    final len = k.isEven ? r * 1.15 : r * .7;
+    final tip = at + Offset(math.cos(a), math.sin(a)) * len;
+    final l1 = at + Offset(math.cos(a + 1.57), math.sin(a + 1.57)) * r * .14;
+    final l2 = at - Offset(math.cos(a + 1.57), math.sin(a + 1.57)) * r * .14;
+    c.drawPath(
+        Path()
+          ..moveTo(tip.dx, tip.dy)
+          ..lineTo(l1.dx, l1.dy)
+          ..lineTo(l2.dx, l2.dy)
+          ..close(),
+        _fill(k == 6 ? const Color(0xCCB5442E) : const Color(0x995B4630)));
+  }
+}
+
+/// One thing of scene [z] at [at], about [s] across.
+void _thing(Canvas c, int z, Offset at, double s, int k) {
+  final ink = _line(_ink.withAlpha(150), math.max(1, s * .06));
+  switch (z) {
+    case 0: // a tree, or a few flowers
+      if (k % 3 == 0) {
+        for (var f = 0; f < 3; f++) {
+          c.drawCircle(at + Offset((f - 1) * s * .4, _hash(k + f) * s * .3),
+              s * .13, _fill(const [Color(0xFFFFF4D6), Color(0xFFE2457D)][f % 2]));
+        }
+      } else {
+        c.drawRect(Rect.fromLTWH(at.dx - s * .08, at.dy, s * .16, s * .5),
+            _fill(const Color(0xFF8B5A2B)));
+        c.drawCircle(at - Offset(0, s * .15), s * .45,
+            _fill(const Color(0xFF4F9E4A)));
+        c.drawCircle(at - Offset(s * .12, s * .28), s * .2,
+            _fill(const Color(0xFF79BD62)));
+      }
+    case 1: // a pyramid, a cactus or a dune
+      if (k % 3 == 0) {
+        final p = Path()
+          ..moveTo(at.dx - s * .8, at.dy + s * .5)
+          ..lineTo(at.dx, at.dy - s * .6)
+          ..lineTo(at.dx + s * .8, at.dy + s * .5)
+          ..close();
+        c.drawPath(p, _fill(const Color(0xFFD9A441)));
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx, at.dy - s * .6)
+              ..lineTo(at.dx + s * .8, at.dy + s * .5)
+              ..lineTo(at.dx + s * .15, at.dy + s * .5)
+              ..close(),
+            _fill(const Color(0xFFB98228)));
+        c.drawPath(p, ink);
+      } else if (k % 3 == 1) {
+        final green = _line(const Color(0xFF4E8F5A), s * .24);
+        c.drawLine(at + Offset(0, s * .5), at - Offset(0, s * .5), green);
+        c.drawLine(at + Offset(-s * .32, 0), at + Offset(0, s * .1),
+            _line(const Color(0xFF4E8F5A), s * .16));
+        c.drawLine(at + Offset(-s * .32, 0), at + Offset(-s * .32, -s * .25),
+            _line(const Color(0xFF4E8F5A), s * .16));
+        c.drawLine(at + Offset(s * .3, -s * .1), at + Offset(s * .3, -s * .35),
+            _line(const Color(0xFF4E8F5A), s * .16));
+        c.drawLine(at + Offset(s * .3, -s * .1), at, _line(const Color(0xFF4E8F5A), s * .16));
+      } else {
+        c.drawArc(Rect.fromCenter(center: at, width: s * 2, height: s * .8),
+            math.pi, math.pi, false, _line(const Color(0xAAC79A45), s * .1));
+      }
+    case 2: // bamboo, a little pagoda or a tree in blossom
+      if (k % 3 == 0) {
+        for (var f = 0; f < 3; f++) {
+          final x = at.dx + (f - 1) * s * .26;
+          c.drawLine(Offset(x, at.dy + s * .5), Offset(x, at.dy - s * .6),
+              _line(const Color(0xFF5FA05A), s * .12));
+          c.drawLine(Offset(x - s * .08, at.dy - f * s * .2),
+              Offset(x + s * .08, at.dy - f * s * .2), _line(_ink.withAlpha(90), 1));
+        }
+      } else if (k % 3 == 1) {
+        for (var f = 0; f < 3; f++) {
+          final y = at.dy + s * .35 - f * s * .36, wd = s * (.9 - f * .2);
+          c.drawRect(Rect.fromCenter(center: Offset(at.dx, y), width: wd * .6, height: s * .26),
+              _fill(const Color(0xFFD9412F)));
+          c.drawPath(
+              Path()
+                ..moveTo(at.dx - wd * .62, y - s * .1)
+                ..quadraticBezierTo(at.dx, y - s * .34, at.dx + wd * .62, y - s * .1)
+                ..close(),
+              _fill(const Color(0xFF26365E)));
+        }
+      } else {
+        c.drawRect(Rect.fromLTWH(at.dx - s * .06, at.dy, s * .12, s * .5),
+            _fill(const Color(0xFF5B3A2A)));
+        for (var f = 0; f < 4; f++) {
+          c.drawCircle(
+              at + Offset((_hash(k + f) - .5) * s * .7, -s * .15 - _hash(k + f + 9) * s * .3),
+              s * .26, _fill(const Color(0xFFF59AB5)));
+        }
+      }
+    case 3: // a peak with snow, or a stepped temple
+      if (k % 2 == 0) {
+        final p = Path()
+          ..moveTo(at.dx - s * .9, at.dy + s * .5)
+          ..lineTo(at.dx, at.dy - s * .8)
+          ..lineTo(at.dx + s * .9, at.dy + s * .5)
+          ..close();
+        c.drawPath(p, _fill(const Color(0xFF6E7F92)));
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx, at.dy - s * .8)
+              ..lineTo(at.dx + s * .3, at.dy - s * .36)
+              ..lineTo(at.dx + s * .08, at.dy - s * .46)
+              ..lineTo(at.dx - s * .1, at.dy - s * .32)
+              ..lineTo(at.dx - s * .3, at.dy - s * .36)
+              ..close(),
+            _fill(Colors.white));
+        c.drawPath(p, ink);
+      } else {
+        for (var f = 0; f < 3; f++) {
+          c.drawRect(
+              Rect.fromCenter(
+                  center: Offset(at.dx, at.dy + s * .35 - f * s * .3),
+                  width: s * (1.5 - f * .42),
+                  height: s * .3),
+              _fill(Color.lerp(const Color(0xFFC9A468), const Color(0xFF8F6E3C), f / 3)!));
+        }
+        c.drawCircle(at - Offset(0, s * .62), s * .14, _fill(const Color(0xFFF2B632)));
+      }
+    default: // burnt rocks, and cracks that glow
+      if (k.isEven) {
+        c.drawOval(Rect.fromCenter(center: at, width: s * 1.1, height: s * .7),
+            _fill(const Color(0xFF2E2422)));
+        c.drawOval(
+            Rect.fromCenter(center: at - Offset(s * .12, s * .1), width: s * .5, height: s * .25),
+            _fill(const Color(0xFF5E4A46)));
+      } else {
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx - s * .7, at.dy)
+              ..lineTo(at.dx - s * .2, at.dy - s * .25)
+              ..lineTo(at.dx + s * .1, at.dy + s * .15)
+              ..lineTo(at.dx + s * .7, at.dy - s * .1),
+            _line(const Color(0xFFFF8F3F), s * .12));
+      }
+  }
+}
+
+void _volcano(Canvas c, Offset at, double step) {
+  final w = step * 1.9, h = step * 1.7;
+  final top = at - Offset(0, h * .95);
+  final cone = Path()
+    ..moveTo(at.dx - w, at.dy + step * .5)
+    ..quadraticBezierTo(at.dx - w * .4, at.dy - h * .2, top.dx - w * .22, top.dy)
+    ..lineTo(top.dx + w * .22, top.dy)
+    ..quadraticBezierTo(at.dx + w * .4, at.dy - h * .2, at.dx + w, at.dy + step * .5)
+    ..close();
+  c.drawPath(cone, _fill(const Color(0xFF5A4038)));
+  c.save();
+  c.clipPath(cone);
+  c.drawRect(Rect.fromLTWH(at.dx, top.dy, w, h * 2), _fill(const Color(0x33000000)));
+  // Lava running down from the crater.
+  for (final (dx, len) in const [(-.12, .9), (.05, 1.3), (.16, .7)]) {
+    c.drawLine(
+        top + Offset(w * dx, 0),
+        top + Offset(w * dx * 3.2, h * len * .55),
+        _line(const Color(0xFFFF7A2F), step * .11));
+    c.drawLine(
+        top + Offset(w * dx, 0),
+        top + Offset(w * dx * 3.2, h * len * .55),
+        _line(const Color(0xFFFFD45A), step * .04));
+  }
+  c.restore();
+  c.drawPath(cone, _line(_ink, step * .05));
+  c.drawOval(Rect.fromCenter(center: top, width: w * .5, height: step * .2),
+      _fill(const Color(0xFFFF8F3F)));
+}
+
+void _square(Canvas c, BoardLayout l, int i, String start, String end) {
+  final first = i == 0, last = i == l.count - 1;
+  final at = l.stones[i], z = _scene(l, i);
+  final r = l.step * (last ? .6 : first ? .52 : .4);
+  c.drawCircle(at + Offset(0, r * .12), r, _fill(const Color(0x66201810)));
+  if (last) {
+    c.drawCircle(at, r, _fill(const Color(0xFFF2B632)));
+    c.drawCircle(at, r, _line(_ink, r * .08));
+    c.drawCircle(at, r * .82, _line(const Color(0xFFB9791F), r * .05));
+    c.drawPath(starPath(at - Offset(0, r * .42), r * .22), _fill(_ink));
+    label(c, end, at + Offset(0, r * .2), r * .42, _ink, maxWidth: r * 1.7);
+    return;
+  }
+  if (first) {
+    c.drawCircle(at, r, _fill(const Color(0xFF3F9E5A)));
+    c.drawCircle(at, r, _line(_ink, r * .08));
+    label(c, start, at - Offset(0, r * .12), r * .42, Colors.white,
+        maxWidth: r * 1.7);
+    final y = at.dy + r * .42;
+    c.drawPath(
+        Path()
+          ..moveTo(at.dx - r * .32, y)
+          ..lineTo(at.dx + r * .32, y)
+          ..moveTo(at.dx + r * .14, y - r * .16)
+          ..lineTo(at.dx + r * .32, y)
+          ..lineTo(at.dx + r * .14, y + r * .16),
+        _line(const Color(0xFFFFE27A), r * .1));
+    return;
+  }
+  c.drawCircle(at, r, _fill(_stones[z]));
+  c.drawCircle(at, r * .8,
+      _line(Color.lerp(_ground[z], _ink, .25)!.withAlpha(170), r * .09));
+  c.drawCircle(at, r, _line(_ink, r * .09));
+  label(c, '$i', at, r * .82, _ink);
+}
+
+// ---------------------------------------------------------------- what moves
+
+void _moving(Canvas c, BoardLayout l, double clock) {
+  final step = l.step, size = l.size;
+  // The volcano breathes: a glow in the crater and smoke going up.
+  final top = l.stones.last - Offset(0, step * 1.7 * .95);
+  final beat = .5 + .5 * math.sin(clock * 2.2);
+  c.drawCircle(
+      top,
+      step * (.5 + beat * .12),
+      Paint()
+        ..shader = RadialGradient(colors: [
+          const Color(0xFFFFB02E).withAlpha((120 + 80 * beat).round()),
+          const Color(0x00FF7A2F)
+        ]).createShader(Rect.fromCircle(center: top, radius: step * .62)));
+  for (var k = 0; k < 5; k++) {
+    final f = (clock * .22 + k / 5) % 1.0;
+    final at = top +
+        Offset(math.sin(clock * .7 + k * 2.1) * step * .25 * f + step * .3 * f,
+            -step * 1.5 * f);
+    c.drawCircle(at, step * (.16 + f * .3),
+        _fill(const Color(0xFF6E6260).withAlpha((150 * (1 - f)).round())));
+  }
+  // Now and then, a spark thrown out of it.
+  final n = (clock / 2.6).floor();
+  final t = clock / 2.6 - n;
+  if (t < .5) {
+    for (var k = 0; k < 3; k++) {
+      final vx = (_hash(n * 3 + k) - .5) * step * 2.2, up = step * (2 + _hash(n + k));
+      final u = t / .5;
+      c.drawCircle(top + Offset(vx * u, -up * u + up * 1.2 * u * u),
+          step * .06, _fill(const Color(0xFFFFD45A).withAlpha((255 * (1 - u)).round())));
+    }
+  }
+  if (l.wheel > 24) {
+    // A little boat on the sea in the middle, back and forth.
+    final sea = l.wheels[1] + Offset(0, l.wheel * .35);
+    final bx = math.sin(clock * .11) * l.wheel * 2.4;
+    final at = sea + Offset(bx, l.wheel * .7 + math.sin(clock * 1.6) * step * .03);
+    final s = step * .22, way = math.cos(clock * .11) >= 0 ? 1.0 : -1.0;
+    c.save();
+    c.translate(at.dx, at.dy);
+    c.scale(way, 1);
+    c.rotate(math.sin(clock * 1.6) * .06);
+    c.drawPath(
+        Path()
+          ..moveTo(-s, 0)
+          ..lineTo(s * 1.1, 0)
+          ..lineTo(s * .7, s * .5)
+          ..lineTo(-s * .7, s * .5)
+          ..close(),
+        _fill(const Color(0xFF8B5A2B)));
+    c.drawLine(Offset.zero, Offset(0, -s * 1.5), _line(_ink, s * .1));
+    c.drawPath(
+        Path()
+          ..moveTo(s * .08, -s * 1.45)
+          ..lineTo(s * .9, -s * .3)
+          ..lineTo(s * .08, -s * .2)
+          ..close(),
+        _fill(const Color(0xFFFFF8E7)));
+    c.restore();
+  }
+  // Clouds drifting over the whole map, with their shadow of nothing.
+  for (var k = 0; k < 3; k++) {
+    final x = ((clock * (6 + k * 2.5) + _hash(k) * size.width * 1.4) %
+            (size.width + step * 4)) -
+        step * 2;
+    final y = size.height * (.18 + k * .27);
+    for (final (dx, r) in const [(-.5, .3), (0.0, .42), (.5, .3)]) {
+      c.drawCircle(Offset(x + dx * step, y), step * r,
+          _fill(const Color(0x55FFFFFF)));
+    }
+  }
+}

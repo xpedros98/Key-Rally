@@ -598,7 +598,7 @@ class StageView extends StatelessWidget {
 
   /// The squares the team about to roll can get to, by the face of the die.
   Map<int, int> get _reach =>
-      {for (var n = 1; n <= 6; n++) landing(s.pos[s.first], n): n};
+      {for (var n = 1; n <= 6; n++) landing(s.pos[s.first], n, s.squares - 1): n};
 
   /// What each face of the die would bring: six little cards.
   Widget _faces() => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -625,7 +625,7 @@ class StageView extends StatelessWidget {
               const SizedBox(width: 6),
               // Past the end the team comes back from it.
               Text(
-                  t('m_${s.picked.elementAtOrNull(landing(s.pos[s.first], n)) ?? ''}'),
+                  t('m_${s.picked.elementAtOrNull(landing(s.pos[s.first], n, s.squares - 1)) ?? ''}'),
                   style: _body.copyWith(fontSize: 14)),
             ]),
           ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'board_scene.dart';
 import 'board_space.dart';
+import 'board_world.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
@@ -11,6 +12,10 @@ import 'party.dart';
 /// The board is out in space. With false it is the meadow of
 /// board_scene.dart again, with its stones and its wooden wheels.
 const spaceBoard = true;
+
+/// The board is a journey through five scenes, as long as the game has
+/// rounds for (board_world.dart). With false, the one above.
+const worldBoard = true;
 
 /// How many of a team's players are drawn on the board; the rest are a
 /// number beside them.
@@ -50,9 +55,12 @@ class BoardPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
-    final board = spaceBoard
-        ? paintSpaceBoard(c, size, clock, start, end, tease: tease)
-        : paintMeadow(c, size, clock, start, end);
+    final board = worldBoard
+        ? paintWorldBoard(c, size, clock, start, end, state.squares)
+        : spaceBoard
+            ? paintSpaceBoard(c, size, clock, start, end, tease: tease)
+            : paintMeadow(c, size, clock, start, end);
+    final lastSquare = board.stones.length - 1;
     final side = board.step;
     Offset centre(int i) => board.stones[i];
     if (die != null) {
@@ -91,8 +99,8 @@ class BoardPainter extends CustomPainter {
                       math.min(1.0, t / (state.bonus[team] == 0 ? 1 : .75))
               : landed + (to - landed) * ((t - .75) / .25);
       Offset placeAt(double walk) {
-        final i = walk.floor().clamp(0, boardSquares - 1);
-        final j = math.min(boardSquares - 1, i + 1);
+        final i = walk.floor().clamp(0, lastSquare);
+        final j = math.min(lastSquare, i + 1);
         return Offset.lerp(centre(i), centre(j), walk - i)! +
             Offset((team == 0 ? -1 : 1) * side * .25, 0);
       }
@@ -104,7 +112,7 @@ class BoardPainter extends CustomPainter {
         final walk = walkAt(Curves.easeInOut.transform(move.clamp(0.0, 1.0)));
         final hop =
             move < 1 ? (math.sin(walk * math.pi).abs()) * side * .18 : 0.0;
-        final i = walk.floor().clamp(0, boardSquares - 1);
+        final i = walk.floor().clamp(0, lastSquare);
         _pawn(c, team, placeAt(walk) + Offset(0, side * (team == 0 ? .44 : .2)),
             hop, side / 172, walk * 6, board.looksLeft(i));
         continue;
@@ -118,7 +126,7 @@ class BoardPainter extends CustomPainter {
         final late = (move.clamp(0.0, 1.0) * (1 + lag * (n - 1)) - lag * k)
             .clamp(0.0, 1.0);
         final walk = walkAt(Curves.easeInOut.transform(late));
-        final i = walk.floor().clamp(0, boardSquares - 1);
+        final i = walk.floor().clamp(0, lastSquare);
         final moving = move < 1 && !still && late > 0 && late < 1;
         final row = k ~/ 4, inRow = math.min(4, n - row * 4);
         final spot = Offset((k % 4 - (inRow - 1) / 2) * side * .21,

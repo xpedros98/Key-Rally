@@ -185,9 +185,13 @@ void main() {
     final s = host.state;
     expect(s.picked.length, boardSquares);
     expect(s.picked.every(minis.containsKey), isTrue);
-    // As many different ones as there are, before any comes twice.
+    // As many different ones as there are, before any comes twice. (They
+    // are laid along the path by scene, so twins stand side by side.)
     final some = math.min(minis.length, boardSquares);
-    expect(s.picked.take(some).toSet().length, greaterThan(some - 8));
+    expect(s.picked.toSet().length, greaterThan(some - 14));
+    // A short game is played on a short board.
+    expect(squaresFor(5), lessThan(squaresFor(30)));
+    expect(squaresFor(30), boardSquares);
   });
 
   test('a reload of the teacher\'s page keeps the game', () {

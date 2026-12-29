@@ -42,7 +42,7 @@ Rect _oval(Offset at, double w, double h) =>
 /// Where everything goes on a board of a given size: the stones follow the
 /// edge once around and then turn inside, below the wheels.
 class BoardLayout {
-  BoardLayout(this.size) {
+  BoardLayout(this.size, [this.count = boardSquares]) {
     final w = size.width, h = size.height;
     // The path's length depends on the step and the step on the length: a
     // few rounds are enough for them to agree.
@@ -50,11 +50,11 @@ class BoardLayout {
     late ui.PathMetric way;
     for (var i = 0; i < 12; i++) {
       way = _way(w, h, step).computeMetrics().first;
-      step = (step + way.length / (boardSquares - 1)) / 2;
+      step = (step + way.length / (count - 1)) / 2;
     }
-    final gap = way.length / (boardSquares - 1);
+    final gap = way.length / (count - 1);
     stones = [
-      for (var i = 0; i < boardSquares; i++)
+      for (var i = 0; i < count; i++)
         way.getTangentForOffset(math.min(way.length, i * gap))!.position
     ];
 
@@ -98,6 +98,9 @@ class BoardLayout {
 
   final Size size;
 
+  /// How many squares the path has.
+  final int count;
+
   /// From one stone to the next.
   late double step;
   late final List<Offset> stones;
@@ -106,7 +109,7 @@ class BoardLayout {
 
   /// Whether whoever stands on stone [i] looks to the left.
   bool looksLeft(int i) {
-    final j = math.min(boardSquares - 1, i + 1);
+    final j = math.min(count - 1, i + 1);
     final dx = stones[j].dx - stones[j - 1].dx;
     return dx.abs() < step * .3 ? stones[j].dx > size.width / 2 : dx < 0;
   }
