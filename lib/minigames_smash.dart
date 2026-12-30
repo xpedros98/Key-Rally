@@ -131,6 +131,10 @@ class SmashMini extends MiniGame {
   final _rings = <({Offset at, double born})>[];
   final _drips = <({Offset at, double born, double len})>[];
 
+  /// Water thrown up where the jet lands, and beads left sitting there.
+  final _splash = <({Offset at, Offset v, double born, double size})>[];
+  final _beads = <({Offset at, double born, double size})>[];
+
   /// Bombs going off, no two alike.
   final _blasts = <({Offset at, double born, int seed})>[];
 
@@ -549,12 +553,31 @@ class SmashMini extends MiniGame {
           t.ash = t.ash < .1 ? 0 : t.ash * .85;
         }
       }
-      _burst(d.to, 2, const Color(0xFFBFE6FF), 130, 2.5);
+      for (var i = 0; i < 3; i++) {
+        // Back towards the hose and up, as water bounces.
+        _splash.add((
+          at: d.to,
+          v: Offset(rnd.nextDouble() * 220 - 90, -40 - rnd.nextDouble() * 170),
+          born: clock,
+          size: 1.6 + rnd.nextDouble() * 2.6
+        ));
+      }
+      if (rnd.nextInt(3) == 0) {
+        final a = rnd.nextDouble() * math.pi * 2, far = rnd.nextDouble() * 34;
+        _beads.add((
+          at: d.to + Offset(math.cos(a), math.sin(a)) * far,
+          born: clock,
+          size: 1.8 + rnd.nextDouble() * 3.2
+        ));
+        if (_beads.length > 90) _beads.removeAt(0);
+      }
       if (rnd.nextInt(3) == 0) _rings.add((at: d.to, born: clock));
       if (rnd.nextInt(5) == 0 && d.to.dy < _desk) {
         _drips.add((at: d.to, born: clock, len: 30 + rnd.nextDouble() * 70));
       }
     }
+    _splash.removeWhere((s) => clock - s.born > .6);
+    _beads.removeWhere((b) => clock - b.born > 5);
     _rings.removeWhere((r) => clock - r.born > .4);
     _drips.removeWhere((d) => clock - d.born > 3);
     // Fire smokes as it burns, and dies down by itself.
@@ -985,6 +1008,50 @@ class SmashMini extends MiniGame {
       }
     }
     c.drawPath(hole, _s(const Color(0xAA17130F), 1.5));
+  }
+
+  /// A drop of water going towards [dir]: round in front and pointed
+  /// behind, darker round the rim, with the light on it. Without a
+  /// direction it is a bead, sitting still.
+  void _drop(Canvas c, Offset at, Offset dir, double size, double alpha) {
+    if (alpha <= 0) return;
+    int a(int full) => (full * alpha).round();
+    final still = dir == Offset.zero;
+    final body = Path();
+    if (still) {
+      body.addOval(Rect.fromCenter(
+          center: Offset.zero, width: size * 2, height: size * 2.2));
+    } else {
+      body
+        ..moveTo(-size * 3, 0)
+        ..cubicTo(-size * 1.5, -size * .25, -size * .9, -size, 0, -size)
+        ..arcToPoint(Offset(0, size), radius: Radius.circular(size))
+        ..cubicTo(-size * .9, size, -size * 1.5, size * .25, -size * 3, 0)
+        ..close();
+    }
+    c.save();
+    c.translate(at.dx, at.dy);
+    if (still) {
+      c.drawOval(
+          Rect.fromCenter(
+              center: Offset(size * .2, size * .5),
+              width: size * 2.1,
+              height: size * 2),
+          _p(const Color(0xFF0E2A3A).withAlpha(a(70))));
+    } else {
+      c.rotate(dir.direction);
+    }
+    c.drawPath(
+        body, _p(const Color(0xFF6FBCE8).withAlpha(a(still ? 110 : 200))));
+    c.drawPath(body, _s(const Color(0xFF2B7DB3).withAlpha(a(190)), size * .22));
+    if (!still) c.rotate(-dir.direction);
+    // The light comes from above, whichever way it goes; and it shows
+    // through, paler, on the other side.
+    c.drawArc(Rect.fromCircle(center: Offset.zero, radius: size * .58), .3, 1.3,
+        false, _s(const Color(0xFFD8F2FF).withAlpha(a(200)), size * .28));
+    c.drawCircle(Offset(-size * .32, -size * .36), size * .28,
+        _p(Colors.white.withAlpha(a(245))));
+    c.restore();
   }
 
   /// The heap of ash under what has burnt.
@@ -1637,14 +1704,24 @@ class SmashMini extends MiniGame {
       }
     }
     for (final d in _drips) {
-      // Water running down, a bead at the end of it.
+      // Water running down in fits and starts, a drop at the end of it.
       final age = clock - d.born;
-      final run = math.min(d.len, age * 60);
-      final a = (170 * (1 - age / 3)).round().clamp(0, 255);
-      c.drawLine(d.at, d.at + Offset(0, run),
-          _s(const Color(0xFFBFE6FF).withAlpha(a ~/ 2), 3));
-      c.drawCircle(
-          d.at + Offset(0, run), 3.5, _p(const Color(0xFFDDF3FF).withAlpha(a)));
+      final run = math.min(
+          d.len, math.max(0.0, age * 55 + math.sin(age * 9 + d.len) * 5));
+      final a = (1 - age / 3).clamp(0.0, 1.0);
+      Offset way(double y) => d.at + Offset(math.sin(y * .09 + d.len) * 2.5, y);
+      final trail = Path()..moveTo(d.at.dx, d.at.dy);
+      for (var y = 0.0; y < run; y += 5) {
+        final q = way(y);
+        trail.lineTo(q.dx, q.dy);
+      }
+      c.drawPath(
+          trail, _s(const Color(0xFFCDEBFA).withAlpha((80 * a).round()), 3));
+      _drop(c, way(run), const Offset(0, 1), 4.5, a);
+    }
+    for (final b in _beads) {
+      final a = math.min(1.0, (5 - (clock - b.born)) / 1.5).clamp(0.0, 1.0);
+      _drop(c, b.at, Offset.zero, b.size, a);
     }
     for (final f in _flames) {
       final age = (clock - f.born) / f.life;
@@ -1699,19 +1776,47 @@ class SmashMini extends MiniGame {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       c.drawPath(path, _s(Colors.white.withAlpha(a), 4));
     }
-    // The hose: a jet of water in an arc, drop after drop.
+    // The hose: a jet in an arc, whole as it leaves and broken into drops
+    // by the time it gets there.
     for (final d in _drops) {
       final f = ((clock - d.born) / _flight).clamp(0.0, 1.0);
       Offset where(double f) =>
           Offset.lerp(_hose, d.to, f)! - Offset(0, math.sin(f * math.pi) * 60);
-      final a = where(f), b = where(math.max(0, f - .28));
-      c.drawLine(b, a, _s(const Color(0xCC4FA8E0), 7));
-      c.drawLine(b, a, _s(const Color(0xCCE8F7FF), 2.5));
+      final way = where(f + .02) - where(f - .02);
+      final dir = way.distance < .01 ? const Offset(0, 1) : way / way.distance;
+      final r = math.Random(d.to.dx.toInt() * 7919 + d.to.dy.toInt());
+      if (f < .45) {
+        c.drawLine(
+            where(math.max(0, f - .16)),
+            where(f),
+            _s(const Color(0xFF8CCBEE).withAlpha((150 * (1 - f / .45)).round()),
+                8));
+      }
+      for (var i = 0; i < 2; i++) {
+        final side = (r.nextDouble() - .5) * 22 * f;
+        final size = 3.2 + r.nextDouble() * 3.6;
+        final at =
+            where(math.max(0, f - i * .06)) + Offset(-dir.dy, dir.dx) * side;
+        _drop(c, at, dir, size, .95);
+      }
     }
     for (final r in _rings) {
+      // On the desk it spreads flat; on what stands up, all round.
       final f = (clock - r.born) / .4;
-      c.drawCircle(r.at, 6 + f * 22,
-          _s(const Color(0xFFE8F7FF).withAlpha((200 * (1 - f)).round()), 2.5));
+      final wide = 12 + f * 44;
+      c.drawOval(
+          Rect.fromCenter(
+              center: r.at,
+              width: wide,
+              height: r.at.dy > _desk ? wide * .4 : wide),
+          _s(const Color(0xFFE8F7FF).withAlpha((170 * (1 - f)).round()),
+              2.2 * (1 - f) + .4));
+    }
+    for (final s in _splash) {
+      final t = clock - s.born;
+      final v = s.v + Offset(0, 1400 * t);
+      _drop(c, s.at + s.v * t + Offset(0, 700 * t * t),
+          v / v.distance.clamp(1, 9999), s.size, (1 - t / .6).clamp(0.0, 1.0));
     }
     if (_down && tool == 4) {
       c.drawLine(
