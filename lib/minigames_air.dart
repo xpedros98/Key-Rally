@@ -215,6 +215,12 @@ class CansMini extends MiniGame {
 
   @override
   void pointer(String kind, Offset at) {
+    // The sights stop at the curtains: the whole ring stays in the stall.
+    if (_wide < _w - 130) {
+      at = Offset(
+          at.dx.clamp(_from - 34 + 24, _from + _wide + 34 - 24).toDouble(),
+          at.dy);
+    }
     aim = at;
     if (kind == 'up') _held = false;
     if (kind != 'down') return;
