@@ -29,9 +29,9 @@ void main() {
   void send(DodgeMini g, Falls what) =>
       g.things.add((lane: g.lane, y: 100, what: what));
 
-  test('one shot to start with, and a bale goes across the lane', () {
+  test('two shots to start with, and a bale goes across the lane', () {
     final g = withBale();
-    expect(g.quiver, 1);
+    expect(g.quiver, 2);
     expect(g.straw, 0);
     expect(g.bales.keys, [g.lane]);
     run(g, 3);

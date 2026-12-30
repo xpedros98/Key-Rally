@@ -1640,9 +1640,9 @@ class DodgeMini extends MiniGame {
   double _reload = 0;
   static const _arrowSpeed = 760.0;
 
-  /// Shots of water in the pistol: one to start with, and one more for
+  /// Shots of water in the pistol: two to start with, and one more for
   /// every refill picked up, up to five. So the water has to be gone for.
-  int quiver = 1;
+  int quiver = 2;
   double _got = -9; // when the last one came
 
   /// Bales picked up and not used yet, and the ones across the lanes.
