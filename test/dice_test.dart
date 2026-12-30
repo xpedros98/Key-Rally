@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joc_rally/main.dart';
+import 'package:joc_rally/minigames.dart';
 import 'package:joc_rally/party.dart';
 import 'package:joc_rally/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -335,6 +336,55 @@ void main() {
         'got to the end $there of 200');
     expect(there, greaterThan(150));
     expect(orders.length, greaterThan(150));
+  });
+
+  test('every minigame comes up: in one long game, or in a few short ones',
+      () async {
+    final all = minis.keys.where((g) => !retired.contains(g)).toSet();
+    for (var seed = 0; seed < 20; seed++) {
+      for (final (rounds, games) in [(30, 1), (40, 1), (20, 2), (10, 6)]) {
+        String? kept;
+        final seen = <String>{};
+        for (var n = 0; n < games; n++) {
+          // Another day: the page is opened again each time, and once more
+          // in the middle of the game.
+          late PartyHost host;
+          Future<void> open(int i) async {
+            final hub = LocalHub();
+            host = PartyHost(hub.link(),
+                random: math.Random(seed * 100 + n * 10 + i),
+                store: (j) => kept = j);
+            await host.open(saved: kept);
+            for (var i = 0; i < 6; i++) {
+              final p = PartyClient(hub.link(), id: 'p$i');
+              await p.connect();
+              await p.join(name: 'P$i', look: 'fox');
+            }
+          }
+
+          await open(0);
+          host
+            ..setRounds(rounds)
+            ..next();
+          var again = false;
+          while (host.state.phase != Phase.end) {
+            if (!again &&
+                host.state.round == rounds ~/ 2 &&
+                host.state.phase == Phase.results) {
+              again = true;
+              await open(1);
+            }
+            host
+              ..next()
+              ..tick(rollRest);
+          }
+          seen.addAll(host.state.played);
+          expect(host.state.played.length, rounds);
+          host.newGame();
+        }
+        expect(all.difference(seen), isEmpty, reason: '$rounds rounds');
+      }
+    }
   });
 
   final shots = Platform.environment['MINI_SHOTS'];

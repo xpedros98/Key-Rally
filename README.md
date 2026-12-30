@@ -33,9 +33,9 @@ Català → Español → English.
    i color i premen **Entra!**. Es queden a la sala d'espera, on veuen qui
    més hi ha i, mentrestant, fan saltar un dinosaure astronauta per la
    lluna amb la barra d'espai.
-3. El mestre tria el màxim de rondes (de 5 en 5) i els minuts per minijoc
-   i prem **Comença la partida**. El nivell no es tria: surt de l'edat de
-   cada alumne.
+3. El mestre prem **Comença la partida**. El nivell surt de l'edat de
+   cada alumne; a baix de tot, el mestre pot fixar el dels jocs que es
+   juguen plegats (9 o 13 anys).
 4. Surten **dos equips** fets a l'atzar, tan igualats com es pugui. El
    mestre els pot tornar a barrejar.
 5. El taulell dona la benvinguda i mostra la tecla Enter: quan tothom l'ha
@@ -109,8 +109,9 @@ jugadors, de manera que tenir un jugador més no dona avantatge.
 
 A cada ronda, la casella on s'atura l'equip decideix el minijoc, de manera
 que cada partida en juga uns de diferents i en un ordre diferent, sense
-repetir-ne mentre en quedin d'altres. La majoria es juguen amb el teclat i
-uns quants amb el ratolí.
+repetir-ne mentre en quedin d'altres. Amb 30 rondes o més surten tots; en una
+partida més curta, els que no han sortit passen davant a la següent. La
+majoria es juguen amb el teclat i uns quants amb el ratolí.
 
 Tots tenen **dos nivells**, fàcil i difícil. Als que cadascú juga a la seva
 pantalla, cada alumne juga al nivell de la seva edat: fàcil fins als 10

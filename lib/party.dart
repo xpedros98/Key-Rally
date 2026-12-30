@@ -779,6 +779,12 @@ class PartyHost extends ChangeNotifier {
       for (final l in kinds)
         _freshFirst(l.toSet().where((g) => !played.contains(g)))
     ];
+    // The kind with the one that has waited the longest goes first, so that
+    // no kind is left behind in short games.
+    int wait(List<String> l) => l.isEmpty ? _party + 1 : _seen[l.first] ?? -1;
+    fresh
+      ..shuffle(_random)
+      ..sort((x, y) => wait(x) - wait(y));
     final newTaught = fresh.fold(0, (sum, l) => sum + l.length);
     final teach = <String>[];
     for (var k = 0; teach.length < newTaught; k++) {

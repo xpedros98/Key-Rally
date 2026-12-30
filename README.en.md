@@ -33,9 +33,9 @@ Català → Español → English.
    and press **Join!**. They wait in the room, where they see who else is
    there and, meanwhile, make a dinosaur in a space suit jump across a moon
    with the space bar.
-3. The teacher chooses the most rounds there can be (in fives) and the
-   minutes per minigame and presses **Start the game**. The level is not
-   chosen: it comes from each pupil's age.
+3. The teacher presses **Start the game**. The level comes from each
+   pupil's age; at the very bottom the teacher can fix the one for the
+   games played together (9 or 13).
 4. **Two teams** come out at random, as even as the numbers allow. The
    teacher can shuffle them again.
 5. The board says welcome and shows the Enter key: when everyone has pressed
@@ -109,8 +109,9 @@ having one more player is no advantage.
 
 In each round, the square where the team stops decides the minigame, so
 every game plays different ones in a different order, with no repeats while
-there are others left. Most are played with the keyboard and a few with the
-mouse.
+there are others left. With 30 rounds or more they all come up; in a shorter
+game, the ones left out go first in the next. Most are played with the
+keyboard and a few with the mouse.
 
 They all have **two levels**, easy and hard. In the ones each player plays
 on their own screen, every pupil plays at the level of their own age: easy
