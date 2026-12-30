@@ -706,6 +706,60 @@ class WiresMini extends MiniGame {
     return [for (final e in d) _run(-1, e, s)];
   }
 
+  /// Which side of its cap (-1 left, 1 right) the cable of a bulb that comes
+  /// by side [d] belongs to, the other one coming by [other].
+  static int _hand(int d, int other) => switch (d) {
+        1 => 1,
+        3 => -1,
+        0 => other == 3 ? 1 : -1,
+        _ => -_hand(other, d),
+      };
+
+  /// The cable from side [d] of a square to the cap of the bulb in it: as in
+  /// a real one, it touches the cap by one side or by the tip underneath. A
+  /// start and then curves, three points each. From above it goes round the
+  /// glass.
+  static List<Offset> _lead(int d, int other, double s) {
+    final k = _hand(d, other).toDouble();
+    return [
+      for (final (x, y) in switch (d) {
+        0 => [
+            (0.0, -.5), (0.0, -.36), (.35, -.42), (.35, -.1), //
+            (.35, .1), (.33, .22), (.085, .22)
+          ],
+        2 => [(0.0, .5), (0.0, .43), (0.0, .37), (0.0, .3)],
+        _ => [(.5, 0.0), (.3, 0.0), (.34, .22), (.085, .22)],
+      })
+        Offset(x * k * s, y * s)
+    ];
+  }
+
+  static void _curves(Path path, List<Offset> q) {
+    for (var i = 1; i + 2 < q.length; i += 3) {
+      path.cubicTo(q[i].dx, q[i].dy, q[i + 1].dx, q[i + 1].dy, q[i + 2].dx,
+          q[i + 2].dy);
+    }
+  }
+
+  /// The whole way through a bulb, from side [a] to side [b]: into the cap,
+  /// up one post, along the filament, down the other post and out again.
+  static Path _throughBulb(int a, int b, double s) {
+    final into = _lead(a, b, s), out = _lead(b, a, s);
+    final k = _hand(a, b) * s;
+    final path = Path()..moveTo(into.first.dx, into.first.dy);
+    _curves(path, into);
+    for (final (x, y) in const [
+      (.035, .2), (.035, .1), (.1, -.06), (.066, -.13), (.033, -.05), //
+      (0.0, -.13),
+      (-.033, -.05), (-.066, -.13), (-.1, -.06), (-.035, .1), (-.035, .2),
+    ]) {
+      path.lineTo(x * k, y * s);
+    }
+    path.lineTo(out.last.dx, out.last.dy);
+    _curves(path, out.reversed.toList());
+    return path;
+  }
+
   static const _cold = Color(0xFF1F4E79);
   static const _hot = Color(0xFFFFC21A);
   static const _plusRed = Color(0xFFE0523A), _minusBlue = Color(0xFF4FA3F0);
@@ -768,7 +822,10 @@ class WiresMini extends MiniGame {
       for (final a in sides)
         if (cell.flow[a] < -_some)
           for (final b in sides)
-            if (cell.flow[b] > _some) _run(a, b, s, corner: sides.length == 3)
+            if (cell.flow[b] > _some)
+              cell.part == Part.bulb
+                  ? _throughBulb(a, b, s)
+                  : _run(a, b, s, corner: sides.length == 3)
     ];
     for (final path in runs) {
       c.drawPath(
@@ -856,59 +913,88 @@ class WiresMini extends MiniGame {
     c.drawLine(minus - across, minus + across, sign);
   }
 
-  void _drawBulb(Canvas c, Cell cell, double side) {
-    // A little smaller than its square, to see the cable come and go.
-    final s = side * .86;
+  /// The colour of the light of a bulb. When the board is done they run
+  /// through all of them.
+  Color _lightOf(Cell cell) =>
+      _lights[(cell.colour + (_end > 0 ? ((_look - _end) * 4).floor() : 0)) %
+          _lights.length];
+
+  /// The light a bulb gives, under the cables so that they stay clear.
+  void _drawHalo(Canvas c, Cell cell, double s) {
+    if (!cell.lit) return;
+    final light = _lightOf(cell);
+    final o = Offset(0, -s * .08);
+    final r = s * (.66 + .04 * math.sin(clock * 6));
+    c.drawCircle(
+        o,
+        r,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            light.withAlpha(210),
+            light.withAlpha(90),
+            light.withAlpha(0)
+          ], stops: const [
+            .25,
+            .6,
+            1
+          ]).createShader(Rect.fromCircle(center: o, radius: r)));
+  }
+
+  /// A bulb, with the two cables joined to its cap and the filament that
+  /// joins them inside: one more piece of the circuit.
+  void _drawBulb(Canvas c, Cell cell, double s) {
     final lit = cell.lit;
-    // When the board is done they run through the colours.
-    final n = cell.colour + (_end > 0 ? ((_look - _end) * 4).floor() : 0);
-    final light = _lights[n % _lights.length];
-    final o = Offset(0, -s * .1);
-    if (lit) {
-      final r = s * (.72 + .04 * math.sin(clock * 6));
-      c.drawCircle(
-          o,
-          r,
-          Paint()
-            ..shader = RadialGradient(colors: [
-              light.withAlpha(210),
-              light.withAlpha(90),
-              light.withAlpha(0)
-            ], stops: const [
-              .25,
-              .6,
-              1
-            ]).createShader(Rect.fromCircle(center: o, radius: r)));
-    }
+    final sides = _sides(cell.mask);
+    // From where the current comes in to where it goes out.
+    final back = cell.flow[sides.first] > 0;
+    final a = back ? sides.last : sides.first;
+    final b = back ? sides.first : sides.last;
+    final way = _throughBulb(a, b, s);
     final glass = Path()
-      ..moveTo(-s * .09, s * .16)
-      ..cubicTo(-s * .1, s * .05, -s * .24, s * .02, -s * .24, -s * .13)
-      ..arcToPoint(Offset(s * .24, -s * .13), radius: Radius.circular(s * .24))
-      ..cubicTo(s * .24, s * .02, s * .1, s * .05, s * .09, s * .16)
+      ..moveTo(-s * .075, s * .14)
+      ..cubicTo(-s * .08, s * .06, -s * .2, s * .03, -s * .2, -s * .08)
+      ..arcToPoint(Offset(s * .2, -s * .08), radius: Radius.circular(s * .2))
+      ..cubicTo(s * .2, s * .03, s * .08, s * .06, s * .075, s * .14)
       ..close();
-    c.drawPath(glass, _p(lit ? light : const Color(0xFFE4E6E6)));
-    if (lit) c.drawCircle(o, s * .12, _p(const Color(0xBBFFFFFF)));
+    c.drawPath(glass, _p(lit ? _lightOf(cell) : const Color(0xFFE4E6E6)));
+    c.save();
+    c.clipPath(glass);
+    if (lit) {
+      c.drawCircle(Offset(0, -s * .09), s * .14, _p(const Color(0x99FFFFFF)));
+    }
+    c.drawPath(way, _s(Vint.ink, s * .045));
     c.drawPath(
-        Path()
-          ..moveTo(-s * .05, s * .14)
-          ..lineTo(-s * .09, -s * .08)
-          ..lineTo(-s * .03, -s * .02)
-          ..lineTo(0, -s * .09)
-          ..lineTo(s * .03, -s * .02)
-          ..lineTo(s * .09, -s * .08)
-          ..lineTo(s * .05, s * .14),
-        _s(lit ? Vint.red : const Color(0xFF9A9A96), 2));
+        way,
+        _s(Color.lerp(const Color(0xFFB4B4AE), const Color(0xFFFF7A1F),
+            cell.fill)!, s * .024));
+    if (cell.fill > 0) {
+      // The same sparks as in the cables, on their way through.
+      for (final m in way.computeMetrics()) {
+        for (var n = 0; n < 3; n++) {
+          final f = (n / 3 + clock * 1.1) % 1;
+          final at = m.getTangentForOffset(m.length * f)!.position;
+          c.drawCircle(at, s * .04, _p(Colors.white));
+          c.drawCircle(at, s * .04, _s(Vint.ink, 1.5));
+        }
+      }
+    }
+    c.restore();
     c.drawPath(glass, _s(Vint.ink, 2.5));
-    c.drawArc(Rect.fromCircle(center: Offset(0, -s * .13), radius: s * .17),
+    c.drawArc(Rect.fromCircle(center: Offset(0, -s * .08), radius: s * .15),
         math.pi * 1.05, .9, false, _s(const Color(0xCCFFFFFF), 3));
     final cap = RRect.fromRectAndRadius(
-        Rect.fromLTRB(-s * .1, s * .16, s * .1, s * .32),
+        Rect.fromLTRB(-s * .085, s * .13, s * .085, s * .3),
         Radius.circular(s * .03));
     c.drawRRect(cap, _p(const Color(0xFF7D94A8)));
     c.drawRRect(cap, _s(Vint.ink, 2.5));
-    for (final y in const [.21, .265]) {
-      c.drawLine(Offset(-s * .1, s * y), Offset(s * .1, s * (y - .015)),
+    for (final y in const [.19, .25]) {
+      c.drawLine(Offset(-s * .085, s * y), Offset(s * .085, s * (y - .015)),
           _s(Vint.ink, 1.6));
+    }
+    // The brass contacts, where each cable is joined to the cap.
+    for (final q in [_lead(a, b, s).last, _lead(b, a, s).last]) {
+      c.drawCircle(q, s * .05, _p(const Color(0xFFF0C552)));
+      c.drawCircle(q, s * .05, _s(Vint.ink, 2));
     }
   }
 
@@ -1023,6 +1109,15 @@ class WiresMini extends MiniGame {
       _drawWire(c, cell, s);
     } else if (cell.part == Part.toggle) {
       _drawToggle(c, cell, s);
+    } else if (cell.part == Part.bulb) {
+      // Two cables, not one that goes by behind it.
+      final [a, b] = _sides(cell.mask);
+      for (final q in [_lead(a, b, s), _lead(b, a, s)]) {
+        final path = Path()..moveTo(q.first.dx, q.first.dy);
+        _curves(path, q);
+        c.drawPath(path, _s(Vint.ink, s * .155, StrokeCap.butt));
+        c.drawPath(path, _s(_copper(cell), s * .11, StrokeCap.butt));
+      }
     } else {
       final cable = _cable(cell.mask, s).single;
       c.drawPath(cable, _s(Vint.ink, s * .155, StrokeCap.butt));
@@ -1049,6 +1144,9 @@ class WiresMini extends MiniGame {
     }
 
     each((i) => _drawTile(c, i, s));
+    each((i) {
+      if (cells[i].part == Part.bulb) _drawHalo(c, cells[i], s);
+    });
     each((i) => _drawCurrent(c, i, s));
     if (_end <= 0) each((i) => _drawGaps(c, i, s));
     each((i) {
