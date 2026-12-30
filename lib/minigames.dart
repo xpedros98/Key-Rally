@@ -1580,35 +1580,15 @@ class JumpMini extends MiniGame {
   }
 }
 
-/// What comes down the lanes of [DodgeMini].
-enum Falls { fire, water, straw }
-
-/// A bale of straw put across a lane. It stops the fire that comes down
-/// and burns: it loses a little every second, twice as fast with two
-/// flames on it, until there is none left.
-class Bale {
-  Bale(this.placed);
-
-  /// Seconds of burning it can take, with a single flame.
-  static const whole = 4.0;
-  final double placed;
-  double life = whole;
-
-  /// The fires it has stopped that are still burning. Each needs its own
-  /// water to go out.
-  int flames = 0;
-}
-
 /// 6. Balls of fire come down the lanes: keep out of their way, pick up
-/// the water, and put them out with the water pistol; or close a lane
-/// with a bale of straw.
+/// the water, and put them out with the water pistol.
 class DodgeMini extends MiniGame {
   DodgeMini(super.seed, super.ctx);
 
   static const lanes = 5, _meY = 372.0;
   int lane = 2;
   double _x = 2; // where the rider is drawn, catching up with [lane]
-  final things = <({int lane, double y, Falls what})>[];
+  final things = <({int lane, double y, bool star})>[];
   double _wait = .6, hurt = 0, _points = 0;
 
   /// Jets of water flying up their lane, and the fires they have put out.
@@ -1617,45 +1597,10 @@ class DodgeMini extends MiniGame {
   double _reload = 0;
   static const _arrowSpeed = 760.0;
 
-  /// Shots of water in the pistol: one to start with, and one more for
+  /// Shots of water in the pistol: three to start with, and one more for
   /// every refill picked up, up to five. So the water has to be gone for.
-  int quiver = 1;
+  int quiver = 3;
   double _got = -9; // when the last one came
-
-  /// Bales picked up and not used yet, and the ones across the lanes.
-  int straw = 0;
-  static const mostStraw = 2, _baleY = 214.0;
-  final bales = <int, Bale>{};
-  double _gotStraw = -9;
-  int _dry = 0; // things since the last water
-
-  /// What comes down next: more water than fire to begin with, and never
-  /// long without any.
-  Falls _next() {
-    final n = rnd.nextInt(100);
-    final what = things.isEmpty && clock < 2 || _dry >= 3 || n < 44
-        ? Falls.water
-        : n < 58
-            ? Falls.straw
-            : Falls.fire;
-    _dry = what == Falls.water ? 0 : _dry + 1;
-    return what;
-  }
-
-  /// Water on a bale that burns: one flame less.
-  void _wet(int lane, Bale b) {
-    b.flames--;
-    booms.add((lane: lane, y: _baleY, t: clock));
-  }
-
-  void _burn(double dt) {
-    bales.removeWhere((lane, b) {
-      b.life -= b.flames * dt;
-      if (b.life > 0) return false;
-      booms.add((lane: lane, y: _baleY, t: clock));
-      return true;
-    });
-  }
 
   @override
   void update(double dt) {
@@ -1663,31 +1608,14 @@ class DodgeMini extends MiniGame {
     hurt = math.max(0, hurt - dt);
     _reload = math.max(0, _reload - dt);
     booms.removeWhere((b) => clock - b.t > .6);
-    _burn(dt);
     for (var i = arrows.length - 1; i >= 0; i--) {
       final a = arrows[i];
       final y = a.y - _arrowSpeed * dt;
       // The first fire in its lane that it reaches goes out in steam;
       // refills let it through.
       final hit = things.indexWhere(
-          (t) =>
-              t.what == Falls.fire &&
-              t.lane == a.lane &&
-              t.y > y - 24 &&
-              t.y < a.y + 24);
-      final bale = bales[a.lane];
-      if (hit < 0 &&
-          bale != null &&
-          bale.flames > 0 &&
-          y < _baleY + 24 &&
-          a.y > _baleY - 24) {
-        // A bale on fire: the water saves what is left of it. One that is
-        // not burning lets the water by.
-        _wet(a.lane, bale);
-        arrows.removeAt(i);
-        _points += 5;
-        add(5);
-      } else if (hit >= 0) {
+          (t) => !t.star && t.lane == a.lane && t.y > y - 24 && t.y < a.y + 24);
+      if (hit >= 0) {
         booms.add((lane: a.lane, y: things[hit].y, t: clock));
         things.removeAt(hit);
         arrows.removeAt(i);
@@ -1702,41 +1630,21 @@ class DodgeMini extends MiniGame {
     _points += 3 * dt;
     _wait -= dt;
     if (_wait <= 0) {
-      _wait = math.max(.26, .54 - clock * .0025);
-      things.add((lane: rnd.nextInt(lanes), y: -30.0, what: _next()));
+      _wait = math.max(.28, .62 - clock * .0025);
+      things
+          .add((lane: rnd.nextInt(lanes), y: -30.0, star: rnd.nextInt(10) < 4));
     }
     final v = math.min(430.0, 190 + clock * 1.8) * (ctx.older ? 1.3 : 1);
     for (var i = things.length - 1; i >= 0; i--) {
       final t = things[i];
       final y = t.y + v * dt;
-      final bale = bales[t.lane];
-      if (bale != null && t.y < _baleY - 30 && y >= _baleY - 30) {
-        if (t.what == Falls.fire) {
-          // It stops there and the straw catches fire.
-          bale.flames++;
-          things.removeAt(i);
-          _points += 5;
-          add(5);
-          continue;
-        }
-        if (t.what == Falls.water && bale.flames > 0) {
-          _wet(t.lane, bale); // and the drop is spent
-          things.removeAt(i);
-          continue;
-        }
-      }
       if (t.lane == lane && y > _meY - 62 && y < _meY + 6) {
         things.removeAt(i);
-        if (t.what == Falls.water) {
+        if (t.star) {
           if (quiver < 5) _got = clock;
           quiver = math.min(5, quiver + 1);
-          _points += 10;
-          add(10);
-        } else if (t.what == Falls.straw) {
-          if (straw < mostStraw) _gotStraw = clock;
-          straw = math.min(mostStraw, straw + 1);
-          _points += 5;
-          add(5);
+          _points += 15;
+          add(15);
         } else {
           _points = math.max(0, _points - 30);
           hurt = .5;
@@ -1745,7 +1653,7 @@ class DodgeMini extends MiniGame {
       } else if (y > MiniGame.high + 30) {
         things.removeAt(i);
       } else {
-        things[i] = (lane: t.lane, y: y, what: t.what);
+        things[i] = (lane: t.lane, y: y, star: t.star);
       }
     }
     score = _points.round();
@@ -1761,11 +1669,6 @@ class DodgeMini extends MiniGame {
       arrows.add((lane: lane, y: _meY - 40));
       _reload = .3;
     }
-    if (k == 'up' && straw > 0 && !bales.containsKey(lane)) {
-      // Across the lane, up ahead.
-      straw--;
-      bales[lane] = Bale(clock);
-    }
   }
 
   @override
@@ -1774,27 +1677,16 @@ class DodgeMini extends MiniGame {
     final lw = math.min(120.0, (w - 40) / lanes);
     final x0 = (w - lw * lanes) / 2;
     double mid(num l) => x0 + (l + .5) * lw;
-    farmNight(c, w, x0, clock);
-    farmLanes(c, x0, lw, lanes, clock * 60);
+    wovenLanes(c, x0, lw, lanes, clock * 60);
     for (final t in things) {
       final at = Offset(mid(t.lane), t.y);
-      switch (t.what) {
-        case Falls.water:
-          _refill(c, at, 1);
-        case Falls.straw:
-          _straw(c, at, 1);
-        case Falls.fire:
-          _fire(c, at, t.lane * 1.7);
-      }
+      t.star ? _refill(c, at, 1) : _fire(c, at, t.lane * 1.7);
     }
-    bales.forEach((l, b) => _barrier(c, Offset(mid(l), _baleY), lw, l, b));
     // Where a shot from here would go: a dotted line up the lane, as far
     // as the first fire, which wears a target when there is water.
-    final ahead = [
-      for (final t in things)
-        if (t.what == Falls.fire && t.lane == lane && t.y < _meY - 40) t.y,
-      if ((bales[lane]?.flames ?? 0) > 0) _baleY,
-    ].fold<double?>(null, (y, t) => y == null || t > y ? t : y);
+    final ahead = things
+        .where((t) => !t.star && t.lane == lane && t.y < _meY - 40)
+        .fold<double?>(null, (y, t) => y == null || t.y > y ? t.y : y);
     if (quiver > 0) {
       final aim = Paint()
         ..color = const Color(0xFF2F8FD8).withAlpha(170)
@@ -1865,135 +1757,9 @@ class DodgeMini extends MiniGame {
     if (hurt > 0) c.rotate(math.sin(clock * 40) * .15);
     drawRider(c, ctx.look, 0, 0, .52, clock * 6, clock,
         hurt > 0 ? RideMood.skid : RideMood.normal,
-        style: CharStyle.classic);
+        style: CharStyle.inca);
     c.restore();
     _quiver(c, w, x0);
-    _barn(c, w, x0);
-  }
-
-  /// A bale of straw [k] times its size, tied with two strings, with only
-  /// [left] of it still there.
-  void _straw(Canvas c, Offset at, double k,
-      {double left = 1, bool faint = false}) {
-    final all = Rect.fromCenter(center: at, width: 62 * k, height: 40 * k);
-    final r = Rect.fromLTRB(
-        all.left, all.bottom - all.height * left, all.right, all.bottom);
-    final box = RRect.fromRectAndRadius(r, Radius.circular(7 * k));
-    if (faint) {
-      c.drawRRect(box, Paint()..color = const Color(0x33503C28));
-      return;
-    }
-    Paint line(Color colour, double wide) => Paint()
-      ..color = colour
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = wide * k
-      ..strokeCap = StrokeCap.round;
-    // It goes black as it burns.
-    final char = (1 - left) * .6;
-    c.drawRRect(
-        box,
-        Paint()
-          ..color = Color.lerp(
-              const Color(0xFFE9BE4B), const Color(0xFF4A3018), char)!);
-    c.save();
-    c.clipRRect(box);
-    for (var i = 0; i < 14; i++) {
-      final x = all.left + (i * 23 % 62) * k, y = all.top + (i * 17 % 40) * k;
-      c.drawLine(
-          Offset(x, y),
-          Offset(x + 13 * k, y + (i.isEven ? 3 : -3) * k),
-          line(i % 3 == 0 ? const Color(0xFFB98524) : const Color(0xFFF8DF8C),
-              2));
-    }
-    for (final f in const [.28, .72]) {
-      final x = all.left + all.width * f;
-      c.drawLine(
-          Offset(x, all.top), Offset(x, all.bottom), line(Vint.red, 3.5));
-    }
-    c.restore();
-    c.drawRRect(box, line(const Color(0xFF3A2A1A), 3));
-    // Loose ends at the sides.
-    for (final (dx, dy) in const [(-1, .3), (-1, .7), (1, .4), (1, .8)]) {
-      final p = Offset(at.dx + dx * all.width / 2, r.top + r.height * dy);
-      c.drawLine(
-          p, p + Offset(dx * 7.0 * k, -3 * k), line(const Color(0xFFB98524), 2.5));
-    }
-  }
-
-  /// A bale across lane [l], with its flames and what is left of its life.
-  void _barrier(Canvas c, Offset at, double lw, int l, Bale b) {
-    final left = (b.life / Bale.whole).clamp(0.0, 1.0);
-    final k = math.min(1.35, (lw - 16) / 62);
-    // It drops into place.
-    final fall = math.max(0.0, 1 - (clock - b.placed) * 5);
-    _straw(c, at - Offset(0, fall * 40), k, left: .35 + .65 * left);
-    for (var i = 0; i < math.min(3, b.flames); i++) {
-      final dx = (i - (math.min(3, b.flames) - 1) / 2) * 24;
-      _fire(c, at + Offset(dx, 2), l * 1.7 + i * 2.3);
-    }
-    final bar = Rect.fromCenter(
-        center: at + Offset(0, 20 * k + 13), width: lw * .66, height: 10);
-    c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(5)),
-        Paint()..color = const Color(0xFF3A2A1A));
-    final full = bar.deflate(2);
-    c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(full.left, full.top, full.width * left, full.height),
-            const Radius.circular(3)),
-        Paint()
-          ..color = left > .5
-              ? const Color(0xFF58B14C)
-              : left > .25
-                  ? const Color(0xFFF2B01E)
-                  : const Color(0xFFD9412F));
-  }
-
-  /// The bales in store, up the right edge, and the key that puts one
-  /// across the lane.
-  void _barn(Canvas c, double w, double room) {
-    final wide = (room - 12).clamp(64.0, 104.0);
-    const tall = 178.0;
-    final box =
-        Rect.fromLTWH(w - 6 - wide, (MiniGame.high - tall) / 2, wide, tall);
-    final k = wide / 104;
-    final edge = RRect.fromRectAndRadius(box, const Radius.circular(16));
-    c.drawRRect(edge, Paint()..color = const Color(0xF2FFF6E0));
-    c.drawRRect(
-        edge,
-        Paint()
-          ..color = const Color(0xFF3A2A1A)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4);
-    for (var i = 0; i < mostStraw; i++) {
-      final hop =
-          i == straw - 1 ? math.max(0.0, 1 - (clock - _gotStraw) * 3) : 0.0;
-      _straw(c, Offset(box.center.dx, box.bottom - 86 - i * 52 - hop * 10),
-          .95 * k,
-          faint: i >= straw);
-    }
-    final key = Rect.fromCenter(
-        center: Offset(box.center.dx, box.bottom - 34),
-        width: 48 * k,
-        height: 40);
-    c.drawRRect(RRect.fromRectAndRadius(key, const Radius.circular(9)),
-        Paint()..color = Color(straw > 0 ? 0xFF3A2A1A : 0x553A2A1A));
-    c.drawRRect(
-        RRect.fromRectAndRadius(
-            key.translate(0, -4).deflate(2), const Radius.circular(8)),
-        Paint()..color = const Color(0xFFFFFAEE));
-    // Drawn, so that it does not depend on the letters having an arrow.
-    final up = key.center - const Offset(0, 4);
-    c.drawPath(
-        Path()
-          ..moveTo(up.dx, up.dy - 11)
-          ..lineTo(up.dx + 10, up.dy + 1)
-          ..lineTo(up.dx + 4, up.dy + 1)
-          ..lineTo(up.dx + 4, up.dy + 11)
-          ..lineTo(up.dx - 4, up.dy + 11)
-          ..lineTo(up.dx - 4, up.dy + 1)
-          ..lineTo(up.dx - 10, up.dy + 1)
-          ..close(),
-        Paint()..color = Color(straw > 0 ? 0xFF3A2A1A : 0x553A2A1A));
   }
 
   /// A ball of fire coming down: flames that lick upwards behind it.
@@ -2023,34 +1789,6 @@ class DodgeMini extends MiniGame {
             ..close(),
           Paint()..color = colour);
     }
-    // An imp of a flame: two little horns and a naughty smile.
-    final ink = Paint()..color = const Color(0xFF3A1226);
-    for (final d in const [-1.0, 1.0]) {
-      c.drawPath(
-          Path()
-            ..moveTo(at.dx + d * 23, at.dy - 2)
-            ..quadraticBezierTo(
-                at.dx + d * 32, at.dy - 8, at.dx + d * 29, at.dy - 20)
-            ..quadraticBezierTo(
-                at.dx + d * 22, at.dy - 15, at.dx + d * 16, at.dy - 16)
-            ..close(),
-          ink);
-      c.drawOval(
-          Rect.fromCenter(
-              center: at + Offset(d * 8, -2), width: 9, height: 11),
-          Paint()..color = Colors.white);
-      c.drawCircle(at + Offset(d * 7, 0), 3, ink);
-    }
-    c.drawArc(
-        Rect.fromCenter(center: at + const Offset(0, 8), width: 18, height: 12),
-        .2,
-        math.pi - .4,
-        false,
-        Paint()
-          ..color = ink.color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6
-          ..strokeCap = StrokeCap.round);
   }
 
   /// A refill of water: a big drop with its light.
