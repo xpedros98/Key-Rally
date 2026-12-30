@@ -127,12 +127,12 @@ void main() {
                   )
                 ]));
     g.tick(.05);
-    expect(g.ghosts['a'], 40);
+    expect(g.ghosts.of('a')!.ahead, 40);
     ahead = -20;
     for (var i = 0; i < 200; i++) {
       g.tick(.05);
     }
-    expect(g.ghosts['a'], closeTo(-20, 1));
+    expect(g.ghosts.of('a')!.ahead, closeTo(-20, 1));
     final rec = ui.PictureRecorder();
     g.paint(Canvas(rec), const Size(900, 450)); // and they can be drawn
     rec.endRecording();

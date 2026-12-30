@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'ghosts.dart';
 import 'minigames.dart';
 import 'painter.dart';
 
@@ -53,6 +54,16 @@ class Wave {
   bool passed = false;
 }
 
+/// The lane of one of the others: where it is, where it goes, and the last
+/// one its player told.
+class _Pod {
+  _Pod(this.told)
+      : lane = told.toDouble(),
+        to = told;
+  int told, to;
+  double lane;
+}
+
 class TunnelMini extends MiniGame {
   TunnelMini(super.seed, super.ctx);
 
@@ -83,9 +94,10 @@ class TunnelMini extends MiniGame {
   @override
   int? get show => lane % ring;
 
-  List<Rival> _rivals = const [];
-  final _ghosts = <String, ({double ahead, double lane})>{};
-  double _asked = 9;
+  /// The others, and the lane each is drawn in: where they said they were,
+  /// and out of the way of what comes.
+  final ghosts = Ghosts();
+  final _pods = <String, _Pod>{};
 
   // ---- what comes
 
@@ -188,22 +200,34 @@ class TunnelMini extends MiniGame {
     rows.removeWhere((r) => r.at < gone - _me);
     score = _points.round();
 
-    _asked += dt;
-    if (_asked >= .3) {
-      _asked = 0;
-      _rivals = ctx.rivals?.call() ?? const [];
-      _ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
-    }
-    for (final r in _rivals) {
-      final to = (r.show ?? 0).toDouble();
-      final was = _ghosts[r.id] ?? (ahead: r.ahead.toDouble(), lane: to);
+    ghosts.tick(dt, ctx.rivals, fits: (r) => r.show != null);
+    _pods.removeWhere((id, _) => ghosts.of(id) == null);
+    for (final g in ghosts.all) {
+      final said = (g.who.show ?? 0) % ring;
+      final pod = _pods.putIfAbsent(g.who.id, () => _Pod(said));
+      if (said != pod.told) pod.told = pod.to = said;
+      _steer(pod, gone + _ghostAt(g) - _me, v);
       // The short way round.
-      final d = (to - was.lane + ring / 2) % ring - ring / 2;
-      final k = math.min(1.0, dt * 3);
-      _ghosts[r.id] = (
-        ahead: was.ahead + (r.ahead - was.ahead) * k,
-        lane: was.lane + d * k
-      );
+      final d = (pod.to - pod.lane + ring / 2) % ring - ring / 2;
+      pod.lane += d * math.min(1, dt * 8);
+    }
+  }
+
+  /// What is heard of the others is a couple of seconds old: a pod at [at]
+  /// goes round the next thing in its way, as its player will have done.
+  void _steer(_Pod pod, double at, double v) {
+    for (final r in rows) {
+      if (r.at < at - .5) continue;
+      if (r.at > at + v * .45) return;
+      for (var d = 0; d <= ring ~/ 2; d++) {
+        for (final way in const [1, -1]) {
+          final l = (pod.to + way * d) % ring;
+          if (r.hazards.any((h) => _into(l.toDouble(), h) > -.2)) continue;
+          pod.to = l;
+          return;
+        }
+      }
+      return;
     }
   }
 
@@ -427,13 +451,13 @@ class TunnelMini extends MiniGame {
   }
 
   /// A pod with its rider's face, standing on lane [l] with its head to the
-  /// middle of the tunnel.
+  /// middle of the tunnel. A [ghost] is only that much there, from 0 to 1.
   void _drawPod(Canvas c, Look look, double l, double z,
-      {bool ghost = false, double lean = 0}) {
+      {double? ghost, double lean = 0}) {
     final at = _point(z, l, _wall * .8), k = _size(z);
-    if (ghost) {
+    if (ghost != null) {
       c.saveLayer(Rect.fromCircle(center: at, radius: 90 * k),
-          _p(Colors.white.withAlpha(z < _me ? 85 : (165 * _light(z)).round())));
+          _p(Colors.white.withAlpha((150 * ghost).round())));
     } else {
       c.save();
     }
@@ -479,27 +503,31 @@ class TunnelMini extends MiniGame {
     c.restore();
   }
 
-  /// Where a rival [ahead] points in front is drawn: always in sight, next
-  /// to the pod when level, further down the tunnel the more points they
-  /// have, and nearer than the pod when they are behind.
-  static double _ghostAt(double ahead) => ahead >= 0
-      ? _me + 1.5 + 21 * (1 - math.exp(-ahead / 45))
-      : _me + 1.5 - 3 * (1 - math.exp(ahead / 45));
+  /// How far down the tunnel one of the others is drawn: always near the
+  /// pod, just past it when level, a little further with more points.
+  static double _ghostAt(Ghost g) =>
+      _me + 1.6 + g.slot * .25 + g.gap(6, 2.4, 60);
 
-  /// The nearest few in points: more would hide what comes.
-  List<Rival> _seen() {
-    double off(Rival r) => (_ghosts[r.id]?.ahead ?? 9999).abs();
-    return ([..._rivals]..sort((a, b) => off(a).compareTo(off(b))))
-        .take(8)
-        .toList();
-  }
-
-  void _drawGhost(Canvas c, Rival r, double l, double z) {
-    _drawPod(c, r.look, l, z, ghost: true);
+  void _drawGhost(Canvas c, Ghost g) {
+    final z = _ghostAt(g), pod = _pods[g.who.id];
+    if (pod == null) return;
+    // A little to one side, always the same one, so two in a lane show.
+    final l = pod.lane + const [-.16, .16, -.05, .05][g.slot];
+    // Fainter in the lane of this player, where they need to see ahead.
+    final d = ((l - turned + ring / 2) % ring - ring / 2).abs();
+    final clear = .35 + .65 * ((d - .3) / .7).clamp(0.0, 1.0);
+    final there = g.seen * clear;
+    _drawPod(c, g.who.look, l, z, ghost: there);
     // The name, upright, on the side of the middle of the tunnel.
-    label(c, r.name, _point(z, l, _wall * .8 - 66),
-        (15 * _size(z)).clamp(11.0, 16.0), Colors.white.withAlpha(220),
-        font: 'Rubik', weight: FontWeight.w800, maxWidth: 110);
+    label(
+        c,
+        g.who.name,
+        _point(z, l, _wall * .8 - 66),
+        (16 * _size(z)).clamp(11.0, 16.0),
+        Colors.white.withAlpha((220 * there).round()),
+        font: 'Rubik',
+        weight: FontWeight.w800,
+        maxWidth: 110);
   }
 
   /// For the first seconds: two arrows round the tunnel, one each way.
@@ -542,12 +570,7 @@ class TunnelMini extends MiniGame {
               }
             }
           ),
-      for (final r in _seen())
-        if (_ghosts[r.id] case final g?)
-          (
-            _ghostAt(g.ahead),
-            () => _drawGhost(c, r, g.lane, _ghostAt(g.ahead))
-          ),
+      for (final g in ghosts.all) (_ghostAt(g), () => _drawGhost(c, g)),
       (
         _me,
         () {

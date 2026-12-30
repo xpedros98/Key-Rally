@@ -10,6 +10,7 @@ import 'minigames.dart';
 import 'minigames_extra.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
+import 'minigames_tunnel.dart';
 import 'minigames_wall.dart';
 import 'party.dart';
 
@@ -24,7 +25,7 @@ bool playedTogether(String game) =>
 /// ones that need four in the room, and none for those played alone.
 int cpuCount(String game) => playedTogether(game)
     ? math.max(cpuLooks.length, (minPlayers[game] ?? 0) - 1)
-    : game == 'jump' || game == 'tower'
+    : const {'jump', 'tower', 'tunnel', 'maze'}.contains(game)
         ? cpuLooks.length // the ghosts that ride along
         : 0;
 
@@ -130,6 +131,10 @@ void cpuPlay(PartyClient p, math.Random r) {
     cpuTower(m.inner, r);
   } else if (m is TowerMini) {
     cpuTower(m, r);
+  } else if (m is TunnelMini) {
+    if (r.nextDouble() < .3) cpuTunnel(m);
+  } else if (m is MazeMini) {
+    if (r.nextDouble() < .07) cpuMaze(m, r);
   } else if (m is WallMini) {
     // Towards the column where the brick falls deepest, then down.
     if (m.piece.isEmpty || r.nextDouble() > .22) return;
@@ -177,6 +182,39 @@ void cpuTower(TowerMini m, math.Random r) {
   if (m.floors.isEmpty) return;
   if ((m.x - m.floors.last.x).abs() < 9 && r.nextDouble() < .5) m.key(' ');
   if (r.nextDouble() < .004) m.key(' ');
+}
+
+/// The tunnel: the short way to the nearest lane that the next row leaves
+/// free.
+void cpuTunnel(TunnelMini m) {
+  final next = m.rows.where((x) => !x.passed).firstOrNull;
+  if (next == null || next.at - m.gone > m.speed * .9) return;
+  final shut = {for (final h in next.hazards) ...h.lanes};
+  for (var d = 0; d <= ring ~/ 2; d++) {
+    for (final way in const [1, -1]) {
+      if (shut.contains((m.lane + d * way) % ring)) continue;
+      if (d > 0) m.key(way > 0 ? 'right' : 'left');
+      return;
+    }
+  }
+}
+
+/// The maze: along the good way, and now and then a wrong turn.
+void cpuMaze(MazeMini m, math.Random r) {
+  const ways = ['up', 'left', 'down', 'right'];
+  final i = m.route.indexOf(m.at);
+  if (i < 0 || i + 1 >= m.route.length || r.nextDouble() < .15) {
+    m.key(ways[r.nextInt(4)]);
+    return;
+  }
+  final step = m.route[i + 1] - m.at;
+  m.key(step == 1
+      ? 'right'
+      : step == -1
+          ? 'left'
+          : step > 0
+              ? 'down'
+              : 'up');
 }
 
 /// The log jump: over the logs and the ponds, under the birds.

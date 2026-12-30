@@ -257,12 +257,13 @@ class _TeamTower extends TowerMini {
 
   @override
   void behind(Canvas c, double w) {
-    // The other team's pagoda, small and to one side, and how tall it is.
+    // The other team's pagoda, small and to one side. The crown says who
+    // is winning; by how much is not told, nor drawn past a few floors.
     final other = 1 - game.team;
     final theirs = game.tower(other).length - 1, ours = floors.length - 1;
     final gx = math.min(w - 70, w * .88);
-    ghostPagoda(c, gx, theirs, null, Vint.teams[other],
-        scale: .5, alpha: 190, count: true);
+    ghostPagoda(c, gx, math.min(theirs, ours + 3), null, Vint.teams[other],
+        scale: .5, alpha: 190);
     if (theirs > ours) _crown(c, Offset(gx, 150));
     if (ours > theirs) _crown(c, Offset(w / 2, 26));
     // Whose hands put the last floors: their faces beside them.
@@ -437,13 +438,15 @@ mixin _Others on GroupMini {
         for (final e in seen.entries) (e.key, e.value.shown),
       ]..sort((a, b) => b.$2.compareTo(a.$2));
 
-  /// Who is ahead: the first few and, if further back, this player.
+  /// This player among those around: two in front and one behind, or
+  /// thereabouts. Only the first three wear their number, so nobody reads
+  /// that they are the twentieth.
   void ranking(Canvas c, double x, double y) {
     final all = order;
     final at = all.indexWhere((e) => e.$1 == me);
+    final from = (at - 2).clamp(0, math.max(0, all.length - 4)).toInt();
     final rows = [
-      for (var i = 0; i < math.min(4, all.length); i++) i,
-      if (at >= 4) at,
+      for (var i = from; i < math.min(from + 4, all.length); i++) i
     ];
     var line = 0;
     for (final i in rows) {
@@ -460,7 +463,7 @@ mixin _Others on GroupMini {
       final tp = TextPainter(
         text: TextSpan(
             text:
-                '${i + 1}. ${name.length > 12 ? '${name.substring(0, 11)}…' : name}',
+                '${i < 3 ? '${i + 1}. ' : ''}${name.length > 12 ? '${name.substring(0, 11)}…' : name}',
             style: const TextStyle(
                 fontFamily: 'Rubik',
                 fontSize: 15,
@@ -1051,6 +1054,10 @@ class _Runner {
   double x = 0, y = 0, vy = 0, fold = 0, spring = CourseMini._tall;
   bool turbo = false, hurt = false;
 
+  /// How much of it is there, from 0 to 1: only the nearest few are shown,
+  /// and they fade in and out.
+  double seen = 0;
+
   /// Longest guess without news of them: then they slow down and wait.
   static const patience = 4.0;
 
@@ -1156,6 +1163,10 @@ class CourseMini extends GroupMini with _Others {
 
   final _runners = <String, _Runner>{};
 
+  /// How far another runner may be and still be seen, in metres. Whoever
+  /// is further ahead is out of sight, not a dot nobody can reach.
+  static const _sight = 34.0;
+
   static const lanes = [-1.6, 0.0, 1.6];
   static const _holeLong = 3.0, _rope = 3.5, _pivot = 4.2;
 
@@ -1199,6 +1210,14 @@ class CourseMini extends GroupMini with _Others {
 
   @override
   void follow(double dt) {
+    double off(_Runner r) => (r.at - dist).abs();
+    final near = (_runners.values.where((r) => off(r) < _sight).toList()
+          ..sort((a, b) => off(a).compareTo(off(b))))
+        .take(5)
+        .toSet();
+    for (final r in _runners.values) {
+      r.seen = (r.seen + (near.contains(r) ? dt : -dt) / .7).clamp(0.0, 1.0);
+    }
     for (final e in _runners.entries) {
       final r = e.value..step(dt, clock, things);
       // In the ranking the stars count too, as in the points.
@@ -1919,7 +1938,9 @@ class CourseMini extends GroupMini with _Others {
     final ghosts = [
       // By metres run, without the stars: beside whatever they are beside.
       for (final e in _runners.entries)
-        if (e.value.at - dist > -3 && e.value.at - dist < 60)
+        if (e.value.seen > 0 &&
+            e.value.at - dist > -3 &&
+            e.value.at - dist < _sight + 10)
           (e.key, e.value.at - dist)
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     var g = 0;
@@ -1935,8 +1956,10 @@ class CourseMini extends GroupMini with _Others {
         final top = o.y > 0 ? o.y + _tall : o.spring;
         final feet = _at(gx, math.max(0, top - o.spring), gz);
         // They fade in far away, and out as they fall behind.
-        final fade = math.min(
-            ((gz + 3) / 1.8).clamp(0.0, 1.0), ((60 - gz) / 12).clamp(0.0, 1.0));
+        // (Quickly: what is behind the player is in front of the picture.)
+        final fade = o.seen *
+            math.min(((gz + 1.8) / 1.8).clamp(0.0, 1.0),
+                ((_sight + 10 - gz) / 12).clamp(0.0, 1.0));
         c.drawOval(
             Rect.fromCenter(
                 center: _at(gx, 0, gz), width: unit * .75, height: unit * .16),
@@ -1951,7 +1974,8 @@ class CourseMini extends GroupMini with _Others {
             alpha: .6 * fade);
         if (gz < 30) {
           label(c, m.name, feet - Offset(0, 1.75 * unit),
-              math.max(10, 20 * _s(gz) + 6), Vint.teams[m.team.clamp(0, 1)],
+              math.max(10, 20 * _s(gz) + 6),
+              Vint.teams[m.team.clamp(0, 1)].withAlpha((255 * fade).round()),
               font: 'Rubik', weight: FontWeight.w800);
         }
       }

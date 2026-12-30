@@ -17,6 +17,7 @@ import 'minigames_smash.dart';
 import 'minigames_tunnel.dart';
 import 'minigames_water.dart';
 import 'minigames_wires.dart';
+import 'ghosts.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
 import 'settings.dart';
@@ -1023,12 +1024,8 @@ class JumpMini extends MiniGame {
   double duck = 0;
   double _landed = 9; // seconds since the wheels last came down
 
-  /// The others, riding along as ghosts: how many points ahead each one
-  /// is, eased so that nobody jumps about between one message and the next.
-  final ghosts = <String, double>{};
-  List<Rival> _rivals = const [];
-  double _asked = 9;
-  static const _ghostStep = 4.0; // pixels for each point of difference
+  /// The others, riding along as ghosts.
+  final ghosts = Ghosts();
 
   /// Off the scooter: which way, and for how long now.
   JumpFall fall = JumpFall.none;
@@ -1208,16 +1205,7 @@ class JumpMini extends MiniGame {
     }
     duck = math.max(0, duck - dt);
     _landed += dt;
-    _asked += dt;
-    if (_asked >= .3) {
-      _asked = 0;
-      _rivals = ctx.rivals?.call() ?? const [];
-      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
-    }
-    for (final r in _rivals) {
-      final was = ghosts[r.id] ?? r.ahead.toDouble();
-      ghosts[r.id] = was + (r.ahead - was) * math.min(1.0, dt * 1.2);
-    }
+    ghosts.tick(dt, ctx.rivals);
     travelled += v * dt;
     _points += v * dt / 25;
 
@@ -1520,18 +1508,12 @@ class JumpMini extends MiniGame {
     }
   }
 
-  /// The others as ghosts on the same path: ahead of the rider if they
-  /// have more points, behind with fewer. Only the nearest few, and whoever
-  /// is far off waits at the edge of the sheet.
+  /// The others as ghosts on the same path, never far: a little ahead of
+  /// the rider if they have more points, a little behind with fewer.
   void _drawGhosts(Canvas c, double w) {
-    if (_rivals.isEmpty) return;
-    double of(Rival r) => ghosts[r.id] ?? 0;
-    final far = [..._rivals]
-      ..sort((a, b) => of(b).abs().compareTo(of(a).abs()));
-    for (final r in far.skip(math.max(0, far.length - 8))) {
-      final gx = (_me + of(r) * _ghostStep)
-          .clamp(40.0, math.max(40.0, w - 50))
-          .toDouble();
+    for (final g in ghosts.all) {
+      // Each a little to one side of where its points put it.
+      final gx = _me + g.gap(120, 60, 60) + const [-34.0, 44, -62, 76][g.slot];
       // They hop over whatever is on the path where they are.
       var lift = 0.0;
       for (final t in things) {
@@ -1547,19 +1529,23 @@ class JumpMini extends MiniGame {
       }
       c.saveLayer(
           Rect.fromLTRB(gx - 64, _floor - lift - 96, gx + 64, _floor + 14),
-          Paint()..color = const Color(0x80FFFFFF));
-      drawRider(c, r.look, gx, _floor - lift, .5, (travelled + gx * 3) / 14,
-          clock, RideMood.normal,
+          Paint()..color = Colors.white.withAlpha((115 * g.seen).round()));
+      drawRider(c, g.who.look, gx, _floor - lift, .5,
+          travelled / 14 + g.slot * 1.7, clock, RideMood.normal,
           style: CharStyle.naive);
       c.restore();
-      label(c, r.name, Offset(gx, _floor - lift - 84), 13,
-          Vint.teams[r.team.clamp(0, 1)],
-          font: 'Rubik', weight: FontWeight.w800, maxWidth: 110);
+      // The names at two heights, so that neighbours can be read.
+      label(
+          c,
+          g.who.name,
+          Offset(gx, _floor - lift - 82 - g.slot ~/ 2 * 15),
+          13,
+          Vint.teams[g.who.team.clamp(0, 1)]
+              .withAlpha((210 * g.seen).round()),
+          font: 'Rubik',
+          weight: FontWeight.w800,
+          maxWidth: 110);
     }
-    // Where this rider is among them all.
-    final place = 1 + _rivals.where((r) => of(r) > 0).length;
-    label(c, '$place / ${_rivals.length + 1}', const Offset(58, 34), 24,
-        Vint.ink);
   }
 
   @override
@@ -1568,10 +1554,11 @@ class JumpMini extends MiniGame {
     // logs and the runners stand out against it.
     paintArt('jump', c, w);
     calmLayer(c, w, () => movingFields(c, w, _floor, travelled));
+    // Behind the logs: they must not hide what there is to jump.
+    _drawGhosts(c, w);
     for (final t in things) {
       if (t.kind != JumpKind.bird && t.kind != JumpKind.star) _thing(c, t);
     }
-    _drawGhosts(c, w);
     final (dx, lift, angle, squash) = _pose;
     final ground = _floor - support;
     c.drawOval(

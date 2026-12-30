@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'ghosts.dart';
 import 'lessons.dart';
 import 'minigames.dart';
 import 'painter.dart';
@@ -862,10 +863,14 @@ class MazeMini extends StyledMini {
   /// The part of the way done, from 0 to 1.
   double get progress => route.length < 2 ? 0 : best / (route.length - 1);
 
-  // The others, as the teacher's page has them: more points, further on.
-  List<Rival> _rivals = const [];
-  final ghosts = <String, double>{};
-  double _asked = 9;
+  /// The others who are in this same maze, and how far along its way each
+  /// is drawn.
+  final ghosts = Ghosts();
+  final _along = <String, double>{};
+
+  /// The furthest in front of this player that they are drawn, as a part
+  /// of the way.
+  static const _lead = .25;
 
   void _new() {
     final size = math.min(4, done ~/ (big ? 1 : 2));
@@ -909,6 +914,7 @@ class MazeMini extends StyledMini {
     // Nobody is walked back to the start: they are here again once they
     // say they are in this maze.
     ghosts.clear();
+    _along.clear();
   }
 
   int? _beside(int cell, int d) {
@@ -937,25 +943,19 @@ class MazeMini extends StyledMini {
       win -= dt;
       if (win <= 0) _new();
     }
-    _asked += dt;
-    if (_asked >= .3) {
-      _asked = 0;
-      _rivals = ctx.rivals?.call() ?? const [];
-      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
-    }
-    for (final r in _rivals) {
-      // Only those in this same maze are here, where they really are;
-      // whoever is in another one is not shown at all.
-      final seen = r.show;
-      if (seen == null || seen ~/ 100 != done) {
-        ghosts.remove(r.id);
-        continue;
-      }
-      final to = (seen % 100) / 99;
-      final was = ghosts[r.id];
-      ghosts[r.id] = was == null || to < was
+    // Only those in this same maze are here; whoever is in another one is
+    // not shown at all.
+    ghosts.tick(dt, ctx.rivals,
+        fits: (r) => win <= 0 && r.show != null && r.show! ~/ 100 == done);
+    _along.removeWhere((id, _) => ghosts.of(id) == null);
+    for (final g in ghosts.all) {
+      if (g.leaving) continue; // it fades away where it was
+      final to = math.min(((g.who.show ?? 0) % 100) / 99, progress + _lead);
+      final was = _along[g.who.id];
+      // Never back: it waits.
+      _along[g.who.id] = was == null
           ? to
-          : was + (to - was) * math.min(1.0, dt * 3);
+          : was + math.max(0.0, to - was) * math.min(1.0, dt * 1.5);
     }
   }
 
@@ -1039,25 +1039,31 @@ class MazeMini extends StyledMini {
     c.drawPath(walls, _line(_wallLight, cell * .11));
     _goldSun(c, Offset((cols - .5) * cell, (rows - .5) * cell),
         cell * (win > 0 ? .5 + math.sin(win * 9).abs() * .25 : .4), clock * .5);
-    // The others, as ghosts on this maze's way: as far along it as their
-    // points say.
-    for (final r in _rivals.take(10)) {
-      if (!ghosts.containsKey(r.id)) continue;
-      final f = (ghosts[r.id] ?? 0) * (route.length - 1);
+    // The others, as ghosts on this maze's way, each a little to one side
+    // of the corridor.
+    for (final g in ghosts.all) {
+      final f = (_along[g.who.id] ?? 0) * (route.length - 1);
       final i = f.floor().clamp(0, route.length - 1);
       final j = math.min(route.length - 1, i + 1);
       Offset mid(int cellAt) =>
           Offset((cellAt % cols + .5) * cell, (cellAt ~/ cols + .5) * cell);
-      final at = Offset.lerp(mid(route[i]), mid(route[j]), f - i)!;
-      final rad = cell * .3;
-      c.saveLayer(Rect.fromCircle(center: at, radius: rad * 1.4),
-          Paint()..color = const Color(0x99FFFFFF));
-      c.drawCircle(at, rad + 2.5, _fill(Vint.teams[r.team.clamp(0, 1)]));
+      final at = Offset.lerp(mid(route[i]), mid(route[j]), f - i)! +
+          const [
+                Offset(-.13, -.13),
+                Offset(.13, .13),
+                Offset(.13, -.13),
+                Offset(-.13, .13)
+              ][g.slot] *
+              cell;
+      final rad = cell * .24;
+      c.saveLayer(Rect.fromCircle(center: at, radius: rad * 1.4 + 4),
+          Paint()..color = Colors.white.withAlpha((140 * g.seen).round()));
+      c.drawCircle(at, rad + 2.5, _fill(Vint.teams[g.who.team.clamp(0, 1)]));
       c.drawCircle(at, rad, _fill(Vint.paperDark));
       c.save();
       c.clipPath(Path()..addOval(Rect.fromCircle(center: at, radius: rad)));
       c.translate(at.dx - rad * 1.2, at.dy - rad);
-      FaceIcon(r.look).paint(c, Size(rad * 2.4, rad * 2));
+      FaceIcon(g.who.look).paint(c, Size(rad * 2.4, rad * 2));
       c.restore();
       c.restore();
     }
@@ -1378,13 +1384,18 @@ class TowerMini extends StyledMini {
   @override
   int? get show => falls % 900 * 1000 + math.min(999, floors.length - 1);
 
-  // The others, when there are any: their pagodas stand faint behind, as
-  // tall as they really are, and they come down when theirs do.
-  List<Rival> _rivals = const [];
-  final ghosts = <String, double>{};
+  // The others, when there are any: their pagodas stand faint behind, and
+  // they come down when theirs do.
+  final ghosts = Ghosts();
+  final _ghostTall = <String, double>{};
   final _ghostFalls = <String, int>{};
   final _ghostFell = <String, ({double at, int lost})>{};
-  double _asked = 9;
+
+  /// The tallest this one has been. The others' are drawn at most [_lead]
+  /// floors over it: company, not something out of reach. (Not over how it
+  /// stands now, or they would shrink when this one falls.)
+  int _record = 0;
+  static const _lead = 3;
 
   double get speed => math.min(big ? 640.0 : 440.0,
       (big ? 330.0 : 210.0) + (floors.length - 1) * (big ? 24 : 12));
@@ -1425,33 +1436,26 @@ class TowerMini extends StyledMini {
     final want = math.max(0, floors.length - _inView) * _floor;
     _climb += (want - _climb) * math.min(1.0, dt * 5);
     chips.removeWhere((f) => clock - f.at > 1);
-    _asked += dt;
-    if (_asked >= .5) {
-      _asked = 0;
-      _rivals = ctx.rivals?.call() ?? const [];
-      ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
-    }
-    for (final r in _rivals) {
-      final seen = r.show;
-      if (seen == null) {
-        // Nothing told yet: their points against this player's, as
-        // floors, about 24 a floor.
-        final to = math.max(0.0, floors.length - 1 + r.ahead / 24);
-        final was = ghosts[r.id] ?? to;
-        ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
-        continue;
-      }
-      final to = (seen % 1000).toDouble(), fell = seen ~/ 1000;
-      var was = ghosts[r.id] ?? to;
-      final before = _ghostFalls[r.id];
-      _ghostFalls[r.id] = fell;
-      if ((before != null && fell != before) || was > to + .5) {
+    _record = math.max(_record, floors.length - 1);
+    // Until they have told how tall theirs is, there is nothing to show.
+    ghosts.tick(dt, ctx.rivals, fits: (r) => r.show != null);
+    _ghostTall.removeWhere((id, _) => ghosts.of(id) == null);
+    _ghostFalls.removeWhere((id, _) => ghosts.of(id) == null);
+    _ghostFell.removeWhere((id, _) => ghosts.of(id) == null);
+    for (final g in ghosts.all) {
+      final id = g.who.id, seen = g.who.show ?? 0;
+      final to = math.min(seen % 1000, _record + _lead).toDouble();
+      final fell = seen ~/ 1000;
+      var was = _ghostTall[id] ?? to;
+      final before = _ghostFalls[id];
+      _ghostFalls[id] = fell;
+      if (before != null && fell != before) {
         // It came down: what stood there falls, and it starts again.
-        _ghostFell[r.id] = (at: clock, lost: was.round());
+        _ghostFell[id] = (at: clock, lost: was.floor());
         was = 0;
       }
       // Up floor by floor, as they are built, not in one jump.
-      ghosts[r.id] = math.min(to, was + dt * 4);
+      _ghostTall[id] = math.min(to, was + dt * 2.5);
     }
     _ghostFell.removeWhere((_, f) => clock - f.at > 1.2);
   }
@@ -1459,13 +1463,11 @@ class TowerMini extends StyledMini {
   /// Painted behind everything else, in screen space: the others' pagodas,
   /// small and faint, as if further away.
   void behind(Canvas c, double w) {
-    final list = _rivals.take(6).toList();
-    for (var i = 0; i < list.length; i++) {
-      final r = list[i];
-      final side = i.isEven ? -1 : 1, rank = i ~/ 2 + 1;
+    for (final g in ghosts.all) {
+      final side = g.slot.isEven ? -1 : 1, rank = g.slot ~/ 2 + 1;
       final gx = w / 2 + side * rank * math.min(150.0, w * .14);
-      final ring = Vint.teams[r.team.clamp(0, 1)];
-      final fell = _ghostFell[r.id];
+      final ring = Vint.teams[g.who.team.clamp(0, 1)];
+      final fell = _ghostFell[g.who.id];
       if (fell != null) {
         // Their tower coming down: the floors tip over and drop.
         final t = clock - fell.at;
@@ -1481,15 +1483,15 @@ class TowerMini extends StyledMini {
           c.restore();
         }
       }
-      ghostPagoda(c, gx, (ghosts[r.id] ?? 0).floor(), r.look, ring,
-          scale: .5, alpha: 110, count: r.show != null);
+      ghostPagoda(c, gx, (_ghostTall[g.who.id] ?? 0).floor(), g.who.look, ring,
+          scale: .5, alpha: (110 * g.seen).round(), seen: g.seen);
     }
   }
 
   /// A pagoda of [n] floors seen from afar at [gx], with [look]'s face on
-  /// top on a ring of [ring], and how many floors it has.
+  /// top on a ring of [ring]. [seen] is how much of the face is there.
   void ghostPagoda(Canvas c, double gx, int n, Look? look, Color ring,
-      {double scale = .5, int alpha = 90, bool count = false}) {
+      {double scale = .5, int alpha = 90, double seen = 1}) {
     const base = _base + 20;
     final shown = math.min(n, (330 / (_floor * scale)).floor());
     c.save();
@@ -1502,7 +1504,11 @@ class TowerMini extends StyledMini {
     c.restore();
     final top = Offset(gx, base - shown * _floor * scale - 22);
     final rad = 15.0;
-    c.drawCircle(top, rad + 3, _fill(ring.withAlpha(math.min(255, alpha * 2))));
+    if (seen < 1) {
+      c.saveLayer(Rect.fromCircle(center: top, radius: rad + 4),
+          Paint()..color = Colors.white.withAlpha((255 * seen).round()));
+    }
+    c.drawCircle(top, rad + 3, _fill(ring.withAlpha(210)));
     c.drawCircle(top, rad, _fill(Vint.paperDark));
     if (look != null) {
       c.save();
@@ -1511,9 +1517,7 @@ class TowerMini extends StyledMini {
       FaceIcon(look).paint(c, Size(rad * 2.4, rad * 2));
       c.restore();
     }
-    if (count) {
-      label(c, '$n', top - Offset(0, 16 + 28 * scale), 12 + 36 * scale, ring);
-    }
+    if (seen < 1) c.restore();
   }
 
   @override
