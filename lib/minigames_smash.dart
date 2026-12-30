@@ -69,7 +69,7 @@ Paint _s(Color c, double w) => Paint()
   ..strokeJoin = StrokeJoin.round;
 
 /// Something left behind. [kind]: 0 a crack in glass, 1 scorch, 2 splat,
-/// 3 a glitch, 4 frost, 6 a hole.
+/// 3 a glitch, 4 frost, 6 a hole, 7 the great hole a bomb leaves.
 typedef _Mark = ({
   int kind,
   Offset at,
@@ -402,17 +402,27 @@ class SmashMini extends MiniGame {
         if (n > 1400) _cuts.removeAt(0);
       case 6: // bomb: a big bang that throws everything about
         if (!first) return;
-        _mark(1, at, 90);
+        // Against the wall, the desk or the screen it goes right through;
+        // on a thing or on the keyboard, those take it.
+        final through = thing == null && !_keys.inflate(6).contains(at);
+        _mark(through ? 7 : 1, at, through ? 52 + rnd.nextDouble() * 16 : 90);
         for (var i = 0; i < 3; i++) {
-          _blow(
-              at +
-                  Offset(
-                      rnd.nextDouble() * 90 - 45, rnd.nextDouble() * 90 - 45),
-              80);
+          final a = rnd.nextDouble() * math.pi * 2;
+          final d =
+              through ? 75 + rnd.nextDouble() * 25 : rnd.nextDouble() * 60;
+          _blow(at + Offset(math.cos(a), math.sin(a)) * d, through ? 45 : 80);
         }
+        if (through && _sheet.contains(at)) _screen += 3;
         for (final t in _things) {
           final d = t.at - at;
           if (t.gone || d.distance > 260) continue;
+          // Singed, more the nearer it was; what is already half burnt
+          // catches fire. Ice keeps it from burning, this once.
+          if (t.ice < .5) {
+            final heat = .4 * math.max(0, 1 - d.distance / 230);
+            t.burn = math.max(t.burn, math.min(t.most - .02, t.burn + heat));
+            if (t.most == 1 && t.burn > .5) t.lit = true;
+          }
           final away = d.distance < 1 ? const Offset(0, -1) : d / d.distance;
           _knock(t, away * 520 * (1 - d.distance / 300) + const Offset(0, -220),
               2);
@@ -522,8 +532,11 @@ class SmashMini extends MiniGame {
     for (final d in _drops.where((d) => clock - d.born >= _flight).toList()) {
       _drops.remove(d);
       final before = _marks.length;
-      _marks.removeWhere(
-          (m) => m.kind != 0 && m.kind != 6 && (m.at - d.to).distance < 30);
+      _marks.removeWhere((m) =>
+          m.kind != 0 &&
+          m.kind != 6 &&
+          m.kind != 7 &&
+          (m.at - d.to).distance < 30);
       final fires = _flames.where((f) => (f.at - d.to).distance < 44).toList();
       for (final f in fires) {
         _flames.remove(f);
@@ -849,6 +862,129 @@ class SmashMini extends MiniGame {
       c.drawPath(star(1), _p(const Color(0xFFFFC23A).withAlpha(fade)));
       c.drawPath(star(.65), _p(Colors.white.withAlpha(fade)));
     }
+  }
+
+  /// The hole a bomb leaves: bricks behind the plaster, splinters round
+  /// the desk, or the insides of the computer behind its glass.
+  void _paintCrater(Canvas c, _Mark m, math.Random r) {
+    final glass = _sheet.contains(m.at), wood = m.at.dy >= _desk;
+    final k = m.size;
+    // The desk is seen from the side: what is round there looks flat.
+    final flat = wood ? .55 : 1.0;
+    Offset to(double a, double d) =>
+        m.at + Offset(math.cos(a), math.sin(a) * flat) * d;
+    c.drawCircle(
+        m.at,
+        k * 1.9,
+        Paint()
+          ..shader = const RadialGradient(colors: [
+            Color(0xF01A1410),
+            Color(0xA01A1410),
+            Color(0x001A1410)
+          ], stops: [
+            .45,
+            .65,
+            1
+          ]).createShader(Rect.fromCircle(center: m.at, radius: k * 1.9)));
+    const n = 18;
+    final far = [for (var i = 0; i < n; i++) .78 + r.nextDouble() * .3];
+    Path ring(double f) => Path()
+      ..addPolygon(
+          [for (var i = 0; i < n; i++) to(i * math.pi * 2 / n, k * far[i] * f)],
+          true);
+    // Cracks running from it.
+    for (var i = 0; i < 9; i++) {
+      final a = r.nextDouble() * math.pi * 2;
+      final mid = to(a + .1, k * 1.35),
+          end = to(a - .08, k * (1.6 + r.nextDouble() * .5));
+      final crack = Path()..addPolygon([to(a, k * .8), mid, end], false);
+      c.drawPath(
+          crack,
+          _s(glass ? const Color(0xAAFFFFFF) : const Color(0xCC17130F),
+              glass ? 1.3 : 2));
+    }
+    // The broken edge, and what is behind it.
+    c.drawPath(
+        ring(1.14),
+        _p(glass
+            ? const Color(0xFFBFD4DC)
+            : wood
+                ? const Color(0xFFD9AE7C)
+                : const Color(0xFFD8D2C4)));
+    final hole = ring(1);
+    c.drawPath(hole, _p(const Color(0xFF0E0C0B)));
+    c.save();
+    c.clipPath(hole);
+    if (glass) {
+      // A board, its tracks and chips, and a spark now and then.
+      c.drawRect(Rect.fromCircle(center: m.at, radius: k * 1.2),
+          _p(const Color(0xFF14382A)));
+      for (var i = 0; i < 7; i++) {
+        final y = m.at.dy - k + i * k * .32;
+        final x = m.at.dx + (r.nextDouble() - .5) * k;
+        c.drawPath(
+            Path()
+              ..addPolygon([
+                Offset(m.at.dx - k * 1.2, y),
+                Offset(x, y),
+                Offset(x + 10, y + 10),
+                Offset(m.at.dx + k * 1.2, y + 10)
+              ], false),
+            _s(const Color(0xFF3F8F5F), 2));
+      }
+      for (var i = 0; i < 4; i++) {
+        c.drawRect(
+            Rect.fromCenter(
+                center: to(r.nextDouble() * math.pi * 2, k * .5),
+                width: 12 + r.nextDouble() * 14,
+                height: 10 + r.nextDouble() * 6),
+            _p(const Color(0xFF17191D)));
+      }
+      if (math.sin(clock * 7 + m.seed) > .85) {
+        final at = to(clock * 3 % 6.28, k * .45);
+        for (var i = 0; i < 5; i++) {
+          final a = i * 1.26 + clock * 9;
+          c.drawLine(at, at + Offset(math.cos(a), math.sin(a)) * 11,
+              _s(const Color(0xFFBFE6FF), 1.8));
+        }
+      }
+    } else if (!wood) {
+      // Bricks, darker towards the middle, where it goes right through.
+      for (var row = -5; row <= 5; row++) {
+        for (var col = -4; col <= 4; col++) {
+          final brick = Rect.fromLTWH(
+              m.at.dx + col * 30 + (row.isEven ? 0 : 15) - 15,
+              m.at.dy + row * 15 - 7,
+              28,
+              13);
+          c.drawRect(
+              brick,
+              _p(Color.lerp(const Color(0xFF9A4A34), const Color(0xFF6E3222),
+                  r.nextDouble())!));
+        }
+      }
+      c.drawPath(ring(.6), _p(const Color(0xFF0E0C0B)));
+    }
+    // The near edge throws its shadow in.
+    c.drawPath(hole.shift(const Offset(3, 5)),
+        _s(const Color(0x77000000), 10)..blendMode = BlendMode.srcOver);
+    c.restore();
+    if (wood) {
+      // Splinters sticking out over the hole.
+      for (var i = 0; i < 12; i++) {
+        final a = i * math.pi / 6 + r.nextDouble() * .3;
+        c.drawPath(
+            Path()
+              ..addPolygon([
+                to(a - .11, k * 1.05),
+                to(a + (r.nextDouble() - .5) * .2,
+                    k * (.5 + r.nextDouble() * .3)),
+                to(a + .11, k * 1.05)
+              ], true),
+            _p(i.isEven ? const Color(0xFFC08A58) : const Color(0xFF7A4F2E)));
+      }
+    }
+    c.drawPath(hole, _s(const Color(0xAA17130F), 1.5));
   }
 
   /// The heap of ash under what has burnt.
@@ -1369,6 +1505,14 @@ class SmashMini extends MiniGame {
       c.translate(math.sin(clock * 60) * 6 * _shake * 3,
           math.cos(clock * 47) * 4 * _shake * 3);
     }
+    // Holes in the wall and in the desk, behind everything else.
+    for (final m in _marks) {
+      if (m.kind != 7 || _sheet.contains(m.at)) continue;
+      c.save();
+      c.clipRect(m.at.dy < _desk ? wall : top);
+      _paintMark(c, m);
+      c.restore();
+    }
     for (final t in _things.where((t) => t.wall && !t.gone)) {
       _paintThing(c, t);
     }
@@ -1453,7 +1597,8 @@ class SmashMini extends MiniGame {
 
     // What has been done to it all.
     for (final m in _marks) {
-      if (m.kind == 3) {
+      if (m.kind == 7 && !sheet.contains(m.at)) continue;
+      if (m.kind == 3 || m.kind == 7) {
         c.save();
         c.clipRect(sheet);
         _paintMark(c, m);
@@ -1836,6 +1981,8 @@ class SmashMini extends MiniGame {
         }
       case 4:
         _paintFrost(c, m, r);
+      case 7:
+        _paintCrater(c, m, r);
       case 6:
         // A hole knocked in something that is not glass: broken edges, the
         // dark inside, and short cracks running from it.
