@@ -127,7 +127,12 @@ class SmashMini extends MiniGame {
       <({Offset at, Offset v, double born, Color colour, double size})>[];
   final _bolts = <({List<Offset> pts, double born})>[];
   final _smoke = <({Offset at, double born, bool steam})>[];
-  final _drops = <({Offset to, double born})>[];
+  final _drops = <({Offset from, Offset to, double born})>[];
+
+  /// Paint on its way from the gun, and the colour loaded for the next
+  /// shot.
+  final _shots = <({Offset from, Offset to, Color colour, double born})>[];
+  Color _load = _paints[0];
   final _rings = <({Offset at, double born})>[];
   final _drips = <({Offset at, double born, double len})>[];
 
@@ -160,7 +165,7 @@ class SmashMini extends MiniGame {
     Color(0xFF7B4FD6),
     Color(0xFFE2457D),
   ];
-  static const _most = 260, tools = 10, _desk = 300.0, _flight = .3;
+  static const _most = 260, tools = 10, _desk = 300.0, _flight = .16;
   double _budget = 6; // points that may still be earned: it refills slowly
 
   String _t(String k) =>
@@ -176,11 +181,9 @@ class SmashMini extends MiniGame {
   Rect get _keys => Rect.fromCenter(
       center: Offset(_w / 2, 326), width: math.min(_w - 60, 280), height: 30);
 
-  /// Where the hose comes from.
-  Offset get _hose => Offset(_w - 14, MiniGame.high - 96);
-
-  /// The laser pointer is held just beside the mouse, aimed at it: which
-  /// way it lies from there, and its tip, where the beam comes out.
+  /// The laser pointer and the guns (water, paint, fire) are held just
+  /// beside the mouse, aimed at it: which way they lie from there, and
+  /// the tip, where the beam or the jet comes out.
   Offset get _hold => Offset(_at.dx > _w - 100 ? -.77 : .77, .64);
   Offset get _gun => _at + _hold * 56;
   double _fired = 0; // when the button went down
@@ -448,7 +451,9 @@ class SmashMini extends MiniGame {
         _reward(1);
       case 2: // paint: a big splat, another colour every time
         if (!first && (at - _last).distance < 46) return;
-        final colour = _paints[rnd.nextInt(_paints.length)];
+        final colour = _load;
+        _load = _paints[rnd.nextInt(_paints.length)];
+        _shots.add((from: _gun, to: at, colour: colour, born: clock));
         _mark(2, at, 30 + rnd.nextDouble() * 30, colour);
         _burst(at, 6, colour, 150);
         _reward(2);
@@ -475,8 +480,9 @@ class SmashMini extends MiniGame {
         _flash = .25;
         _shake = .35;
         _reward(4);
-      case 4: // water: a jet from the hose, as long as the button is down
+      case 4: // water: a jet from the gun, as long as the button is down
         _drops.add((
+          from: _gun,
           to: at +
               Offset(rnd.nextDouble() * 24 - 12, rnd.nextDouble() * 24 - 12),
           born: clock
@@ -681,6 +687,7 @@ class SmashMini extends MiniGame {
       }
     }
     _splash.removeWhere((s) => clock - s.born > .6);
+    _shots.removeWhere((s) => clock - s.born > .1);
     _beads.removeWhere((b) => clock - b.born > 5);
     _rings.removeWhere((r) => clock - r.born > .4);
     _drips.removeWhere((d) => clock - d.born > 3);
@@ -1907,12 +1914,12 @@ class SmashMini extends MiniGame {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       c.drawPath(path, _s(Colors.white.withAlpha(a), 4));
     }
-    // The hose: a jet in an arc, whole as it leaves and broken into drops
-    // by the time it gets there.
+    // The water gun: a jet in a slight arc, whole as it leaves and broken
+    // into drops by the time it gets there.
     for (final d in _drops) {
       final f = ((clock - d.born) / _flight).clamp(0.0, 1.0);
       Offset where(double f) =>
-          Offset.lerp(_hose, d.to, f)! - Offset(0, math.sin(f * math.pi) * 60);
+          Offset.lerp(d.from, d.to, f)! - Offset(0, math.sin(f * math.pi) * 8);
       final way = where(f + .02) - where(f - .02);
       final dir = way.distance < .01 ? const Offset(0, 1) : way / way.distance;
       final r = math.Random(d.to.dx.toInt() * 7919 + d.to.dy.toInt());
@@ -1924,7 +1931,7 @@ class SmashMini extends MiniGame {
                 8));
       }
       for (var i = 0; i < 2; i++) {
-        final side = (r.nextDouble() - .5) * 22 * f;
+        final side = (r.nextDouble() - .5) * 14 * f;
         final size = 1.8 + math.pow(r.nextDouble(), 2) * 3.2;
         final at =
             where(math.max(0, f - i * .06)) + Offset(-dir.dy, dir.dx) * side;
@@ -1949,10 +1956,35 @@ class SmashMini extends MiniGame {
       _drop(c, s.at + s.v * t + Offset(0, 700 * t * t),
           v / v.distance.clamp(1, 9999), s.size, (1 - t / .6).clamp(0.0, 1.0));
     }
-    if (_down && tool == 4) {
-      c.drawLine(
-          _hose + const Offset(14, 30), _hose, _s(const Color(0xFF2F7D3B), 12));
-      c.drawCircle(_hose, 7, _p(const Color(0xFFE9B949)));
+    // Paint on its way from the gun to where it splats.
+    for (final s in _shots) {
+      final f = ((clock - s.born) / .1).clamp(0.0, 1.0);
+      final at = Offset.lerp(s.from, s.to, f)!;
+      c.drawLine(Offset.lerp(s.from, s.to, math.max(0, f - .35))!, at,
+          _s(s.colour, 6));
+      c.drawCircle(at, 7, _p(s.colour));
+    }
+    if (_down && tool == 1 && _at.dy < h - 68) {
+      // The flame thrower: a jet that widens and reddens on its way, and
+      // never holds still.
+      for (var i = 0; i < 11; i++) {
+        final f = i / 10;
+        final side = Offset(-_hold.dy, _hold.dx) *
+            (math.sin(clock * 31 + i * 1.7) * 7 * f);
+        final at = Offset.lerp(_gun, _at, f)! +
+            side -
+            Offset(0, f * f * 8 + math.sin(clock * 23 + i) * 2);
+        final r = 5 + f * 17 + math.sin(clock * 40 + i * 2.3) * 2.5;
+        c.drawCircle(
+            at,
+            r,
+            _p(Color.lerp(const Color(0xFFFFF3B0), const Color(0xFFE0483A),
+                    f * .9)!
+                .withAlpha((200 - f * 110).round()))
+              ..blendMode = BlendMode.plus);
+        c.drawCircle(
+            at, r * .45, _p(const Color(0x99FFFFFF))..blendMode = BlendMode.plus);
+      }
     }
     if (_down && tool == 5 && _at.dy < h - 68) {
       // The beam, and the light it throws where it lands: it
@@ -2056,6 +2088,10 @@ class SmashMini extends MiniGame {
       c.drawLine(_gun + _hold * 12, tail, _s(const Color(0xFF6B7480), 8));
       c.drawCircle(_gun + _hold * 22, 3.5, _p(const Color(0xFFE0483A)));
       c.drawCircle(_gun, 4, _p(_down ? Colors.white : const Color(0xFFFF4F6F)));
+    } else if (_at.dy < h - 68 &&
+        _at.dx > 0 &&
+        (tool == 1 || tool == 2 || tool == 4)) {
+      _pistol(c);
     } else if (_at.dy < h - 68 && _at.dx > 0) {
       c.save();
       c.translate(_at.dx + 12, _at.dy - 12);
@@ -2063,6 +2099,56 @@ class SmashMini extends MiniGame {
       c.scale(1.3);
       _icon(c, tool, Offset.zero);
       c.restore();
+    }
+  }
+
+  /// The gun in hand, its muzzle towards the mouse: the flame thrower
+  /// (tool 1), the paint gun (2) or the water gun (4).
+  void _pistol(Canvas c) {
+    const ink = Color(0xFF23262B);
+    final u = _hold, m = _gun;
+    var p = Offset(-u.dy, u.dx);
+    if (p.dy < 0) p = -p; // downwards, whichever side it is held on
+    final fire = tool == 1;
+    final (body, trim) = switch (tool) {
+      1 => (const Color(0xFF4A5560), const Color(0xFFD9412F)),
+      2 => (const Color(0xFFB8C2CC), const Color(0xFF4A5560)),
+      _ => (const Color(0xFF2F9BD8), const Color(0xFFF29A2E)),
+    };
+    final back = m + u * (fire ? 50 : 34);
+    void rod(Offset a, Offset b, double wide, Color colour) {
+      c.drawLine(a, b, _s(ink, wide + 4));
+      c.drawLine(a, b, _s(colour, wide));
+    }
+
+    // The grip, and the trigger in front of it.
+    final grip = m + u * (fire ? 42 : 26);
+    rod(grip, grip + p * 17 + u * 5, 7, fire ? ink : body);
+    c.drawLine(grip - u * 7 + p * 5, grip - u * 5 + p * 11, _s(ink, 2.5));
+    if (fire) {
+      // The tank of fuel slung under the barrel, and a second grip.
+      rod(m + u * 14 + p * 12, m + u * 34 + p * 12, 9, trim);
+      c.drawLine(m + u * 18 + p * 12, m + u * 18 + p * 5, _s(ink, 3));
+      c.drawLine(m + u * 30 + p * 12, m + u * 30 + p * 5, _s(ink, 3));
+    } else {
+      // The tank on top: water, or the paint that comes out next.
+      final tank = m + u * 22 - p * 12;
+      c.drawLine(tank, tank + p * 8, _s(ink, 7));
+      c.drawCircle(tank, 10.5, _p(ink));
+      c.drawCircle(tank, 8.5,
+          _p(tool == 2 ? _load : const Color(0xFF8CCBEE)));
+      c.drawCircle(tank - const Offset(2.5, 3), 2.5, _p(const Color(0x99FFFFFF)));
+    }
+    rod(m + u * 4, back, 9, body);
+    c.drawLine(m + u * 12, back - u * 4 - p * 0, _s(const Color(0x33FFFFFF), 2.5));
+    // The nozzle.
+    rod(m, m + u * 6, fire ? 7 : 5, trim);
+    if (fire) {
+      // The pilot light, always burning.
+      final lick = math.sin(clock * 27) * 1.5;
+      c.drawCircle(m - u * 4 - Offset(0, 2 + lick), 4,
+          _p(const Color(0xFFFFB03A)));
+      c.drawCircle(m - u * 3 - Offset(0, 1), 2, _p(const Color(0xFFFFF3B0)));
     }
   }
 
