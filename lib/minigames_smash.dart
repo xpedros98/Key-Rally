@@ -9,8 +9,7 @@ import 'minigames.dart';
 const smashStrings = <String, Map<String, String>>{
   'ca': {
     'm_smash': 'Destrossa-ho tot',
-    'h_smash':
-        "Un escriptori sencer per destrossar! Tria l'eina amb els números (1 a 9 i 0) i fes-la servir amb el ratolí. Amb el 0, la clau anglesa, l'arregles.",
+    'h_smash': 'Tria una eina amb els números i destrossa-ho tot amb el ratolí!',
     'smash1': 'Martell',
     'smash2': 'Foc',
     'smash3': 'Pintura',
@@ -26,8 +25,7 @@ const smashStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_smash': 'Destrózalo todo',
-    'h_smash':
-        '¡Un escritorio entero para destrozar! Elige la herramienta con los números (1 a 9 y 0) y úsala con el ratón. Con el 0, la llave inglesa, lo arreglas.',
+    'h_smash': '¡Elige una herramienta con los números y destrózalo todo con el ratón!',
     'smash1': 'Martillo',
     'smash2': 'Fuego',
     'smash3': 'Pintura',
@@ -43,8 +41,7 @@ const smashStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_smash': 'Wreck it all',
-    'h_smash':
-        'A whole desk to wreck! Pick a tool with the numbers (1 to 9 and 0) and use it with the mouse. With 0, the spanner, you mend it.',
+    'h_smash': 'Pick a tool with the numbers and wreck it all with the mouse!',
     'smash1': 'Hammer',
     'smash2': 'Fire',
     'smash3': 'Paint',

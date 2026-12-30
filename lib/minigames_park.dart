@@ -9,8 +9,7 @@ import 'minigames.dart';
 const parkStrings = <String, Map<String, String>>{
   'ca': {
     'm_park': 'Aparca el cotxe',
-    'h_park':
-        "Porta el cotxe fins a la plaça verda i atura'l ben recte. Els petits: el cotxe va cap on apunta la fletxa, i la mateixa fletxa un altre cop el fa córrer. Els grans: ↑ puja de marxa, ↓ baixa i fa marxa enrere, ← → gira. ESPAI frena.",
+    'h_park': 'Aparca a la plaça verda: fletxes per conduir, ESPAI frena.',
     'parkkeys': '↑ més marxa · ↓ menys / enrere · ← → gira · ESPAI frena',
     'parkeasy':
         'El cotxe va cap on apunta la fletxa · la mateixa fletxa un altre cop: més de pressa · ESPAI frena',
@@ -20,8 +19,7 @@ const parkStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_park': 'Aparca el coche',
-    'h_park':
-        'Lleva el coche hasta la plaza verde y páralo bien recto. Los pequeños: el coche va hacia donde apunta la flecha, y la misma flecha otra vez lo hace correr. Los mayores: ↑ sube de marcha, ↓ baja y da marcha atrás, ← → gira. ESPACIO frena.',
+    'h_park': 'Aparca en la plaza verde: flechas para conducir, ESPACIO frena.',
     'parkkeys': '↑ más marcha · ↓ menos / atrás · ← → gira · ESPACIO frena',
     'parkeasy':
         'El coche va hacia donde apunta la flecha · la misma flecha otra vez: más deprisa · ESPACIO frena',
@@ -31,8 +29,7 @@ const parkStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_park': 'Park the car',
-    'h_park':
-        'Drive the car to the green bay and stop it nice and straight. The younger ones: the car goes where the arrow points, and the same arrow again makes it run. The older ones: ↑ gear up, ↓ down and reverse, ← → turn. SPACE stops.',
+    'h_park': 'Park in the green bay: arrows to drive, SPACE to brake.',
     'parkkeys': '↑ gear up · ↓ down / reverse · ← → turn · SPACE stops',
     'parkeasy':
         'The car goes where the arrow points · the same arrow again: faster · SPACE stops',

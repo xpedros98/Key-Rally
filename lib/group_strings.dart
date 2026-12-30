@@ -23,17 +23,13 @@ const Map<String, Map<String, String>> groupStrings = {
     'rolls': 'Ha tirat',
     'rollfor': 'Tira per {}',
     'm_friend': 'Troba el company',
-    'h_friend':
-        'Algú de la classe s\'amaga entre la gent. Troba\'l i clica-hi amb el ratolí! De vegades només tindràs una pista: llegeix-la bé.',
+    'h_friend': "Troba qui t'indiquen entre la gent i clica-hi!",
     'm_stop': 'Tic-Toc',
-    'h_stop':
-        'El rellotge s\'amaga! Compta mentalment i prem ESPAI just al segon que et demanen. Tres intents: quan algú els acaba, el joc s\'acaba.',
+    'h_stop': 'Compta mentalment i prem ESPAI al segon que et demanen.',
     'm_sea': 'Tocat i enfonsat',
-    'h_sea':
-        "Primer col·loqueu els vostres vaixells. Després ataqueu el mar de l'altre equip: escriviu la lletra i el número d'una casella, com B4.",
+    'h_sea': 'Col·loqueu els vaixells i ataqueu escrivint una casella, com B4.',
     'm_draw': 'Dibuixa-ho!',
-    'h_draw':
-        'Un de cada equip dibuixa amb el ratolí i els altres escriuen què és. Sense lletres ni números!',
+    'h_draw': 'Un dibuixa i el seu equip escriu què és. Sense lletres ni números!',
     'find': 'Busca: {}',
     'stopdone': 'Fet! Ara esperem els altres',
     'stopat': 'Para\'l als {} segons!',
@@ -109,17 +105,13 @@ const Map<String, Map<String, String>> groupStrings = {
     'rolls': 'Ha tirado',
     'rollfor': 'Tira por {}',
     'm_friend': 'Encuentra al compañero',
-    'h_friend':
-        'Alguien de la clase se esconde entre la gente. ¡Encuéntralo y haz clic con el ratón! A veces solo tendrás una pista: léela bien.',
+    'h_friend': '¡Encuentra entre la gente a quien te piden y haz clic!',
     'm_stop': 'Tic-Toc',
-    'h_stop':
-        '¡El reloj se esconde! Cuenta mentalmente y pulsa ESPACIO justo en el segundo que te piden. Tres intentos: cuando alguien los acaba, se acaba el juego.',
+    'h_stop': 'Cuenta mentalmente y pulsa ESPACIO en el segundo que te piden.',
     'm_sea': 'Tocado y hundido',
-    'h_sea':
-        "Primero colocad vuestros barcos. Después atacad el mar del otro equipo: escribid la letra y el número de una casilla, como B4.",
+    'h_sea': 'Colocad los barcos y atacad escribiendo una casilla, como B4.',
     'm_draw': '¡Dibújalo!',
-    'h_draw':
-        'Uno de cada equipo dibuja con el ratón y los demás escriben qué es. ¡Sin letras ni números!',
+    'h_draw': 'Uno dibuja y su equipo escribe qué es. ¡Sin letras ni números!',
     'find': 'Busca: {}',
     'stopdone': '¡Hecho! Ahora esperamos a los demás',
     'stopat': '¡Páralo a los {} segundos!',
@@ -195,17 +187,13 @@ const Map<String, Map<String, String>> groupStrings = {
     'rolls': 'Rolled by',
     'rollfor': 'Roll for {}',
     'm_friend': 'Find your friend',
-    'h_friend':
-        'Somebody from the class is hiding in the crowd. Find them and click on them! Sometimes you only get a clue: read it well.',
+    'h_friend': 'Find who you are asked for in the crowd and click!',
     'm_stop': 'Tic-Toc',
-    'h_stop':
-        'The clock hides! Count in your head and press SPACE right on the second you are asked for. Three goes: when someone is through, the game ends.',
+    'h_stop': 'Count in your head and press SPACE on the second you are asked for.',
     'm_sea': 'Battleships',
-    'h_sea':
-        "First place your own ships. Then attack the other team's sea: type the letter and number of a square, like B4.",
+    'h_sea': 'Place your ships, then attack by typing a square, like B4.',
     'm_draw': 'Draw it!',
-    'h_draw':
-        'One player of each team draws with the mouse and the others type what it is. No letters or numbers!',
+    'h_draw': 'One draws and their team types what it is. No letters or numbers!',
     'find': 'Find: {}',
     'stopdone': 'Done! Now we wait for the others',
     'stopat': 'Stop it at {} seconds!',

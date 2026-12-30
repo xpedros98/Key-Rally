@@ -15,32 +15,26 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> airMinis = {
 const airStrings = <String, Map<String, String>>{
   'ca': {
     'm_cans': 'Tir a les llaunes',
-    'h_cans':
-        "Clica les llaunes que cauen abans que toquin a terra. Les daurades valen més. Les bombes, ni tocar-les! La caixa verda et dona una metralleta: mantén el botó premut. Les dianes que s'aixequen posen la càmera lenta: com més al centre, més dura.",
+    'h_cans': 'Clica les llaunes i les dianes. Les bombes, ni tocar-les!',
     'canshint': 'Apunta amb el ratolí i clica',
     'm_feather': 'La ploma',
-    'h_feather':
-        "Que no caigui la ploma! Posa la manxa a sota amb ← → o el ratolí i prem-la amb ESPAI per bufar.",
+    'h_feather': 'Posa la manxa sota la ploma amb ← → i bufa amb ESPAI.',
     'featherhint': '← → mou la manxa · ESPAI bufa',
   },
   'es': {
     'm_cans': 'Tiro a las latas',
-    'h_cans':
-        'Haz clic en las latas que caen antes de que toquen el suelo. Las doradas valen más. ¡Las bombas, ni tocarlas! La caja verde te da una ametralladora: mantén el botón pulsado. Las dianas que se levantan ponen la cámara lenta: cuanto más al centro, más dura.',
+    'h_cans': 'Haz clic en las latas y las dianas. ¡Las bombas, ni tocarlas!',
     'canshint': 'Apunta con el ratón y haz clic',
     'm_feather': 'La pluma',
-    'h_feather':
-        '¡Que no caiga la pluma! Pon el fuelle debajo con ← → o el ratón y apriétalo con ESPACIO para soplar.',
+    'h_feather': 'Pon el fuelle bajo la pluma con ← → y sopla con ESPACIO.',
     'featherhint': '← → mueve el fuelle · ESPACIO sopla',
   },
   'en': {
     'm_cans': 'Tin shooting',
-    'h_cans':
-        'Click the tins as they fall, before they reach the ground. Golden ones are worth more. Leave the bombs alone! The green crate gives you a machine gun: hold the button down. The targets that pop up bring slow motion: the nearer the middle, the longer it lasts.',
+    'h_cans': 'Click the tins and the targets. Leave the bombs alone!',
     'canshint': 'Aim with the mouse and click',
     'm_feather': 'The feather',
-    'h_feather':
-        'Keep the feather up! Put the bellows under it with ← → or the mouse and squeeze them with SPACE to blow.',
+    'h_feather': 'Put the bellows under the feather with ← → and blow with SPACE.',
     'featherhint': '← → move the bellows · SPACE blows',
   },
 };

@@ -12,8 +12,7 @@ import 'minigames.dart';
 const paintsStrings = <String, Map<String, String>>{
   'ca': {
     'm_paints': 'El taller de colors',
-    'h_paints':
-        'Clica els pots per barrejar pintura i pinta cada part del dibuix del color que demana la seva gota.',
+    'h_paints': 'Barreja els pots i pinta cada part del color de la seva gota.',
     'paintsdemo': 'Mira com es fa',
     'paints0': 'Barreja els pots i pinta cada franja del color de la seva gota',
     'paints1': "Dues gotes d'un color i una d'un altre donen un color nou",
@@ -55,8 +54,7 @@ const paintsStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_paints': 'El taller de colores',
-    'h_paints':
-        'Haz clic en los botes para mezclar pintura y pinta cada parte del dibujo del color que pide su gota.',
+    'h_paints': 'Mezcla los botes y pinta cada parte del color de su gota.',
     'paintsdemo': 'Mira cómo se hace',
     'paints0': 'Mezcla los botes y pinta cada franja del color de su gota',
     'paints1': 'Dos gotas de un color y una de otro dan un color nuevo',
@@ -98,8 +96,7 @@ const paintsStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_paints': 'The colour workshop',
-    'h_paints':
-        'Click the pots to mix paint, and paint each part of the picture the colour its drop asks for.',
+    'h_paints': 'Mix the pots and paint each part the colour of its drop.',
     'paintsdemo': 'Watch how it is done',
     'paints0': 'Mix the pots and paint each band the colour of its drop',
     'paints1': 'Two drops of one colour and one of another make a new colour',

@@ -10,8 +10,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'tryend': 'Acaba la prova',
     'trycpu': '+ {} jugadors de l\'ordinador',
     'm_wall': 'Blocs en equip',
-    'h_wall':
-        'Tot l\'equip omple la mateixa caixa! Cadascú mou la seva peça alhora: ← → mou, ↑ gira, ESPAI deixa caure. Ompliu files senceres entre tots.',
+    'h_wall': 'Ompliu files entre tots: ← → mou, ↑ gira, ESPAI deixa caure.',
     'wallkeys': '← → mou · ↑ gira · ESPAI cau',
     'nextbrick': 'Següent',
     'rows': 'files',
@@ -21,8 +20,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racepush': 'Empenta!',
     'racenext': 'Després:',
     'm_course': 'Cursa d\'obstacles',
-    'h_course':
-        'Corre cap al fons! ← → canvia de carril, ESPAI salta, ↓ ajup-te. Vigila els pèndols i trepitja els turbos!',
+    'h_course': '← → canvia de carril, ESPAI salta, ↓ ajup-te.',
     'coursekeys': '← → carril · ESPAI salta · ↓ ajup-te',
     'rocketkey': 'ENTER = COET!',
     'mindyours': 'Tu a lo teu!',
@@ -102,28 +100,22 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_big': 'Quin és el més gran?',
     'q_after': 'Quina lletra va després de la {}?',
     'm_rally': 'Cursa de teclat',
-    'h_rally':
-        "Tots al mateix circuit! Escriu les paraules per fer voltes i mira on van els altres. Cada error et fa girar.",
+    'h_rally': 'Escriu les paraules per fer voltes al circuit!',
     'm_maths': 'Càlcul llampec',
-    'h_maths':
-        'Cada resultat és on comença l\'operació següent: escriu-lo i salta una casella.',
+    'h_maths': "Escriu el resultat: l'operació següent comença amb ell.",
     'rainhow': "Dits a la fila del mig: els índexs, a la F i la J",
     'rainnew': 'Lletres noves:',
     'm_rain': 'Pluja de lletres',
     'h_rain': 'Prem cada lletra abans que toqui a terra.',
     'jumpkeys': 'ESPAI salta · ↓ ajup-te · puja a les fustes!',
     'm_jump': 'Salta troncs',
-    'h_jump':
-        'Prem ESPAI per saltar els troncs. Cada cop va més de pressa, i els altres corren al teu costat com a fantasmes!',
+    'h_jump': 'Prem ESPAI per saltar els troncs.',
     'm_dodge': 'Apaga focs',
-    'h_dodge':
-        "Mou-te amb ← → i esquiva el foc. Recull gotes i apaga'l disparant amb l'ESPAI. Recull bales de palla i posa-les amb ↑ per tallar el pas: cremen 4 segons, però l'aigua les salva!",
+    'h_dodge': '← → esquiva el foc, ESPAI tira aigua, ↑ posa una bala de palla.',
     'm_anagram': 'Lletres barrejades',
-    'h_anagram':
-        'Les lletres estan desordenades: escriu la paraula que amaguen.',
+    'h_anagram': 'Ordena les lletres i escriu la paraula.',
     'm_quiz': 'Pregunta ràpida',
-    'h_quiz':
-        'Tria la resposta amb les tecles 1, 2, 3 o 4. Com més ràpid, més punts!',
+    'h_quiz': 'Prem 1, 2, 3 o 4. Com més ràpid, més punts!',
   },
   'es': {
     'trygames': 'Prueba los juegos',
@@ -134,8 +126,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'tryend': 'Termina la prueba',
     'trycpu': '+ {} jugadores del ordenador',
     'm_wall': 'Bloques en equipo',
-    'h_wall':
-        '¡Todo el equipo llena la misma caja! Cada uno mueve su pieza a la vez: ← → mueve, ↑ gira, ESPACIO deja caer. Llenad filas enteras entre todos.',
+    'h_wall': 'Llenad filas entre todos: ← → mueve, ↑ gira, ESPACIO deja caer.',
     'wallkeys': '← → mueve · ↑ gira · ESPACIO cae',
     'nextbrick': 'Siguiente',
     'rows': 'filas',
@@ -145,8 +136,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racepush': '¡Empujón!',
     'racenext': 'Después:',
     'm_course': 'Carrera de obstáculos',
-    'h_course':
-        '¡Corre hacia el fondo! ← → cambia de carril, ESPACIO salta, ↓ agáchate. ¡Cuidado con los péndulos y pisa los turbos!',
+    'h_course': '← → cambia de carril, ESPACIO salta, ↓ agáchate.',
     'coursekeys': '← → carril · ESPACIO salta · ↓ agáchate',
     'rocketkey': '¡ENTER = COHETE!',
     'mindyours': '¡Tú a lo tuyo!',
@@ -225,28 +215,22 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_big': '¿Cuál es el mayor?',
     'q_after': '¿Qué letra va después de la {}?',
     'm_rally': 'Carrera de teclado',
-    'h_rally':
-        "¡Todos en el mismo circuito! Escribe las palabras para dar vueltas y mira por dónde van los demás. Cada error te hace girar.",
+    'h_rally': '¡Escribe las palabras para dar vueltas al circuito!',
     'm_maths': 'Cálculo relámpago',
-    'h_maths':
-        'Cada resultado es donde empieza la operación siguiente: escríbelo y salta una casilla.',
+    'h_maths': 'Escribe el resultado: la operación siguiente empieza con él.',
     'rainhow': "Dedos en la fila del medio: los índices, en la F y la J",
     'rainnew': 'Letras nuevas:',
     'm_rain': 'Lluvia de letras',
     'h_rain': 'Pulsa cada letra antes de que toque el suelo.',
     'jumpkeys': 'ESPACIO salta · ↓ agáchate · ¡sube a las tablas!',
     'm_jump': 'Salta troncos',
-    'h_jump':
-        'Pulsa ESPACIO para saltar los troncos. ¡Cada vez va más rápido, y los demás corren a tu lado como fantasmas!',
+    'h_jump': 'Pulsa ESPACIO para saltar los troncos.',
     'm_dodge': 'Apaga fuegos',
-    'h_dodge':
-        "Muévete con ← → y esquiva el fuego. Recoge gotas y apágalo disparando con el ESPACIO. Recoge balas de paja y ponlas con ↑ para cortar el paso: arden 4 segundos, ¡pero el agua las salva!",
+    'h_dodge': '← → esquiva el fuego, ESPACIO echa agua, ↑ pone una bala de paja.',
     'm_anagram': 'Letras revueltas',
-    'h_anagram':
-        'Las letras están desordenadas: escribe la palabra que esconden.',
+    'h_anagram': 'Ordena las letras y escribe la palabra.',
     'm_quiz': 'Pregunta rápida',
-    'h_quiz':
-        'Elige la respuesta con las teclas 1, 2, 3 o 4. ¡Cuanto más rápido, más puntos!',
+    'h_quiz': 'Pulsa 1, 2, 3 o 4. ¡Cuanto más rápido, más puntos!',
   },
   'en': {
     'trygames': 'Try the games',
@@ -257,8 +241,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'tryend': 'End the test',
     'trycpu': '+ {} computer players',
     'm_wall': 'Team blocks',
-    'h_wall':
-        'The whole team fills the same box! Everyone moves a brick of their own at once: ← → move, ↑ turns, SPACE drops. Fill whole rows together.',
+    'h_wall': 'Fill rows together: ← → move, ↑ turns, SPACE drops.',
     'wallkeys': '← → move · ↑ turn · SPACE drops',
     'nextbrick': 'Next',
     'rows': 'rows',
@@ -268,8 +251,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racepush': 'Push!',
     'racenext': 'Next:',
     'm_course': 'Obstacle course',
-    'h_course':
-        'Run into the screen! ← → change lane, SPACE jumps, ↓ ducks. Mind the swinging balls and drive over the turbos!',
+    'h_course': '← → change lane, SPACE jumps, ↓ ducks.',
     'coursekeys': '← → lane · SPACE jump · ↓ duck',
     'rocketkey': 'ENTER = ROCKET!',
     'mindyours': 'Mind your own game!',
@@ -347,26 +329,21 @@ const Map<String, Map<String, String>> partyStrings = {
     'q_big': 'Which is the biggest?',
     'q_after': 'Which letter comes after {}?',
     'm_rally': 'Typing race',
-    'h_rally':
-        "Everyone on the same circuit! Type the words to lap it and see where the others are. A mistake spins you round.",
+    'h_rally': 'Type the words to lap the circuit!',
     'm_maths': 'Lightning sums',
-    'h_maths':
-        'Each answer is where the next sum starts: type it and hop one stone on.',
+    'h_maths': 'Type the answer: the next sum starts with it.',
     'rainhow': "Fingers on the middle row: index fingers on F and J",
     'rainnew': 'New letters:',
     'm_rain': 'Letter rain',
     'h_rain': 'Press each letter before it lands.',
     'jumpkeys': 'SPACE jumps · ↓ ducks · get on the planks!',
     'm_jump': 'Log jump',
-    'h_jump':
-        'Press SPACE to jump the logs. It keeps getting faster, and the others ride beside you as ghosts!',
+    'h_jump': 'Press SPACE to jump the logs.',
     'm_dodge': 'Fire fighter',
-    'h_dodge':
-        "Move with ← → and keep away from the fire. Pick up drops and put it out by shooting with SPACE. Pick up bales of straw and drop them with ↑ to close a lane: they burn for 4 seconds, but water saves them!",
+    'h_dodge': '← → dodge the fire, SPACE shoots water, ↑ drops a bale of straw.',
     'm_anagram': 'Jumbled letters',
-    'h_anagram': 'The letters are in a muddle: type the word they hide.',
+    'h_anagram': 'Unscramble the letters and type the word.',
     'm_quiz': 'Quick question',
-    'h_quiz':
-        'Pick the answer with keys 1, 2, 3 or 4. The faster, the more points!',
+    'h_quiz': 'Press 1, 2, 3 or 4. The faster, the more points!',
   },
 };

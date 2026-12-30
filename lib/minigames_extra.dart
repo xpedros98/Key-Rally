@@ -28,27 +28,21 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> extraMinis = {
 const Map<String, Map<String, String>> extraStrings = {
   'ca': {
     'm_count': 'Quants n\'hi ha?',
-    'h_count':
-        'Mira bé el cel: el dibuix desapareix! Escriu quants n\'has vist.',
+    'h_count': "Mira bé el cel i escriu quants n'has vist.",
     'm_ink': 'Fanals de colors',
-    'h_ink':
-        'De quin color està pintada la paraula? No la llegeixis! Prem 1, 2, 3 o 4.',
+    'h_ink': 'De quin color està pintada la paraula? Prem 1, 2, 3 o 4.',
     'm_maze': 'El laberint del sol',
-    'h_maze': 'Porta el teu animal fins al sol d\'or amb les fletxes.',
+    'h_maze': "Arriba al sol d'or amb les fletxes.",
     'm_snake': 'Snake',
-    'h_snake':
-        'Guia la serp amb les fletxes i menja les lletres de la paraula en ordre.',
+    'h_snake': 'Menja les lletres en ordre amb les fletxes.',
     'm_tower': 'La pagoda',
-    'h_tower':
-        'Prem espai quan el pis estigui just a sobre de la torre. No té sostre: puja tant com aguanti!',
+    'h_tower': 'Prem ESPAI quan el pis estigui just a sobre de la torre.',
     'm_ttower': 'La pagoda per equips',
-    'h_ttower':
-        "Tot l'equip construeix la mateixa pagoda: prem espai quan el teu pis estigui just a sobre. Qui arriba primer, posa primer; si falles, cau el teu pis i el de sota. Guanya l'equip que la fa més alta!",
+    'h_ttower': 'Una pagoda per equip: prem ESPAI quan el teu pis estigui just a sobre.',
     'm_pairs': 'Parelles',
-    'h_pairs':
-        'Mou-te amb les fletxes i gira les cartes amb espai. Troba les parelles!',
+    'h_pairs': "Troba les parelles: fletxes per moure't, ESPAI per girar.",
     'm_gap': 'La lletra perduda',
-    'h_gap': 'A la paraula li falta una lletra. Quina és? Escriu-la.',
+    'h_gap': 'Escriu la lletra que falta.',
     'c_flower': 'Quantes flors?',
     'c_heart': 'Quants cors?',
     'c_bird': 'Quants ocells?',
@@ -61,27 +55,21 @@ const Map<String, Map<String, String>> extraStrings = {
   },
   'es': {
     'm_count': '¿Cuántos hay?',
-    'h_count':
-        'Mira bien el cielo: ¡el dibujo desaparece! Escribe cuántos has visto.',
+    'h_count': 'Mira bien el cielo y escribe cuántos has visto.',
     'm_ink': 'Farolillos de colores',
-    'h_ink':
-        '¿De qué color está pintada la palabra? ¡No la leas! Pulsa 1, 2, 3 o 4.',
+    'h_ink': '¿De qué color está pintada la palabra? Pulsa 1, 2, 3 o 4.',
     'm_maze': 'El laberinto del sol',
-    'h_maze': 'Lleva a tu animal hasta el sol de oro con las flechas.',
+    'h_maze': 'Llega al sol de oro con las flechas.',
     'm_snake': 'Snake',
-    'h_snake':
-        'Guía la serpiente con las flechas y come las letras de la palabra en orden.',
+    'h_snake': 'Come las letras en orden con las flechas.',
     'm_tower': 'La pagoda',
-    'h_tower':
-        'Pulsa espacio cuando el piso esté justo encima de la torre. No tiene techo: ¡sube mientras aguante!',
+    'h_tower': 'Pulsa ESPACIO cuando el piso esté justo encima de la torre.',
     'm_ttower': 'La pagoda por equipos',
-    'h_ttower':
-        'Todo el equipo construye la misma pagoda: pulsa espacio cuando tu piso esté justo encima. Quien llega primero, pone primero; si fallas, cae tu piso y el de debajo. ¡Gana el equipo que la hace más alta!',
+    'h_ttower': 'Una pagoda por equipo: pulsa ESPACIO cuando tu piso esté justo encima.',
     'm_pairs': 'Parejas',
-    'h_pairs':
-        'Muévete con las flechas y gira las cartas con espacio. ¡Encuentra las parejas!',
+    'h_pairs': 'Encuentra las parejas: flechas para moverte, ESPACIO para girar.',
     'm_gap': 'La letra perdida',
-    'h_gap': 'A la palabra le falta una letra. ¿Cuál es? Escríbela.',
+    'h_gap': 'Escribe la letra que falta.',
     'c_flower': '¿Cuántas flores?',
     'c_heart': '¿Cuántos corazones?',
     'c_bird': '¿Cuántos pájaros?',
@@ -94,27 +82,21 @@ const Map<String, Map<String, String>> extraStrings = {
   },
   'en': {
     'm_count': 'How many?',
-    'h_count':
-        'Look closely at the sky: the picture vanishes! Type how many you saw.',
+    'h_count': 'Look closely at the sky and type how many you saw.',
     'm_ink': 'Colour lanterns',
-    'h_ink':
-        'What colour is the word painted in? Don\'t read it! Press 1, 2, 3 or 4.',
+    'h_ink': 'What colour is the word painted in? Press 1, 2, 3 or 4.',
     'm_maze': 'The maze of the sun',
-    'h_maze': 'Take your animal to the golden sun with the arrow keys.',
+    'h_maze': 'Get to the golden sun with the arrows.',
     'm_snake': 'Snake',
-    'h_snake':
-        'Steer the snake with the arrows and eat the letters of the word in order.',
+    'h_snake': 'Eat the letters in order with the arrows.',
     'm_tower': 'The pagoda',
-    'h_tower':
-        'Press space when the floor is right above the tower. It has no roof: climb for as long as it holds!',
+    'h_tower': 'Press SPACE when the floor is right above the tower.',
     'm_ttower': 'The team pagoda',
-    'h_ttower':
-        "The whole team builds the same pagoda: press space when your floor is right above it. First to get there goes first; miss, and your floor falls with the one under it. The team that builds it highest wins!",
+    'h_ttower': 'One pagoda for each team: press SPACE when your floor is right above it.',
     'm_pairs': 'Pairs',
-    'h_pairs':
-        'Move with the arrows and turn the cards with space. Find the pairs!',
+    'h_pairs': 'Find the pairs: arrows to move, SPACE to turn.',
     'm_gap': 'The lost letter',
-    'h_gap': 'The word has lost a letter. Which one? Type it.',
+    'h_gap': 'Type the missing letter.',
     'c_flower': 'How many flowers?',
     'c_heart': 'How many hearts?',
     'c_bird': 'How many birds?',

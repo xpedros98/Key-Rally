@@ -122,8 +122,7 @@ const diagrams = [
 const labelStrings = <String, Map<String, String>>{
   'ca': {
     'm_labels': 'Omple els buits',
-    'h_labels':
-        "Al dibuix hi falten els noms! Mira quina part s'assenyala i prem el número del nom que li toca: 1, 2, 3 o 4.",
+    'h_labels': 'Quin nom té la part assenyalada? Prem 1, 2, 3 o 4.',
     'ask': 'Com es diu el que assenyala la fletxa?',
     'done': 'Complet!',
     'd_body': 'El cos',
@@ -186,8 +185,7 @@ const labelStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_labels': 'Rellena los huecos',
-    'h_labels':
-        '¡Al dibujo le faltan los nombres! Mira qué parte se señala y pulsa el número del nombre que le toca: 1, 2, 3 o 4.',
+    'h_labels': '¿Qué nombre tiene la parte señalada? Pulsa 1, 2, 3 o 4.',
     'ask': '¿Cómo se llama lo que señala la flecha?',
     'done': '¡Completo!',
     'd_body': 'El cuerpo',
@@ -250,8 +248,7 @@ const labelStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_labels': 'Fill in the gaps',
-    'h_labels':
-        'The picture has lost its names! See which part is pointed at and press the number of its name: 1, 2, 3 or 4.',
+    'h_labels': 'What is the part pointed at called? Press 1, 2, 3 or 4.',
     'ask': 'What is the arrow pointing at?',
     'done': 'Complete!',
     'd_body': 'The body',

@@ -13,18 +13,15 @@ import 'painter.dart';
 const tunnelStrings = <String, Map<String, String>>{
   'ca': {
     'm_tunnel': 'El túnel infinit',
-    'h_tunnel':
-        "Fes la volta al túnel amb ← → i esquiva tot el que ve. Pots passar per terra, per les parets i pel sostre!",
+    'h_tunnel': 'Fes la volta al túnel amb ← → i esquiva-ho tot!',
   },
   'es': {
     'm_tunnel': 'El túnel infinito',
-    'h_tunnel':
-        'Da la vuelta al túnel con ← → y esquiva todo lo que viene. ¡Puedes pasar por el suelo, por las paredes y por el techo!',
+    'h_tunnel': '¡Da la vuelta al túnel con ← → y esquívalo todo!',
   },
   'en': {
     'm_tunnel': 'The endless tunnel',
-    'h_tunnel':
-        'Go round the tunnel with ← → and dodge everything that comes. You can ride on the floor, the walls and the ceiling!',
+    'h_tunnel': 'Go round the tunnel with ← → and dodge everything!',
   },
 };
 

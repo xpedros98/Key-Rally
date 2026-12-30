@@ -13,8 +13,7 @@ import 'minigames.dart';
 const wiresStrings = <String, Map<String, String>>{
   'ca': {
     'm_wires': 'Encén les bombetes',
-    'h_wires':
-        'Clica els cables per girar-los i tanca el circuit: el corrent surt del + de la pila, passa per la bombeta i ha de tornar al −.',
+    'h_wires': 'Clica els cables per girar-los i encén la bombeta.',
     'wiresdemo': 'Mira com es fa',
     'wiresturn':
         'Clica els cables i tanca la volta: del + a la bombeta i fins al −',
@@ -34,8 +33,7 @@ const wiresStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_wires': 'Enciende las bombillas',
-    'h_wires':
-        'Haz clic en los cables para girarlos y cierra el circuito: la corriente sale del + de la pila, pasa por la bombilla y tiene que volver al −.',
+    'h_wires': 'Haz clic en los cables para girarlos y enciende la bombilla.',
     'wiresdemo': 'Mira cómo se hace',
     'wiresturn':
         'Gira los cables y cierra la vuelta: del + a la bombilla y hasta el −',
@@ -55,8 +53,7 @@ const wiresStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_wires': 'Light the bulbs',
-    'h_wires':
-        'Click the cables to turn them and close the circuit: the current leaves the + of the battery, goes through the bulb and has to get back to the −.',
+    'h_wires': 'Click the cables to turn them and light the bulb.',
     'wiresdemo': 'Watch how it is done',
     'wiresturn':
         'Turn the cables and close the loop: from + to the bulb and back to −',

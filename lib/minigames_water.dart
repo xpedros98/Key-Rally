@@ -16,8 +16,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> waterMinis = {
 const waterStrings = <String, Map<String, String>>{
   'ca': {
     'm_water': "El cubell d'aigua",
-    'h_water':
-        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran esquivi els obstacles i ompli el petit. Quan deixes anar el llapis, surt l'aigua!",
+    'h_water': "Dibuixa guies amb el ratolí per portar l'aigua al cubell petit.",
     'waterdraw': "Dibuixa amb el ratolí un camí per a l'aigua",
     'waterkeys':
         "Quan deixes anar el llapis, surt l'aigua · ESBORRA treu l'última guia",
@@ -33,8 +32,7 @@ const waterStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_water': 'El cubo de agua',
-    'h_water':
-        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande esquive los obstáculos y llene el pequeño. ¡Cuando sueltas el lápiz, sale el agua!',
+    'h_water': 'Dibuja guías con el ratón para llevar el agua al cubo pequeño.',
     'waterdraw': 'Dibuja con el ratón un camino para el agua',
     'waterkeys':
         'Cuando sueltas el lápiz, sale el agua · BORRAR quita la última guía',
@@ -50,8 +48,7 @@ const waterStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_water': 'The water bucket',
-    'h_water':
-        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket gets past the obstacles and fills the small one. When you let go of the pencil, the water comes out!',
+    'h_water': 'Draw guides with the mouse to take the water to the small bucket.',
     'waterdraw': 'Draw a path for the water with the mouse',
     'waterkeys':
         'Let go of the pencil and the water comes out · BACKSPACE removes the last guide',

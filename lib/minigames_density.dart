@@ -15,8 +15,7 @@ import 'minigames_extra.dart' show sceneHorizon;
 const densityStrings = <String, Map<String, String>>{
   'ca': {
     'm_density': 'La balança',
-    'h_density':
-        "Equilibra la balança! Arrossega peces fins al plat buit: en queda una còpia i en pots posar tantes com vulguis. Per treure'n una, arrossega-la fora. Fixa't en la mida: el mateix pes de palla ocupa molt més que el de ferro. És la densitat. A cada ronda hi ha més materials!",
+    'h_density': 'Arrossega peces al plat buit fins a equilibrar la balança.',
     'dkeys':
         'Arrossega les peces al plat · arrossega-les fora per treure-les',
     'dnew': 'Material nou: {}!',
@@ -46,8 +45,7 @@ const densityStrings = <String, Map<String, String>>{
   },
   'es': {
     'm_density': 'La balanza',
-    'h_density':
-        '¡Equilibra la balanza! Arrastra piezas hasta el plato vacío: queda una copia y puedes poner tantas como quieras. Para quitar una, arrástrala fuera. Fíjate en el tamaño: el mismo peso de paja ocupa mucho más que el de hierro. Es la densidad. ¡En cada ronda hay más materiales!',
+    'h_density': 'Arrastra piezas al plato vacío hasta equilibrar la balanza.',
     'dkeys':
         'Arrastra las piezas al plato · arrástralas fuera para quitarlas',
     'dnew': '¡Material nuevo: {}!',
@@ -77,8 +75,7 @@ const densityStrings = <String, Map<String, String>>{
   },
   'en': {
     'm_density': 'The balance',
-    'h_density':
-        'Level the balance! Drag pieces onto the empty pan: a copy stays there and you can put on as many as you like. To take one off, drag it away. Look at the size: the same weight of straw takes up far more room than iron. That is density. Every round brings more materials!',
+    'h_density': 'Drag pieces onto the empty pan until the balance is level.',
     'dkeys':
         'Drag the pieces onto the pan · drag them off to take them away',
     'dnew': 'New material: {}!',
