@@ -1678,7 +1678,7 @@ class CourseMini extends GroupMini with _Others {
         Paint()..color = Vint.mustard);
     label(c, '$stars', box.center + const Offset(8, 16), 18, Vint.ink);
     ranking(c, 12, 12);
-    if (clock < 9) {
+    if (clock < 5) {
       final tip = Rect.fromCenter(
           center: Offset(w / 2, 34), width: math.min(w - 380, 520), height: 40);
       if (tip.width > 200) {

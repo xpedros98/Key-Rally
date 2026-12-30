@@ -204,7 +204,7 @@ abstract class MiniGame {
 
   /// Shows for a few seconds that this is played on the keyboard. Games
   /// where the mouse does one small thing call it for a click elsewhere.
-  void mouseHint() => _mouseNote = 3;
+  void mouseHint() => _mouseNote = 1.4;
 
   /// Whether the mouse does anything in this game. [makeMini] sets it from
   /// [mouseGames]; in the others, whoever keeps clicking is told to use
@@ -1480,7 +1480,7 @@ class JumpMini extends MiniGame {
       c.drawCircle(b.at, b.size,
           _p(b.color.withAlpha((255 * (b.life * 2).clamp(0.0, 1.0)).round())));
     }
-    if (ctx.older && clock < 7) {
+    if (ctx.older && clock < 4) {
       label(c, ctx.t('jumpkeys'), Offset(w / 2, 34), 22, Vint.ink);
     }
   }

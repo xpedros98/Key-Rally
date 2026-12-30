@@ -511,7 +511,7 @@ class WallMini extends GroupMini {
           Vint.paperLight, 70,
           font: 'Rubik');
     }
-    if (clock < 12) {
+    if (clock < 6) {
       label(c, ctx.t('wallkeys'), Offset(panel.center.dx, panel.bottom + 164),
           14, Vint.ink,
           font: 'Rubik', weight: FontWeight.w800, maxWidth: 150);

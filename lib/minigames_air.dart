@@ -499,7 +499,7 @@ class CansMini extends MiniGame {
       c.drawLine(aim + d * 12, aim + d * 32, _s(Vint.ink, 3));
     }
     c.drawCircle(aim, 3, _p(Vint.red));
-    if (clock < 6) {
+    if (clock < 3.5) {
       label(c, _say(ctx, 'canshint'), Offset(w / 2, 70), 24, Vint.ink);
     }
     if (streak > 2) {
@@ -763,7 +763,7 @@ class FeatherMini extends MiniGame {
             _s(Colors.white.withAlpha((230 * (1 - f)).round()), 4));
       }
     }
-    if (clock < 8) {
+    if (clock < 4) {
       label(c, _say(ctx, 'featherhint'), Offset(w / 2, 40), 22, Vint.ink,
           font: 'Rubik', weight: FontWeight.w800);
     }

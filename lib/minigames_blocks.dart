@@ -308,7 +308,7 @@ class BlocksMini extends MiniGame {
     label(c, '$lines', rows.center - const Offset(0, 8), 30, Vint.ink);
     label(c, ctx.t('rows'), rows.center + const Offset(0, 18), 14, Vint.inkSoft,
         font: 'Rubik', weight: FontWeight.w800);
-    if (clock < 10) {
+    if (clock < 5) {
       label(c, ctx.t('blockkeys'), Offset(panel.center.dx, rows.bottom + 44),
           15, Vint.ink,
           font: 'Rubik', weight: FontWeight.w800, maxWidth: 150);

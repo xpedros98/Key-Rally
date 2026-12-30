@@ -427,7 +427,7 @@ class ParkMini extends MiniGame {
             ? 'crash'
             : inBay && !straight
                 ? 'straighten'
-                : clock < 9
+                : clock < 6
                     ? (ctx.older ? 'parkkeys' : 'parkeasy')
                     : '';
     if (say.isNotEmpty) {

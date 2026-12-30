@@ -1,5 +1,5 @@
-// Let off steam: a computer on a desk, nine tools to wreck it with and
-// one to mend it. The numbers pick the tool, as on a belt; the mouse uses it.
+// Let off steam: a desk with a computer, a lamp, a mug, a plant, books, a
+// clock and a picture, nine tools to wreck them with and one to mend them. The numbers pick the tool, as on a belt; the mouse uses it.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,7 +10,7 @@ const smashStrings = <String, Map<String, String>>{
   'ca': {
     'm_smash': 'Destrossa-ho tot',
     'h_smash':
-        "Un ordinador per destrossar! Tria l'eina amb els números (1 a 9 i 0) i fes-la servir amb el ratolí. Amb el 0, la clau anglesa, l'arregles.",
+        "Un escriptori sencer per destrossar! Tria l'eina amb els números (1 a 9 i 0) i fes-la servir amb el ratolí. Amb el 0, la clau anglesa, l'arregles.",
     'smash1': 'Martell',
     'smash2': 'Foc',
     'smash3': 'Pintura',
@@ -22,11 +22,12 @@ const smashStrings = <String, Map<String, String>>{
     'smash9': 'Gel',
     'smash10': 'Clau anglesa: arregla',
     'smashhow': 'Números 1-9 i 0: eina · Ratolí: fes-la servir',
+    'smashkeys': "L'eina es canvia amb els números del teclat",
   },
   'es': {
     'm_smash': 'Destrózalo todo',
     'h_smash':
-        '¡Un ordenador para destrozar! Elige la herramienta con los números (1 a 9 y 0) y úsala con el ratón. Con el 0, la llave inglesa, lo arreglas.',
+        '¡Un escritorio entero para destrozar! Elige la herramienta con los números (1 a 9 y 0) y úsala con el ratón. Con el 0, la llave inglesa, lo arreglas.',
     'smash1': 'Martillo',
     'smash2': 'Fuego',
     'smash3': 'Pintura',
@@ -38,11 +39,12 @@ const smashStrings = <String, Map<String, String>>{
     'smash9': 'Hielo',
     'smash10': 'Llave inglesa: arregla',
     'smashhow': 'Números 1-9 y 0: herramienta · Ratón: úsala',
+    'smashkeys': "La herramienta se cambia con los números del teclado",
   },
   'en': {
     'm_smash': 'Wreck it all',
     'h_smash':
-        'A computer to wreck! Pick a tool with the numbers (1 to 9 and 0) and use it with the mouse. With 0, the spanner, you mend it.',
+        'A whole desk to wreck! Pick a tool with the numbers (1 to 9 and 0) and use it with the mouse. With 0, the spanner, you mend it.',
     'smash1': 'Hammer',
     'smash2': 'Fire',
     'smash3': 'Paint',
@@ -54,6 +56,7 @@ const smashStrings = <String, Map<String, String>>{
     'smash9': 'Ice',
     'smash10': 'Spanner: mends it',
     'smashhow': 'Numbers 1-9 and 0: tool · Mouse: use it',
+    'smashkeys': "Change the tool with the number keys",
   },
 };
 
@@ -65,9 +68,26 @@ Paint _s(Color c, double w) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
-/// Something left on the screen. [kind]: 0 crack, 1 scorch, 2 splat,
-/// 3 a glitch, 4 frost, 5 a laser burn.
+/// Something left behind. [kind]: 0 a crack in glass, 1 scorch, 2 splat,
+/// 3 a glitch, 4 frost, 6 a hole.
 typedef _Mark = ({int kind, Offset at, double size, int seed, Color colour});
+
+/// Something on the desk or on the wall that can be knocked about.
+class _Thing {
+  _Thing(this.id, this.home, this.size, {this.wall = false});
+  final String id;
+  final Offset home; // its middle, where it belongs
+  final Size size;
+  final bool wall; // hangs on the wall: knocked off, it falls on the desk
+  Offset off = Offset.zero, v = Offset.zero;
+  double turn = 0, spin = 0;
+  int harm = 0;
+  bool loose = false, mending = false;
+
+  Offset get at => home + off;
+  Rect get box =>
+      Rect.fromCenter(center: at, width: size.width, height: size.height);
+}
 
 class SmashMini extends MiniGame {
   SmashMini(super.seed, super.ctx);
@@ -78,10 +98,21 @@ class SmashMini extends MiniGame {
   Offset _last = const Offset(-99, -99);
   final _marks = <_Mark>[];
   final _flames = <({Offset at, double born, double life})>[];
-  final _bits = <({Offset at, Offset v, double born, Color colour})>[];
+  final _bits =
+      <({Offset at, Offset v, double born, Color colour, double size})>[];
   final _bolts = <({List<Offset> pts, double born})>[];
-  double _shake = 0, _flash = 0, _earn = 0, _spray = 0;
-  double _w = 600;
+  final _smoke = <({Offset at, double born, bool steam})>[];
+  final _drops = <({Offset to, double born})>[];
+  final _rings = <({Offset at, double born})>[];
+  final _drips = <({Offset at, double born, double len})>[];
+
+  /// What the laser has burnt: lines, each point with when it was made.
+  final _cuts = <List<({Offset p, double t})>>[];
+  final _things = <_Thing>[];
+  final _keysGone = <int>{};
+  double _shake = 0, _flash = 0, _earn = 0, _note = 0, _puff = 0;
+  double _w = 0;
+  int _screen = 0; // blows the screen has taken
 
   static const _paints = [
     Color(0xFFE0483A),
@@ -91,22 +122,57 @@ class SmashMini extends MiniGame {
     Color(0xFF7B4FD6),
     Color(0xFFE2457D),
   ];
-  static const _most = 260, tools = 10;
+  static const _most = 260, tools = 10, _desk = 300.0, _flight = .3;
   double _budget = 6; // points that may still be earned: it refills slowly
 
-  String _t(String k) => (smashStrings[ctx.lang] ?? smashStrings['ca']!)[k] ?? k;
+  String _t(String k) =>
+      (smashStrings[ctx.lang] ?? smashStrings['ca']!)[k] ?? k;
 
   /// The computer's screen, inside its frame.
   Rect get _sheet {
-    final wide = math.min(_w - 40, 640.0);
+    final wide = (_w - 320).clamp(240.0, 420.0);
     return Rect.fromCenter(
-        center: Offset(_w / 2, 168), width: wide, height: 268);
+        center: Offset(_w / 2, 142), width: wide, height: 196);
+  }
+
+  Rect get _keys => Rect.fromCenter(
+      center: Offset(_w / 2, 326), width: math.min(_w - 60, 280), height: 30);
+
+  /// Where the hose and the laser come from.
+  Offset get _hose => Offset(_w - 14, MiniGame.high - 96);
+  Offset get _gun => const Offset(14, 14);
+
+  /// Everything in its place, for a sheet [w] wide: what does not fit on
+  /// a narrow one is left out.
+  void _lay(double w) {
+    _w = w;
+    _things.clear();
+    final s = _sheet;
+    Offset onDesk(double x, double tall) => Offset(x, _desk + 6 - tall / 2);
+    _things.add(_Thing('clock', Offset(math.max(44, s.left / 2 - 30), 70),
+        const Size(64, 64),
+        wall: true));
+    _things.add(_Thing(
+        'frame',
+        Offset(math.min(w - 54, (s.right + w) / 2 + 30), 76),
+        const Size(84, 64),
+        wall: true));
+    if (w >= 560) {
+      _things
+          .add(_Thing('lamp', onDesk(s.left - 62, 130), const Size(70, 130)));
+      _things.add(_Thing('mug', onDesk(s.right + 44, 44), const Size(44, 44)));
+    }
+    if (w >= 760) {
+      _things
+          .add(_Thing('plant', onDesk(s.left - 150, 96), const Size(64, 96)));
+      _things
+          .add(_Thing('books', onDesk(s.right + 128, 50), const Size(86, 50)));
+    }
   }
 
   /// A few points for every bit of wrecking, never faster than a steady
   /// trickle: this one is for fun, not for the board.
   void _reward(double n) {
-    // At most four points a second, however fast the clicking.
     n = math.min(n, _budget);
     _budget -= n;
     _earn += n;
@@ -128,7 +194,8 @@ class SmashMini extends MiniGame {
     if (_marks.length > _most) _marks.removeAt(0);
   }
 
-  void _burst(Offset at, int n, Color colour, double power) {
+  void _burst(Offset at, int n, Color colour, double power,
+      [double size = 4]) {
     for (var i = 0; i < n; i++) {
       final a = rnd.nextDouble() * math.pi * 2;
       final v = power * (.4 + rnd.nextDouble());
@@ -136,26 +203,102 @@ class SmashMini extends MiniGame {
         at: at,
         v: Offset(math.cos(a), math.sin(a) - .6) * v,
         born: clock,
-        colour: colour
+        colour: colour,
+        size: size * (.6 + rnd.nextDouble() * .8)
       ));
     }
+    if (_bits.length > 240) _bits.removeRange(0, _bits.length - 240);
+  }
+
+  _Thing? _thingAt(Offset at) {
+    for (final t in _things.reversed) {
+      if (t.box.inflate(4).contains(at)) return t;
+    }
+    return null;
+  }
+
+  bool _glass(Offset at) =>
+      _sheet.contains(at) ||
+      _things.any((t) =>
+          (t.id == 'clock' || t.id == 'frame') &&
+          !t.loose &&
+          t.off == Offset.zero &&
+          t.box.contains(at));
+
+  /// A blow to [t]: it is the worse for it, and off it goes.
+  void _knock(_Thing t, Offset push, [int harm = 1]) {
+    t.harm = math.min(3, t.harm + harm);
+    t.loose = true;
+    t.mending = false;
+    t.v = push;
+    t.spin = (rnd.nextDouble() - .5) * 14;
+    _burst(t.at, 6, _dust(t), 170);
+    if (t.id == 'mug' && t.harm == 1) {
+      // The coffee goes everywhere.
+      _mark(2, Offset(t.at.dx, _desk + 14), 26, const Color(0xFF5A3A22));
+    }
+  }
+
+  Color _dust(_Thing t) => switch (t.id) {
+        'plant' => const Color(0xFF4F9E4A),
+        'books' => const Color(0xFFF4EEDD),
+        'mug' => const Color(0xFFF4F1EA),
+        'lamp' => const Color(0xFFE9B949),
+        _ => const Color(0xFFDDE6EA),
+      };
+
+  /// A blow at [at] that is not on a thing: glass cracks, a key or two
+  /// jump off the keyboard, anything else gets a hole.
+  void _blow(Offset at, double size) {
+    if (_keys.inflate(4).contains(at)) {
+      for (var i = 0; i < 54; i++) {
+        if ((_keyAt(i).center - at).distance < size * .45 &&
+            _keysGone.add(i)) {
+          _burst(_keyAt(i).center, 1, const Color(0xFF8E99A3), 260, 7);
+        }
+      }
+      return;
+    }
+    if (_glass(at)) {
+      if (_sheet.contains(at)) _screen++;
+      _mark(0, at, size);
+      _burst(at, 10, const Color(0xFFDDE6EA), 200, 3.5);
+    } else if (at.dy < MiniGame.high - 70) {
+      _mark(6, at, size * .6);
+      _burst(at, 7, const Color(0xFFCFC6B6), 170, 3);
+    }
+  }
+
+  Rect _keyAt(int i) {
+    final k = _keys;
+    final col = i % 18, row = i ~/ 18;
+    final kw = (k.width - 12) / 18;
+    return Rect.fromLTWH(k.left + 6 + col * kw, k.top + 4 + row * 8, kw - 2, 6);
   }
 
   /// The tool, used at [at]: [first] on the click, not while dragging.
   void _use(Offset at, bool first) {
-    if (!_sheet.contains(at)) return;
+    if (at.dy > MiniGame.high - 68) return; // the belt
+    final thing = _thingAt(at);
     switch (tool) {
-      case 0: // hammer: a crack at every blow
+      case 0: // hammer: breaks what it hits, and sends it flying
         if (!first) return;
-        _mark(0, at, 46 + rnd.nextDouble() * 40);
-        _burst(at, 9, const Color(0xFFDDE6EA), 190);
+        if (thing != null) {
+          _knock(
+              thing,
+              Offset((rnd.nextDouble() - .5) * 320,
+                  -240 - rnd.nextDouble() * 120));
+        } else {
+          _blow(at, 50 + rnd.nextDouble() * 40);
+        }
         _shake = .25;
         _reward(3);
-      case 1: // fire: flames that leave the sheet scorched
+      case 1: // fire: flames that leave everything scorched
         if (!first && (at - _last).distance < 14) return;
-        _flames.add((at: at, born: clock, life: 1.6 + rnd.nextDouble()));
+        _flames.add((at: at, born: clock, life: 1.8 + rnd.nextDouble()));
         if (_flames.length > 70) _flames.removeAt(0);
         _mark(1, at, 22 + rnd.nextDouble() * 16);
+        if (thing != null) thing.harm = math.max(thing.harm, 1);
         _reward(1);
       case 2: // paint: a big splat, another colour every time
         if (!first && (at - _last).distance < 46) return;
@@ -177,51 +320,107 @@ class SmashMini extends MiniGame {
         pts.add(at);
         _bolts.add((pts: pts, born: clock));
         _mark(1, at, 40);
-        _mark(0, at, 60);
+        if (thing != null) {
+          _knock(thing, Offset((rnd.nextDouble() - .5) * 200, -200), 2);
+        } else {
+          _blow(at, 60);
+        }
         _burst(at, 14, const Color(0xFFFFF3B0), 260);
         _flash = .25;
         _shake = .35;
         _reward(4);
-      case 4: // water: washes away whatever is near, and puts fires out
-        final before = _marks.length + _flames.length;
-        _marks.removeWhere((m) => (m.at - at).distance < 46);
-        _flames.removeWhere((f) => (f.at - at).distance < 60);
-        if (before != _marks.length + _flames.length) _reward(1);
-        _spray = .15;
-      case 5: // laser: burns a thin line wherever it goes
-        if (!first && (at - _last).distance < 5) return;
-        _mark(5, at, 6);
-        _reward(.4);
-      case 6: // bomb: a big bang
+      case 4: // water: a jet from the hose, as long as the button is down
+        _drops.add((
+          to: at +
+              Offset(rnd.nextDouble() * 24 - 12, rnd.nextDouble() * 24 - 12),
+          born: clock
+        ));
+        if (_drops.length > 90) _drops.removeAt(0);
+      case 5: // laser: burns a line wherever it goes
+        if (first || _cuts.isEmpty) _cuts.add([]);
+        final line = _cuts.last;
+        if (line.isEmpty || (line.last.p - at).distance > 3) {
+          line.add((p: at, t: clock));
+          _reward(.3);
+          if (rnd.nextInt(3) == 0) {
+            _burst(at, 1, const Color(0xFFFFD0A0), 160, 2);
+          }
+          if (thing != null && rnd.nextInt(14) == 0) {
+            thing.harm = math.min(3, thing.harm + 1);
+          }
+        }
+        var n = 0;
+        for (final l in _cuts) {
+          n += l.length;
+        }
+        if (n > 1400) _cuts.removeAt(0);
+      case 6: // bomb: a big bang that throws everything about
         if (!first) return;
         _mark(1, at, 90);
         for (var i = 0; i < 3; i++) {
-          _mark(0, at + Offset(rnd.nextDouble() * 60 - 30,
-              rnd.nextDouble() * 60 - 30), 90);
+          _blow(
+              at +
+                  Offset(
+                      rnd.nextDouble() * 90 - 45, rnd.nextDouble() * 90 - 45),
+              80);
         }
-        _burst(at, 26, const Color(0xFFFF8F3F), 320);
-        _burst(at, 12, const Color(0xFF3A3A44), 240);
+        for (final t in _things) {
+          final d = t.at - at;
+          if (d.distance > 260) continue;
+          final away = d.distance < 1 ? const Offset(0, -1) : d / d.distance;
+          _knock(t,
+              away * 520 * (1 - d.distance / 300) + const Offset(0, -220), 2);
+        }
+        _burst(at, 26, const Color(0xFFFF8F3F), 340);
+        _burst(at, 14, const Color(0xFF3A3A44), 260, 6);
+        for (var i = 0; i < 5; i++) {
+          _smoke.add((
+            at: at + Offset(rnd.nextDouble() * 60 - 30, rnd.nextDouble() * 30),
+            born: clock + i * .05,
+            steam: false
+          ));
+        }
         _flash = .3;
         _shake = .6;
         _reward(4);
-      case 7: // virus: the picture breaks up in coloured bars
+      case 7: // virus: the picture on the screen breaks up
+        if (!_sheet.contains(at)) return;
         if (!first && (at - _last).distance < 30) return;
         _mark(3, at, 60 + rnd.nextDouble() * 120,
             _paints[rnd.nextInt(_paints.length)]);
         _reward(1.5);
-      case 8: // ice: frost creeping over the glass
+      case 8: // ice: frost creeping over everything
         if (!first && (at - _last).distance < 26) return;
         _mark(4, at, 30 + rnd.nextDouble() * 22);
         _reward(1);
       case 9: // the spanner: mends whatever is near, good as new
-        final before = _marks.length + _flames.length;
+        final before = _marks.length + _flames.length + _cuts.length;
         _marks.removeWhere((m) => (m.at - at).distance < 70);
         _flames.removeWhere((f) => (f.at - at).distance < 70);
-        if (before != _marks.length + _flames.length) {
+        _cuts.removeWhere((l) => l.any((q) => (q.p - at).distance < 40));
+        var mended = before != _marks.length + _flames.length + _cuts.length;
+        for (final t in _things) {
+          if ((t.at - at).distance < 90 &&
+              (t.harm > 0 || t.off != Offset.zero)) {
+            t
+              ..harm = 0
+              ..loose = false
+              ..mending = true;
+            mended = true;
+          }
+        }
+        if (_sheet.contains(at) && _screen > 0) {
+          _screen = 0;
+          mended = true;
+        }
+        if (_keys.inflate(30).contains(at) && _keysGone.isNotEmpty) {
+          _keysGone.clear();
+          mended = true;
+        }
+        if (mended) {
           _reward(1);
           _burst(at, 5, const Color(0xFF7BE08A), 120);
         }
-        _spray = .15;
     }
     _last = at;
   }
@@ -230,12 +429,10 @@ class SmashMini extends MiniGame {
   void pointer(String kind, Offset at) {
     _at = at;
     if (kind == 'down') {
-      // A click on the belt picks the tool too.
-      for (var i = 0; i < tools; i++) {
-        if (_slot(i).contains(at)) {
-          tool = i;
-          return;
-        }
+      // The belt is not for the mouse: the numbers pick the tool.
+      if (at.dy > MiniGame.high - 68) {
+        _note = 1.6;
+        return;
       }
       _down = true;
       _use(at, true);
@@ -254,15 +451,87 @@ class SmashMini extends MiniGame {
 
   @override
   void update(double dt) {
+    if (_w == 0) return;
     _shake = math.max(0, _shake - dt);
     _flash = math.max(0, _flash - dt);
-    _spray = math.max(0, _spray - dt);
+    _note = math.max(0, _note - dt);
     _budget = math.min(8, _budget + dt * 4);
     if (_down && (tool == 4 || tool == 9)) _use(_at, false);
-    // Fire leaves soot as it burns, and dies down by itself.
+    // Water that gets there: a splash, and whatever was there is washed
+    // away. Fire it puts out goes up in steam.
+    for (final d in _drops.where((d) => clock - d.born >= _flight).toList()) {
+      _drops.remove(d);
+      final before = _marks.length;
+      _marks.removeWhere(
+          (m) => m.kind != 0 && m.kind != 6 && (m.at - d.to).distance < 30);
+      final fires = _flames.where((f) => (f.at - d.to).distance < 44).toList();
+      for (final f in fires) {
+        _flames.remove(f);
+        _smoke.add((at: f.at, born: clock, steam: true));
+      }
+      if (before != _marks.length || fires.isNotEmpty) _reward(.5);
+      _burst(d.to, 2, const Color(0xFFBFE6FF), 130, 2.5);
+      if (rnd.nextInt(3) == 0) _rings.add((at: d.to, born: clock));
+      if (rnd.nextInt(5) == 0 && d.to.dy < _desk) {
+        _drips.add((at: d.to, born: clock, len: 30 + rnd.nextDouble() * 70));
+      }
+    }
+    _rings.removeWhere((r) => clock - r.born > .4);
+    _drips.removeWhere((d) => clock - d.born > 3);
+    // Fire smokes as it burns, and dies down by itself.
+    _puff -= dt;
+    if (_puff <= 0 && _flames.isNotEmpty) {
+      _puff = .12;
+      final f = _flames[rnd.nextInt(_flames.length)];
+      _smoke.add((at: f.at - const Offset(0, 24), born: clock, steam: false));
+    }
+    _smoke.removeWhere((s) => clock - s.born > 1.8);
+    if (_smoke.length > 60) _smoke.removeRange(0, _smoke.length - 60);
     _flames.removeWhere((f) => clock - f.born > f.life);
-    _bits.removeWhere((b) => clock - b.born > .7);
+    _bits.removeWhere((b) => clock - b.born > .9);
     _bolts.removeWhere((b) => clock - b.born > .3);
+    // What has been knocked falls, bounces on the desk and comes to rest.
+    for (final t in _things) {
+      if (t.mending) {
+        t.off = t.off * math.max(0.0, 1 - dt * 7);
+        t.turn *= math.max(0.0, 1 - dt * 7);
+        if (t.off.distance < 1) {
+          t
+            ..off = Offset.zero
+            ..turn = 0
+            ..mending = false;
+        }
+        continue;
+      }
+      if (!t.loose) continue;
+      t.v += Offset(0, 1100 * dt);
+      t.off += t.v * dt;
+      t.turn += t.spin * dt;
+      final half = math.min(t.size.width, t.size.height) / 2;
+      final floor = _desk + 8 - half;
+      if (t.at.dy > floor) {
+        t.off = Offset(t.off.dx, floor - t.home.dy);
+        if (t.v.dy.abs() < 90) {
+          // Lying on its side, wherever it stopped.
+          t
+            ..loose = false
+            ..v = Offset.zero
+            ..turn = (t.turn / (math.pi / 2)).roundToDouble() * math.pi / 2;
+          if (t.turn % math.pi == 0) t.turn += math.pi / 2;
+        } else {
+          t
+            ..v = Offset(t.v.dx * .6, -t.v.dy * .35)
+            ..spin *= .5;
+          _burst(Offset(t.at.dx, _desk + 6), 3, _dust(t), 110, 3);
+        }
+      }
+      final x = t.at.dx.clamp(30.0, _w - 30);
+      if (x != t.at.dx) {
+        t
+          ..off = Offset(x - t.home.dx, t.off.dy)
+          ..v = Offset(-t.v.dx * .5, t.v.dy);
+      }
+    }
   }
 
   Rect _slot(int i) {
@@ -362,78 +631,513 @@ class SmashMini extends MiniGame {
     }
   }
 
+  /// One of the things, in its own corner of the world: its middle at
+  /// zero.
+  void _paintThing(Canvas c, _Thing t) {
+    final w = t.size.width, h = t.size.height;
+    final hurt = t.harm;
+    c.save();
+    c.translate(t.at.dx, t.at.dy);
+    c.rotate(t.turn);
+    switch (t.id) {
+      case 'clock':
+        c.drawCircle(const Offset(2, 3), w / 2, _p(const Color(0x44000000)));
+        c.drawCircle(Offset.zero, w / 2, _p(const Color(0xFF7A5233)));
+        c.drawCircle(Offset.zero, w / 2 - 5, _p(const Color(0xFFFBF6E8)));
+        for (var i = 0; i < 12; i++) {
+          final d =
+              Offset(math.sin(i * math.pi / 6), -math.cos(i * math.pi / 6));
+          c.drawLine(d * (w / 2 - 9), d * (w / 2 - (i % 3 == 0 ? 15 : 12)),
+              _s(const Color(0xFF3A3F47), 2));
+        }
+        // The hands go round while it works; a broken one has stopped.
+        final time = hurt >= 2 ? 3.3 : clock;
+        Offset hand(double a, double len) =>
+            Offset(math.sin(a), -math.cos(a)) * len;
+        c.drawLine(Offset.zero, hand(time * .1, w * .22),
+            _s(const Color(0xFF23262B), 4));
+        c.drawLine(Offset.zero, hand(time * 1.2, w * .32),
+            _s(const Color(0xFF23262B), 2.5));
+        c.drawLine(
+            Offset.zero,
+            hand((time * 2).floor() * math.pi / 30, w * .34),
+            _s(const Color(0xFFD12F2F), 1.2));
+        c.drawCircle(Offset.zero, 3, _p(const Color(0xFF23262B)));
+        c.drawArc(Rect.fromCircle(center: Offset.zero, radius: w / 2 - 8),
+            -2.2, 1, false, _s(const Color(0x55FFFFFF), 4));
+      case 'frame':
+        final r = Rect.fromCenter(center: Offset.zero, width: w, height: h);
+        c.drawRect(r.shift(const Offset(2, 4)), _p(const Color(0x44000000)));
+        c.drawRect(r, _p(const Color(0xFF8A5A2B)));
+        final inside = r.deflate(7);
+        c.drawRect(inside, _p(const Color(0xFFA9D6E8)));
+        c.save();
+        c.clipRect(inside);
+        c.drawCircle(inside.topRight + const Offset(-16, 14), 8,
+            _p(const Color(0xFFFFD45A)));
+        c.drawPath(
+            Path()
+              ..moveTo(inside.left, inside.bottom)
+              ..lineTo(inside.left + w * .3, inside.top + 12)
+              ..lineTo(inside.left + w * .5, inside.bottom - 10)
+              ..lineTo(inside.left + w * .68, inside.top + 22)
+              ..lineTo(inside.right, inside.bottom)
+              ..close(),
+            _p(const Color(0xFF5E8F6A)));
+        c.drawLine(inside.topLeft + const Offset(6, 20),
+            inside.topLeft + const Offset(26, 4), _s(const Color(0x66FFFFFF), 5));
+        c.restore();
+        c.drawRect(r, _s(const Color(0xFF4A3018), 2));
+      case 'lamp':
+        final foot = Offset(0, h / 2);
+        c.drawOval(
+            Rect.fromCenter(
+                center: foot - const Offset(0, 4), width: 54, height: 12),
+            _p(const Color(0xFF2B2F36)));
+        final elbow = Offset(-18, -h * .05), head = Offset(12, -h / 2 + 22);
+        c.drawLine(
+            foot - const Offset(0, 6), elbow, _s(const Color(0xFF4A5560), 6));
+        c.drawLine(elbow, head, _s(const Color(0xFF4A5560), 6));
+        c.drawCircle(elbow, 5, _p(const Color(0xFF23262B)));
+        final shade = Path()
+          ..moveTo(head.dx - 12, head.dy - 14)
+          ..lineTo(head.dx + 8, head.dy - 18)
+          ..lineTo(head.dx + 30, head.dy + 16)
+          ..lineTo(head.dx - 22, head.dy + 20)
+          ..close();
+        c.drawPath(shade, _p(const Color(0xFFE9B949)));
+        c.drawPath(shade, _s(const Color(0xFF8A6A1E), 2));
+        final lit = hurt == 0 || (hurt == 1 && math.sin(clock * 37) > -.2);
+        if (lit && !t.loose && t.off == Offset.zero) {
+          // Its light, falling on the desk.
+          final cone = Path()
+            ..moveTo(head.dx - 20, head.dy + 20)
+            ..lineTo(head.dx + 28, head.dy + 17)
+            ..lineTo(head.dx + 90, h / 2)
+            ..lineTo(head.dx - 60, h / 2)
+            ..close();
+          c.drawPath(
+              cone,
+              Paint()
+                ..blendMode = BlendMode.plus
+                ..shader = const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x66FFE9A0), Color(0x00FFE9A0)])
+                    .createShader(cone.getBounds()));
+          c.drawCircle(
+              head + const Offset(2, 16), 6, _p(const Color(0xFFFFF6C8)));
+        }
+      case 'mug':
+        final body =
+            Rect.fromCenter(center: Offset.zero, width: w * .72, height: h);
+        if (hurt >= 2) {
+          // In pieces.
+          for (final (dx, a) in const [(-12.0, -.3), (4.0, .2), (16.0, .5)]) {
+            c.save();
+            c.translate(dx, 6);
+            c.rotate(a);
+            c.drawPath(
+                Path()
+                  ..moveTo(-8, 14)
+                  ..lineTo(-6, -12)
+                  ..lineTo(5, -6)
+                  ..lineTo(8, 14)
+                  ..close(),
+                _p(const Color(0xFFF4F1EA)));
+            c.restore();
+          }
+          break;
+        }
+        c.drawArc(
+            Rect.fromCenter(center: Offset(w * .36, 0), width: 22, height: 24),
+            -1.6,
+            3.2,
+            false,
+            _s(const Color(0xFFD9D4C8), 6));
+        c.drawRRect(
+            RRect.fromRectAndRadius(body, const Radius.circular(5)),
+            Paint()
+              ..shader = const LinearGradient(colors: [
+                Color(0xFFFFFFFF),
+                Color(0xFFF4F1EA),
+                Color(0xFFC9C3B6)
+              ]).createShader(body));
+        c.drawRect(Rect.fromLTWH(body.left, -4, body.width, 9),
+            _p(const Color(0xFFD12F2F)));
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(0, -h / 2 + 2), width: body.width, height: 8),
+            _p(hurt == 0 ? const Color(0xFF5A3A22) : const Color(0xFFE2DDD0)));
+        if (hurt == 0 && !t.loose) {
+          // Steam off the coffee.
+          for (var i = 0; i < 2; i++) {
+            final x = -6.0 + i * 12;
+            c.drawPath(
+                Path()
+                  ..moveTo(x, -h / 2 - 4)
+                  ..quadraticBezierTo(
+                      x + math.sin(clock * 2 + i) * 8,
+                      -h / 2 - 16,
+                      x + math.sin(clock * 1.4 + i * 2) * 5,
+                      -h / 2 - 30),
+                _s(const Color(0x66FFFFFF), 3));
+          }
+        } else if (hurt == 1) {
+          c.drawPath(
+              Path()
+                ..moveTo(-4, -h / 2 + 4)
+                ..lineTo(2, -4)
+                ..lineTo(-3, 6)
+                ..lineTo(4, h / 2 - 2),
+              _s(const Color(0xFF3A3F47), 1.6));
+        }
+      case 'plant':
+        final pot = Path()
+          ..moveTo(-w * .34, h / 2 - 36)
+          ..lineTo(w * .34, h / 2 - 36)
+          ..lineTo(w * .26, h / 2)
+          ..lineTo(-w * .26, h / 2)
+          ..close();
+        final leaves = hurt >= 2
+            ? 2
+            : hurt == 1
+                ? 4
+                : 7;
+        for (var i = 0; i < leaves; i++) {
+          final a = -math.pi / 2 +
+              (i - (leaves - 1) / 2) * .42 +
+              math.sin(clock * 1.3 + i) * .05;
+          final tip = Offset(math.cos(a), math.sin(a)) * (h * .52) +
+              Offset(0, h / 2 - 38);
+          final leaf = Path()
+            ..moveTo(0, h / 2 - 38)
+            ..quadraticBezierTo(
+                tip.dx * .5 - 12, tip.dy * .5 + 8, tip.dx, tip.dy)
+            ..quadraticBezierTo(
+                tip.dx * .5 + 12, tip.dy * .5 + 8, 0, h / 2 - 38);
+          c.drawPath(
+              leaf,
+              _p(i.isEven
+                  ? const Color(0xFF3F8F4A)
+                  : const Color(0xFF5FB36A)));
+          c.drawLine(Offset(0, h / 2 - 38), tip,
+              _s(const Color(0x66245A2C), 1.4));
+        }
+        c.drawPath(pot, _p(const Color(0xFFC7663A)));
+        c.drawRect(Rect.fromLTWH(-w * .38, h / 2 - 42, w * .76, 9),
+            _p(const Color(0xFFDA7B4E)));
+        if (hurt >= 1) {
+          c.drawLine(Offset(-6, h / 2 - 30), Offset(4, h / 2 - 4),
+              _s(const Color(0xFF5A2A14), 1.6));
+        }
+      case 'books':
+        const spines = [
+          Color(0xFF3565C9),
+          Color(0xFFE0483A),
+          Color(0xFF2F9E6B)
+        ];
+        for (var i = 0; i < 3; i++) {
+          final skew = hurt == 0 ? (i - 1) * 3.0 : (i - 1) * 14.0 * hurt;
+          final r = Rect.fromLTWH(
+              -w / 2 + skew, h / 2 - (i + 1) * (h / 3), w - 8, h / 3 - 1);
+          c.drawRect(r, _p(spines[i]));
+          c.drawRect(Rect.fromLTWH(r.right - 5, r.top + 2, 5, r.height - 4),
+              _p(const Color(0xFFF4EEDD)));
+          c.drawRect(
+              Rect.fromLTWH(r.left + 10, r.top + r.height / 2 - 2, w * .3, 4),
+              _p(const Color(0x88FFFFFF)));
+          c.drawRect(r, _s(const Color(0x66000000), 1.2));
+        }
+    }
+    // What it has been through shows on it.
+    if (hurt > 0 && t.id != 'mug') {
+      final r = math.Random(t.id.hashCode);
+      for (var i = 0; i < hurt * 2; i++) {
+        final a = Offset(
+            (r.nextDouble() - .5) * w * .7, (r.nextDouble() - .5) * h * .7);
+        c.drawLine(
+            a,
+            a + Offset(r.nextDouble() * 22 - 11, r.nextDouble() * 22 - 11),
+            _s(const Color(0xCC14181C), 1.5));
+      }
+    }
+    c.restore();
+  }
+
   @override
   void draw(Canvas c, double w) {
-    _w = w;
+    if (w != _w) _lay(w);
     const h = MiniGame.high;
-    // A room: a wall, and the desk the computer stands on.
-    c.drawRect(Rect.fromLTWH(0, 0, w, h), _p(const Color(0xFF6E8795)));
-    c.drawRect(Rect.fromLTWH(0, 336, w, h - 336), _p(const Color(0xFF9A6B45)));
-    c.drawRect(Rect.fromLTWH(0, 336, w, 8), _p(const Color(0xFF7A5233)));
+    // A room: a wall, and the desk in front of it.
+    final wall = Rect.fromLTWH(0, 0, w, _desk);
+    c.drawRect(
+        wall,
+        Paint()
+          ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF7F97A4), Color(0xFF5E7785)]).createShader(wall));
+    final top = Rect.fromLTWH(0, _desk, w, h - _desk);
+    c.drawRect(
+        top,
+        Paint()
+          ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFB07E52), Color(0xFF8A5E3A)]).createShader(top));
+    for (var i = 0; i < 7; i++) {
+      // The grain of the wood.
+      final y = _desk + 14 + i * 22.0;
+      c.drawLine(Offset(0, y), Offset(w, y + (i.isEven ? 4 : -3)),
+          _s(const Color(0x22402410), 1.5));
+    }
+    c.drawRect(Rect.fromLTWH(0, _desk, w, 6), _p(const Color(0xFFD0A070)));
     c.save();
     if (_shake > 0) {
       c.translate(math.sin(clock * 60) * 6 * _shake * 3,
           math.cos(clock * 47) * 4 * _shake * 3);
     }
+    for (final t in _things.where((t) => t.wall)) {
+      _paintThing(c, t);
+    }
     // The computer: a stand, a frame round the screen, a keyboard.
-    final frame = _sheet.inflate(14);
-    c.drawRect(Rect.fromCenter(center: Offset(w / 2, 322), width: 60, height: 40),
+    final sheet = _sheet;
+    final frame = sheet.inflate(12);
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(w / 2, _desk + 8), width: 220, height: 18),
+        _p(const Color(0x44000000)));
+    c.drawRect(
+        Rect.fromCenter(
+            center: Offset(w / 2, (frame.bottom + _desk) / 2),
+            width: 46,
+            height: _desk - frame.bottom + 8),
         _p(const Color(0xFF3A3F47)));
     c.drawRRect(
         RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(w / 2, 340), width: 190, height: 14),
+            Rect.fromCenter(
+                center: Offset(w / 2, _desk + 4), width: 170, height: 12),
             const Radius.circular(6)),
         _p(const Color(0xFF2B2F36)));
-    c.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(12)),
-        _p(const Color(0xFF2B2F36)));
-    c.drawCircle(Offset(frame.right - 16, frame.bottom - 7), 3,
-        _p(const Color(0xFF7BE08A)));
-    final keys = Rect.fromCenter(
-        center: Offset(w / 2, 368), width: math.min(w - 60, 300), height: 30);
-    c.drawRRect(RRect.fromRectAndRadius(keys, const Radius.circular(6)),
-        _p(const Color(0xFFD9DEE3)));
-    for (var i = 0; i < 3; i++) {
-      for (var x = keys.left + 8; x < keys.right - 12; x += 14) {
-        c.drawRect(Rect.fromLTWH(x, keys.top + 5 + i * 8, 10, 5),
-            _p(const Color(0xFF8E99A3)));
-      }
-    }
-    final sheet = _sheet;
-    c.drawRect(sheet, _p(Colors.white));
+    c.drawRRect(
+        RRect.fromRectAndRadius(frame, const Radius.circular(12)),
+        Paint()
+          ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF4A5560), Color(0xFF1E2126)]).createShader(frame));
+    c.drawCircle(Offset(frame.right - 16, frame.bottom - 6), 2.5,
+        _p(_screen >= 8 ? const Color(0xFFE0483A) : const Color(0xFF7BE08A)));
     c.save();
     c.clipRect(sheet);
-    _picture(c, sheet);
+    if (_screen >= 8) {
+      // Dead: black, with a line of noise running down it.
+      c.drawRect(sheet, _p(const Color(0xFF0C0E11)));
+      final y = sheet.top + (clock * 90) % sheet.height;
+      c.drawRect(Rect.fromLTWH(sheet.left, y, sheet.width, 3),
+          _p(const Color(0x33FFFFFF)));
+    } else {
+      _picture(c, sheet);
+      if (_screen >= 4 && math.sin(clock * 23) > .6) {
+        c.drawRect(sheet, _p(const Color(0x33000000)));
+      }
+    }
+    // The light of the room on the glass.
+    c.drawPath(
+        Path()
+          ..moveTo(sheet.left, sheet.top)
+          ..lineTo(sheet.left + sheet.width * .34, sheet.top)
+          ..lineTo(sheet.left + sheet.width * .1, sheet.bottom)
+          ..lineTo(sheet.left, sheet.bottom)
+          ..close(),
+        _p(const Color(0x14FFFFFF)));
+    c.restore();
+    final keys = _keys;
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            keys.shift(const Offset(0, 3)), const Radius.circular(6)),
+        _p(const Color(0x55000000)));
+    c.drawRRect(RRect.fromRectAndRadius(keys, const Radius.circular(6)),
+        _p(const Color(0xFFD9DEE3)));
+    for (var i = 0; i < 54; i++) {
+      final k = _keyAt(i);
+      c.drawRect(
+          k,
+          _p(_keysGone.contains(i)
+              ? const Color(0xFF6A737C)
+              : const Color(0xFFF7F9FA)));
+      if (!_keysGone.contains(i)) {
+        c.drawRect(Rect.fromLTWH(k.left, k.bottom - 1.5, k.width, 1.5),
+            _p(const Color(0xFF9AA5AF)));
+      }
+    }
+    for (final t in _things.where((t) => !t.wall)) {
+      _paintThing(c, t);
+    }
+
+    // What has been done to it all.
     for (final m in _marks) {
-      _paintMark(c, m);
+      if (m.kind == 3) {
+        c.save();
+        c.clipRect(sheet);
+        _paintMark(c, m);
+        c.restore();
+      } else {
+        _paintMark(c, m);
+      }
+    }
+    // The laser's lines: burnt black, and still glowing where they are new.
+    for (final line in _cuts) {
+      if (line.length < 2) continue;
+      final path = Path()..addPolygon([for (final q in line) q.p], false);
+      c.drawPath(path, _s(const Color(0xFF14100C), 5));
+      c.drawPath(path, _s(const Color(0xFF3A2A20), 1.5));
+      for (var i = 1; i < line.length; i++) {
+        final age = clock - line[i].t;
+        if (age > 1.4) continue;
+        final f = 1 - age / 1.4;
+        c.drawLine(
+            line[i - 1].p,
+            line[i].p,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..strokeCap = StrokeCap.round
+              ..color = const Color(0xFFFF5A1F).withAlpha((200 * f).round())
+              ..strokeWidth = 9
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+        c.drawLine(
+            line[i - 1].p,
+            line[i].p,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..strokeCap = StrokeCap.round
+              ..color =
+                  const Color(0xFFFFE9B0).withAlpha((255 * f * f).round())
+              ..strokeWidth = 2.5);
+      }
+    }
+    for (final d in _drips) {
+      // Water running down, a bead at the end of it.
+      final age = clock - d.born;
+      final run = math.min(d.len, age * 60);
+      final a = (170 * (1 - age / 3)).round().clamp(0, 255);
+      c.drawLine(d.at, d.at + Offset(0, run),
+          _s(const Color(0xFFBFE6FF).withAlpha(a ~/ 2), 3));
+      c.drawCircle(d.at + Offset(0, run), 3.5,
+          _p(const Color(0xFFDDF3FF).withAlpha(a)));
     }
     for (final f in _flames) {
       final age = (clock - f.born) / f.life;
-      _flame(c, f.at + const Offset(0, 10), 1.5 * (1 - age * .7),
-          f.at.dx);
+      c.drawCircle(
+          f.at,
+          46,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(colors: [
+              const Color(0xFFFF8F3F).withAlpha((90 * (1 - age)).round()),
+              const Color(0x00FF8F3F)
+            ]).createShader(Rect.fromCircle(center: f.at, radius: 46)));
+      _flame(c, f.at + const Offset(0, 10), 1.5 * (1 - age * .7), f.at.dx);
+    }
+    for (final s in _smoke) {
+      final age = clock - s.born;
+      if (age < 0) continue;
+      final f = age / 1.8;
+      final at = s.at + Offset(math.sin(age * 3 + s.at.dx) * 8, -60 * age);
+      c.drawCircle(
+          at,
+          10 + f * 26,
+          _p((s.steam ? const Color(0xFFFFFFFF) : const Color(0xFF3A3A3A))
+              .withAlpha((110 * (1 - f)).round())));
     }
     for (final b in _bolts) {
       final a = (255 * (1 - (clock - b.born) / .3)).round().clamp(0, 255);
       final path = Path()..addPolygon(b.pts, false);
-      c.drawPath(path, _s(const Color(0xFF9CC7FF).withAlpha(a), 12));
+      c.drawPath(
+          path,
+          _s(const Color(0xFF9CC7FF).withAlpha(a), 16)
+            ..blendMode = BlendMode.plus
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       c.drawPath(path, _s(Colors.white.withAlpha(a), 4));
     }
-    if (_spray > 0 && (tool == 4 || tool == 9)) {
-      c.drawCircle(_at, 46,
-          _p(tool == 4 ? const Color(0x554FA8E0) : const Color(0x557BE08A)));
-      c.drawCircle(_at, 46, _s(const Color(0xAAFFFFFF), 3));
+    // The hose: a jet of water in an arc, drop after drop.
+    for (final d in _drops) {
+      final f = ((clock - d.born) / _flight).clamp(0.0, 1.0);
+      Offset where(double f) =>
+          Offset.lerp(_hose, d.to, f)! - Offset(0, math.sin(f * math.pi) * 60);
+      final a = where(f), b = where(math.max(0, f - .28));
+      c.drawLine(b, a, _s(const Color(0xCC4FA8E0), 7));
+      c.drawLine(b, a, _s(const Color(0xCCE8F7FF), 2.5));
+    }
+    for (final r in _rings) {
+      final f = (clock - r.born) / .4;
+      c.drawCircle(r.at, 6 + f * 22,
+          _s(const Color(0xFFE8F7FF).withAlpha((200 * (1 - f)).round()), 2.5));
+    }
+    if (_down && tool == 4) {
+      c.drawLine(_hose + const Offset(14, 30), _hose,
+          _s(const Color(0xFF2F7D3B), 12));
+      c.drawCircle(_hose, 7, _p(const Color(0xFFE9B949)));
+    }
+    if (_down && tool == 5 && _at.dy < h - 68) {
+      // The beam, and the light it throws where it lands.
+      c.drawLine(
+          _gun,
+          _at,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..strokeCap = StrokeCap.round
+            ..color = const Color(0x88FF2F5A)
+            ..strokeWidth = 14
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+      c.drawLine(
+          _gun,
+          _at,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..color = const Color(0xFFFFD0DC)
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round);
+      final r = 70 + math.sin(clock * 40) * 8;
+      c.drawCircle(
+          _at,
+          r,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = const RadialGradient(colors: [
+              Color(0xCCFFFFFF),
+              Color(0x66FF4F6F),
+              Color(0x00FF2F5A)
+            ], stops: [
+              0,
+              .25,
+              1
+            ]).createShader(Rect.fromCircle(center: _at, radius: r)));
+      c.drawCircle(_gun, 9, _p(const Color(0xFF23262B)));
+      c.drawCircle(_gun, 4, _p(const Color(0xFFFF4F6F)));
     }
     for (final b in _bits) {
       final t = clock - b.born;
-      c.drawCircle(b.at + b.v * t + Offset(0, 420 * t * t), 4 * (1 - t / .7) + 1,
-          _p(b.colour));
+      final at = b.at + b.v * t + Offset(0, 520 * t * t);
+      c.save();
+      c.translate(at.dx, at.dy);
+      c.rotate(t * 9 + b.size);
+      c.drawRect(
+          Rect.fromCenter(
+              center: Offset.zero, width: b.size * 1.6, height: b.size),
+          _p(b.colour.withAlpha((255 * (1 - t / .9)).round().clamp(0, 255))));
+      c.restore();
     }
     if (_flash > 0) {
-      c.drawRect(sheet, _p(Colors.white.withAlpha((_flash * 4 * 200).round().clamp(0, 255))));
+      c.drawRect(
+          Rect.fromLTWH(-20, -20, w + 40, h + 40),
+          _p(Colors.white
+              .withAlpha((_flash * 4 * 180).round().clamp(0, 255))));
     }
     c.restore();
-    c.restore();
 
-    // The belt: five tools, the one in hand lit, each with its number.
+    // The belt: ten tools, the one in hand lit, each with its number.
     for (var i = 0; i < tools; i++) {
       final r = _slot(i);
       final on = i == tool;
@@ -448,18 +1152,29 @@ class SmashMini extends MiniGame {
       label(c, '${(i + 1) % 10}', r.topLeft + const Offset(9, 10), 14, Vint.ink,
           font: 'Rubik', weight: FontWeight.w800);
     }
-    // The tool in hand, by name; at first, how it is played.
+    // The tool in hand, by name; at first, how it is played; and, to
+    // whoever clicks on the belt, how the tool is changed.
     final tag = Rect.fromCenter(
-        center: Offset(w / 2, _slot(0).top - 22),
+        center: Offset(w / 2, _slot(0).top - 20),
         width: math.min(w - 20, 420),
         height: 26);
     c.drawRRect(RRect.fromRectAndRadius(tag, const Radius.circular(13)),
-        _p(const Color(0xCC2B2F36)));
-    label(c, clock < 7 ? _t('smashhow') : _t('smash${tool + 1}'), tag.center,
-        16, Colors.white,
-        font: 'Rubik', weight: FontWeight.w700, maxWidth: tag.width - 16);
+        _p(_note > 0 ? const Color(0xF2B5442E) : const Color(0xCC2B2F36)));
+    label(
+        c,
+        _note > 0
+            ? _t('smashkeys')
+            : clock < 4
+                ? _t('smashhow')
+                : _t('smash${tool + 1}'),
+        tag.center,
+        16,
+        Colors.white,
+        font: 'Rubik',
+        weight: FontWeight.w700,
+        maxWidth: tag.width - 16);
     // The tool follows the mouse.
-    if (sheet.contains(_at)) {
+    if (_at.dy < h - 68 && _at.dx > 0) {
       c.save();
       c.translate(_at.dx + 12, _at.dy - 12);
       if (tool == 0 && _down) c.rotate(-.6);
@@ -470,7 +1185,8 @@ class SmashMini extends MiniGame {
   }
 
   /// What is on the screen: a plain desktop of our own, with a few icons,
-  /// an open window and a bar along the bottom.
+  /// an open window where something is being written, and a bar along the
+  /// bottom with something loading.
   void _picture(Canvas c, Rect r) {
     c.drawRect(
         r,
@@ -479,44 +1195,65 @@ class SmashMini extends MiniGame {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [Color(0xFF3E7CB1), Color(0xFF7AC7C4)]).createShader(r));
-    for (var i = 0; i < 4; i++) {
-      final at = Offset(r.left + 34, r.top + 34 + i * 54);
+    for (var i = 0; i < 3; i++) {
+      final at = Offset(r.left + 28, r.top + 30 + i * 46);
       c.drawRRect(
           RRect.fromRectAndRadius(
-              Rect.fromCenter(center: at, width: 30, height: 26),
+              Rect.fromCenter(center: at, width: 26, height: 22),
               const Radius.circular(5)),
           _p(_paints[(i + 1) % _paints.length]));
-      c.drawRect(Rect.fromCenter(center: at + const Offset(0, 21), width: 34, height: 5),
+      c.drawRect(
+          Rect.fromCenter(
+              center: at + const Offset(0, 18), width: 30, height: 4),
           _p(const Color(0xCCFFFFFF)));
     }
-    final win = Rect.fromLTRB(
-        r.left + 90, r.top + 30, r.right - 40, r.bottom - 52);
+    final win =
+        Rect.fromLTRB(r.left + 70, r.top + 22, r.right - 26, r.bottom - 44);
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            win.shift(const Offset(3, 4)), const Radius.circular(6)),
+        _p(const Color(0x33000000)));
     c.drawRRect(RRect.fromRectAndRadius(win, const Radius.circular(6)),
         _p(const Color(0xFFF4F6F8)));
     c.drawRRect(
         RRect.fromRectAndCorners(
-            Rect.fromLTWH(win.left, win.top, win.width, 22),
+            Rect.fromLTWH(win.left, win.top, win.width, 20),
             topLeft: const Radius.circular(6),
             topRight: const Radius.circular(6)),
         _p(const Color(0xFF4A5560)));
     for (var i = 0; i < 3; i++) {
-      c.drawCircle(Offset(win.right - 14 - i * 16, win.top + 11), 5,
-          _p(const [Color(0xFFE0483A), Color(0xFFF0B429), Color(0xFF2F9E6B)][i]));
+      c.drawCircle(
+          Offset(win.right - 12 - i * 14, win.top + 10),
+          4,
+          _p(const [
+            Color(0xFFE0483A),
+            Color(0xFFF0B429),
+            Color(0xFF2F9E6B)
+          ][i]));
     }
-    for (var i = 0; i < 6; i++) {
-      c.drawRect(
-          Rect.fromLTWH(win.left + 16, win.top + 38 + i * 20,
-              (win.width - 32) * const [.9, .7, .82, .5, .76, .35][i], 8),
+    // Lines of writing, the last one still being typed.
+    const lines = [.9, .7, .82, .5, .76];
+    final typing = (clock * .5) % 1;
+    for (var i = 0; i < lines.length; i++) {
+      final full = (win.width - 28) * lines[i];
+      final wide = i == lines.length - 1 ? full * typing : full;
+      final y = win.top + 32 + i * 17.0;
+      c.drawRect(Rect.fromLTWH(win.left + 14, y, wide, 7),
           _p(const Color(0xFFB8C2CC)));
+      if (i == lines.length - 1 && clock % .8 < .4) {
+        c.drawRect(Rect.fromLTWH(win.left + 16 + wide, y - 2, 2, 11),
+            _p(const Color(0xFF26313B)));
+      }
     }
-    final bar = Rect.fromLTWH(r.left, r.bottom - 26, r.width, 26);
+    final bar = Rect.fromLTWH(r.left, r.bottom - 24, r.width, 24);
     c.drawRect(bar, _p(const Color(0xFF26313B)));
-    c.drawCircle(bar.centerLeft + const Offset(18, 0), 8,
-        _p(const Color(0xFF7BE08A)));
-    for (var i = 0; i < 3; i++) {
-      c.drawRect(Rect.fromLTWH(bar.left + 40 + i * 34, bar.top + 6, 26, 14),
-          _p(const Color(0xFF4A5560)));
-    }
+    c.drawCircle(
+        bar.centerLeft + const Offset(16, 0), 7, _p(const Color(0xFF7BE08A)));
+    final load = Rect.fromLTWH(bar.left + 36, bar.top + 8, 90, 8);
+    c.drawRect(load, _p(const Color(0xFF4A5560)));
+    c.drawRect(
+        Rect.fromLTWH(load.left, load.top, load.width * ((clock * .2) % 1), 8),
+        _p(const Color(0xFF7AC7C4)));
   }
 
   void _paintMark(Canvas c, _Mark m) {
@@ -541,9 +1278,23 @@ class SmashMini extends MiniGame {
             ..moveTo(mid.dx, mid.dy)
             ..lineTo(twig.dx, twig.dy);
         }
-        c.drawPath(path, _s(const Color(0x66FFFFFF), 5));
-        c.drawPath(path, _s(const Color(0xFF2B2F36), 2));
-        c.drawCircle(m.at, 5, _p(const Color(0xFF2B2F36)));
+        // Rings between the rays, as glass breaks, and the crushed middle.
+        for (final f in const [.28, .55]) {
+          for (var i = 0; i < n; i++) {
+            if (r.nextDouble() < .35) continue;
+            final a0 = i * math.pi * 2 / n, a1 = (i + 1) * math.pi * 2 / n;
+            path
+              ..moveTo(m.at.dx + math.cos(a0) * m.size * f,
+                  m.at.dy + math.sin(a0) * m.size * f)
+              ..lineTo(m.at.dx + math.cos(a1) * m.size * f * .94,
+                  m.at.dy + math.sin(a1) * m.size * f * .94);
+          }
+        }
+        c.drawPath(path.shift(const Offset(1.2, 1.2)),
+            _s(const Color(0x99FFFFFF), 1.6));
+        c.drawPath(path, _s(const Color(0xDD14181C), 1.4));
+        c.drawCircle(m.at, m.size * .1, _p(const Color(0xCCE8F0F4)));
+        c.drawCircle(m.at, m.size * .05, _p(const Color(0xFF14181C)));
       case 1:
         c.drawCircle(
             m.at,
@@ -587,9 +1338,27 @@ class SmashMini extends MiniGame {
           final d = Offset(math.cos(a), math.sin(a)) * m.size * .8;
           c.drawLine(m.at - d, m.at + d, _s(const Color(0xCCFFFFFF), 2.5));
         }
-      case 5:
-        c.drawCircle(m.at, m.size, _p(const Color(0xFF1A1410)));
-        c.drawCircle(m.at, m.size * .45, _p(const Color(0xFFFF6B3B)));
+      case 6:
+        // A hole knocked in something that is not glass: broken edges, the
+        // dark inside, and short cracks running from it.
+        const n = 9;
+        final hole = Path();
+        for (var i = 0; i < n; i++) {
+          final a = i * math.pi * 2 / n;
+          final d = m.size * (.32 + r.nextDouble() * .2);
+          final at = m.at + Offset(math.cos(a), math.sin(a)) * d;
+          i == 0 ? hole.moveTo(at.dx, at.dy) : hole.lineTo(at.dx, at.dy);
+        }
+        hole.close();
+        c.drawPath(
+            hole.shift(const Offset(-2, -2)), _p(const Color(0x66FFFFFF)));
+        c.drawPath(hole, _p(const Color(0xFF17130F)));
+        for (var i = 0; i < 5; i++) {
+          final a = r.nextDouble() * math.pi * 2;
+          final from = m.at + Offset(math.cos(a), math.sin(a)) * m.size * .45;
+          final to = m.at + Offset(math.cos(a + .2), math.sin(a + .2)) * m.size;
+          c.drawLine(from, to, _s(const Color(0xAA17130F), 1.6));
+        }
     }
   }
 }
