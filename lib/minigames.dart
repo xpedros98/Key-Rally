@@ -957,13 +957,19 @@ class RainMini extends MiniGame {
 enum JumpKind { log, stack, pond, platform, bird, star }
 
 class JumpThing {
-  JumpThing(this.kind, this.x, this.w, this.h, {this.up = 0});
+  JumpThing(this.kind, this.x, this.w, this.h,
+      {this.up = 0, this.look = 0, this.fly = 150});
   final JumpKind kind;
   double x; // its left edge on the sheet
   final double w, h;
 
   /// How far above the ground its underside is.
   final double up;
+
+  /// Which bird it is (0 blue, 1 a swallow, 2 a canary, 3 an owl), and how
+  /// fast it flies towards the rider, on top of the path going by.
+  final int look;
+  final double fly;
   bool hit = false, taken = false, passed = false;
   double tip = 0; // how far a log that was hit has gone over, 0 to 1
 }
@@ -1068,16 +1074,49 @@ class JumpMini extends MiniGame {
   /// What comes next along the path.
   void _spawn() {
     const x = 1100.0;
-    final roll = ctx.older ? rnd.nextDouble() : 0.0;
     var long = 0.0;
-    if (roll < .34) {
+    // Wooden steps up into the air, each a jump above the last, with
+    // stars on the top one: nobody has to go up, but that is where they are.
+    void steps(int n) {
+      const apart = 185.0, wide = 235.0;
+      for (var i = 0; i < n; i++) {
+        things.add(JumpThing(JumpKind.platform, x + i * apart, wide, 14,
+            up: 74.0 * (i + 1)));
+      }
+      final top = x + (n - 1) * apart;
+      for (var sx = 50.0; sx < wide - 30; sx += 62) {
+        things.add(JumpThing(JumpKind.star, top + sx, 26, 26,
+            up: 74.0 * n + 58));
+      }
+      long = (n - 1) * apart + wide;
+    }
+
+    if (!ctx.older) {
+      // The younger ones: logs, steps to climb, and a canary that flies
+      // high, to be let by without jumping.
+      final easy = rnd.nextDouble();
+      if (easy < .6 || clock < 8) {
+        things.add(JumpThing(JumpKind.log, x, 30, 30 + rnd.nextDouble() * 22));
+      } else if (easy < .86) {
+        steps(2);
+      } else {
+        things.add(JumpThing(JumpKind.bird, x, 36, 22,
+            up: 118, look: 2, fly: 110));
+      }
+      _gap = long + speed * (.85 + rnd.nextDouble() * .9);
+      return;
+    }
+    final roll = rnd.nextDouble();
+    if (roll < .26) {
       things.add(JumpThing(JumpKind.log, x, 30, 30 + rnd.nextDouble() * 22));
-    } else if (roll < .5) {
+    } else if (roll < .38) {
       things.add(JumpThing(JumpKind.stack, x, 34, 66));
-    } else if (roll < .66) {
+    } else if (roll < .5) {
       long = 95 + rnd.nextDouble() * 40;
       things.add(JumpThing(JumpKind.pond, x, long, 0));
-    } else if (roll < .82) {
+    } else if (roll < .64) {
+      steps(2 + rnd.nextInt(2));
+    } else if (roll < .78) {
       // A plank over a long pond, with stars along it.
       long = 250 + rnd.nextDouble() * 110;
       things.add(JumpThing(JumpKind.pond, x + 45, long - 80, 0));
@@ -1086,7 +1125,22 @@ class JumpMini extends MiniGame {
         things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: 74 + 58));
       }
     } else {
-      things.add(JumpThing(JumpKind.bird, x, 40, 26, up: 46));
+      // A bird, and no two kinds fly alike: the blue one at head height,
+      // the swallow low and fast, the canary high (do not jump!), the owl
+      // big and slow.
+      switch (rnd.nextInt(4)) {
+        case 1:
+          things.add(JumpThing(JumpKind.bird, x, 34, 20,
+              up: 44, look: 1, fly: 330));
+        case 2:
+          things.add(JumpThing(JumpKind.bird, x, 36, 22,
+              up: 118, look: 2, fly: 110));
+        case 3:
+          things.add(
+              JumpThing(JumpKind.bird, x, 54, 36, up: 40, look: 3, fly: 50));
+        default:
+          things.add(JumpThing(JumpKind.bird, x, 40, 26, up: 46));
+      }
     }
     _gap = long + speed * (.85 + rnd.nextDouble() * .9);
   }
@@ -1121,7 +1175,10 @@ class JumpMini extends MiniGame {
     support = 0;
     for (final t in things) {
       if (t.kind != JumpKind.platform) continue;
-      if (_me > t.x - 12 && _me < t.x + t.w + 12 && before >= t.up - 1) {
+      if (_me > t.x - 12 &&
+          _me < t.x + t.w + 12 &&
+          before >= t.up - 1 &&
+          t.up > support) {
         support = t.up;
       }
     }
@@ -1143,7 +1200,7 @@ class JumpMini extends MiniGame {
     final safe = fall != JumpFall.none;
     final tall = duck > 0 ? _low : _tall;
     for (final t in things) {
-      t.x -= (v + (t.kind == JumpKind.bird ? 150 : 0)) * dt;
+      t.x -= (v + (t.kind == JumpKind.bird ? t.fly : 0)) * dt;
       if (t.hit && t.tip < 1) t.tip = math.min(1, t.tip + dt * 4);
       final over = t.x < _me + 30 && t.x + t.w > _me - 30;
       switch (t.kind) {
@@ -1288,22 +1345,42 @@ class JumpMini extends MiniGame {
       case JumpKind.bird:
         final at = Offset(t.x + t.w / 2,
             _floor - t.up - t.h / 2 + math.sin(clock * 5 + t.w) * 3);
-        final flap = math.sin(clock * 16) * 13;
+        final flap = math.sin(clock * (t.look == 3 ? 9 : 16)) * 13;
+        final (body, wing, belly) = const [
+          (Color(0xFF4C93B8), Color(0xFF2F5F7F), Color(0xFFF4F0FF)),
+          (Color(0xFFD9412F), Color(0xFF8E2A20), Color(0xFFFFE9DC)),
+          (Color(0xFFF2C14B), Color(0xFFC98F1E), Color(0xFFFFF6D0)),
+          (Color(0xFF8A6A4A), Color(0xFF5B432C), Color(0xFFE9D8B4)),
+        ][t.look.clamp(0, 3)];
         c.save();
         c.translate(at.dx, at.dy);
         if (t.hit) c.rotate(t.tip * 2.4);
+        c.scale(t.w / 40, t.h / 26);
         c.drawPath(
             Path()
               ..moveTo(4, -2)
               ..lineTo(18, -4 - flap)
               ..lineTo(-6, -2)
               ..close(),
-            _p(const Color(0xFF2F5F7F)));
+            _p(wing));
         c.drawOval(Rect.fromCenter(center: Offset.zero, width: 38, height: 20),
-            _p(const Color(0xFF4C93B8)));
+            _p(body));
         c.drawOval(
             Rect.fromCenter(center: const Offset(-2, 4), width: 24, height: 10),
-            _p(const Color(0xFFF4F0FF)));
+            _p(belly));
+        if (t.look == 3) {
+          // The owl's ears and its big eyes.
+          for (final ex in const [-15.0, -7.0]) {
+            c.drawPath(
+                Path()
+                  ..moveTo(ex - 3, -8)
+                  ..lineTo(ex, -15)
+                  ..lineTo(ex + 3, -8)
+                  ..close(),
+                _p(wing));
+            c.drawCircle(Offset(ex, -3), 4.2, _p(const Color(0xFFFFE08A)));
+          }
+        }
         c.drawPath(
             Path()
               ..moveTo(-18, -2)
@@ -1317,7 +1394,7 @@ class JumpMini extends MiniGame {
               ..lineTo(30, -7)
               ..lineTo(30, 6)
               ..close(),
-            _p(const Color(0xFF2F5F7F)));
+            _p(wing));
         c.drawCircle(const Offset(-11, -3), 3.2, _p(Colors.white));
         c.drawCircle(const Offset(-12, -3), 1.6, _p(Vint.ink));
         c.restore();

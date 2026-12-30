@@ -65,7 +65,7 @@ void main() {
     rec.endRecording();
   });
 
-  test('at 9 there are only logs; at 13 everything comes along', () {
+  test('at 9 no water and no stacks; at 13 everything comes along', () {
     final young = JumpMini(1, MiniCtx()), old = JumpMini(1, MiniCtx(age: 13));
     final kinds = <JumpKind>{}, oldKinds = <JumpKind>{};
     for (var i = 0; i < 20 * 90; i++) {
@@ -74,7 +74,10 @@ void main() {
       kinds.addAll(young.things.map((t) => t.kind));
       oldKinds.addAll(old.things.map((t) => t.kind));
     }
-    expect(kinds, {JumpKind.log});
+    // Logs, steps to climb with their stars, and a bird that flies high.
+    expect(kinds, contains(JumpKind.log));
+    expect(kinds, isNot(contains(JumpKind.pond)));
+    expect(kinds, isNot(contains(JumpKind.stack)));
     expect(oldKinds, JumpKind.values.toSet());
   });
 
