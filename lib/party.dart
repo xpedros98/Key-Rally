@@ -43,8 +43,7 @@ const sceneGames = <String, Set<String>>{
 };
 
 /// The rounds that teach, by kind: the keyboard, the blanks to fill in and
-/// the words. A game goes one of these, then a minigame for fun, then the
-/// next kind, and so on: see [PartyHost.planFor].
+/// the words. They come up among the minigames for fun, a kind each time: see [PartyHost.planFor].
 const lessons = <List<String>>[
   ['rally', 'rain'],
   ['labels', 'gap', 'labels'],
@@ -494,7 +493,14 @@ class PartyHost extends ChangeNotifier {
   GroupRules? _rules; // of the minigame, if it is one played together
   final _keys = <String, String>{}; // each player's key, once heard
   final _gone = <String, double>{}; // who has just left, and for how long
-  List<String> _lastPlayed = [];
+
+  /// Games started on this computer, and in which of them each minigame
+  /// last came up. Kept with the game, so that those that did not fit in
+  /// one game come first in the next, even another day.
+  int _party = 0;
+  Map<String, int> _seen = {};
+  bool _lately(String g) => _party > 0 && _seen[g] == _party - 1;
+
   Map<String, dynamic>? _me; // the teacher as a player, once they join
   bool _ageFixed = false; // the teacher has chosen the level by hand
   _Seat? _seat;
@@ -504,6 +510,11 @@ class PartyHost extends ChangeNotifier {
     if (saved != null) {
       try {
         final j = jsonDecode(saved) as Map<String, dynamic>;
+        _party = (j['party'] as num?)?.toInt() ?? 0;
+        _seen = {
+          for (final e in (j['seen'] as Map? ?? {}).entries)
+            '${e.key}': (e.value as num).toInt(),
+        };
         final s = PartyState.fromJson(j);
         if (s.phase != Phase.lobby) {
           state = s;
@@ -694,15 +705,25 @@ class PartyHost extends ChangeNotifier {
           if (connected >= (minPlayers[g] ?? 0) && !retired.contains(g)) g
       ];
 
+  /// [games] at random, but those that have gone the longest without coming
+  /// up (or never have) first.
+  List<String> _freshFirst(Iterable<String> games) {
+    final by = <int, List<String>>{};
+    for (final g in games) {
+      (by[_seen[g] ?? -1] ??= []).add(g);
+    }
+    return [
+      for (final when in by.keys.toList()..sort())
+        ...by[when]!..shuffle(_random),
+    ];
+  }
+
   /// What each square of the board holds: a minigame, in an order that is
   /// new in every game, with those of the last game towards the end.
   List<String> _pick() {
     _plan = const [];
     final can = _playable();
-    final all = [
-      ...can.where((g) => !_lastPlayed.contains(g)).toList()..shuffle(_random),
-      ...can.where(_lastPlayed.contains).toList()..shuffle(_random),
-    ];
+    final all = _freshFirst(can);
     // Every minigame comes up before any comes up twice, as fresh as can
     // be; then they are laid along the path by scene, so that each land
     // holds the ones painted in its style, as far as the numbers allow.
@@ -732,42 +753,74 @@ class PartyHost extends ChangeNotifier {
     return board;
   }
 
-  /// What is played in each round, decided before the game starts: the die
-  /// only looks as if it chose. After [firstGame], a round that teaches
-  /// (keyboard, blanks, words, in turn) and a minigame for fun, one after
-  /// the other. Nothing for fun comes up twice before all have come up.
-  List<String> planFor(int rounds) {
-    final can = _playable();
+  /// What is played in each round from now to the end, decided beforehand:
+  /// the die only looks as if it chose. After [firstGame], minigames for
+  /// fun with rounds that teach (keyboard, blanks, words, in turn) spread
+  /// among them: one of every two in a short game, and fewer in a game long
+  /// enough for every minigame to come up. Nothing comes up twice before
+  /// all of its sort have, and what the last games left out goes first.
+  List<String> planFor(List<String> can) {
     if (can.isEmpty) return const [];
+    final played = state.played;
+    final n = math.max(1, state.rounds - state.round);
     final taught = lessons.expand((l) => l).toSet();
-    final fun = [
-      ...can.where((g) => !taught.contains(g) && !_lastPlayed.contains(g)).toList()
-        ..shuffle(_random),
-      ...can.where((g) => !taught.contains(g) && _lastPlayed.contains(g)).toList()
-        ..shuffle(_random),
-    ];
+    final allFun = can.where((g) => !taught.contains(g)).toList();
+    final fun = _freshFirst(allFun.where((g) => !played.contains(g)));
     if (fun.remove(firstGame)) fun.insert(0, firstGame);
+    final newFun = fun.length;
+    fun.addAll(_freshFirst(allFun.where(played.contains)));
+
+    // The rounds that teach: each one once, a kind each time, and then
+    // round again.
     final kinds = [
       for (final l in lessons) [...l.where(can.contains)]
     ].where((l) => l.isNotEmpty).toList();
+    final fresh = [
+      for (final l in kinds)
+        _freshFirst(l.toSet().where((g) => !played.contains(g)))
+    ];
+    final newTaught = fresh.fold(0, (sum, l) => sum + l.length);
+    final teach = <String>[];
+    for (var k = 0; teach.length < newTaught; k++) {
+      final l = fresh[k % fresh.length];
+      if (l.isNotEmpty) teach.add(l.removeAt(0));
+    }
+    final turn = [for (final l in kinds) _random.nextInt(l.length)];
+    for (var k = 0; kinds.isNotEmpty && teach.length < n; k++) {
+      final i = k % kinds.length;
+      teach.add(kinds[i][turn[i]++ % kinds[i].length]);
+    }
+
+    final lessonRounds = kinds.isEmpty
+        ? 0
+        : fun.isEmpty
+            ? n
+            : math.min(n ~/ 2, math.max(newTaught, n - newFun));
     final plan = <String>[];
     var f = 0, k = 0;
-    // Each kind starts wherever, so that two games do not open alike.
-    final turn = [for (final l in kinds) _random.nextInt(l.length)];
-    // Round 0 is the opening minigame; the first roll is round 1.
-    for (var r = 1; plan.length < rounds + 2; r++) {
-      final teach = r.isEven && kinds.isNotEmpty;
-      if (teach || fun.isEmpty) {
-        final kind = k++ % kinds.length;
-        plan.add(kinds[kind][turn[kind]++ % kinds[kind].length]);
-      } else {
-        plan.add(fun[f++ % fun.length]);
-      }
+    for (var r = 0; r < n; r++) {
+      final lesson = (r + 1) * lessonRounds ~/ n > r * lessonRounds ~/ n;
+      plan.add(lesson ? teach[k++] : fun[f++ % fun.length]);
     }
     return plan;
   }
 
-  List<String> _plan = const [];
+  /// The minigame of the round that starts now. If players come or go and
+  /// that changes what can be played, or this page has been reloaded, the
+  /// rounds left are planned again.
+  String _nextPlanned() {
+    final can = _playable();
+    if (_plan.isEmpty || !listEquals(can, _planCan)) {
+      _planCan = can;
+      _plan = planFor(can);
+    }
+    final g = _plan.first;
+    _plan = _plan.sublist(1);
+    return g;
+  }
+
+  /// The rounds still to come, and what could be played when planned.
+  List<String> _plan = const [], _planCan = const [];
 
   /// With false the squares keep whatever they hold and the die is only
   /// luck: for the tests that lay the board out by hand.
@@ -802,7 +855,7 @@ class PartyHost extends ChangeNotifier {
     final s = state, can = _playable();
     if (square <= 0 || square >= s.picked.length || can.isEmpty) return;
     bool free(String g) => !s.played.contains(g);
-    bool unseen(String g) => !_lastPlayed.contains(g);
+    bool unseen(String g) => !_lately(g);
     // The best first: not played, not on another square, not in the last
     // game. Then whatever comes closest to that.
     final tiers = [
@@ -822,11 +875,7 @@ class PartyHost extends ChangeNotifier {
   }
 
   /// The short minigame that decides which team rolls first.
-  String _opening() {
-    final fresh = openers.where((g) => !_lastPlayed.contains(g)).toList();
-    final from = fresh.isEmpty ? openers : fresh;
-    return from[_random.nextInt(from.length)];
-  }
+  String _opening() => _freshFirst(openers).first;
 
   /// The teacher's one big button: on to whatever comes next.
   void next() {
@@ -834,6 +883,7 @@ class PartyHost extends ChangeNotifier {
     switch (s.phase) {
       case Phase.lobby:
         if (s.members.isEmpty) return;
+        _party++;
         s
           ..picked = _pick()
           ..round = 0
@@ -871,6 +921,7 @@ class PartyHost extends ChangeNotifier {
             ..seed = _random.nextInt(1 << 30)
             ..left = introSeconds
             ..phase = Phase.intro;
+          _seen[s.game] = _party;
           for (final m in s.members.values) {
             m.pts = 0;
             m.show = null;
@@ -957,10 +1008,7 @@ class PartyHost extends ChangeNotifier {
     final die = planned ? _dieFor(t) : 1 + _random.nextInt(6);
     final at = landing(s.pos[t], die, s.squares - 1);
     // Whatever square it is, it holds what this round was to be.
-    if (_plan.isEmpty) _plan = planFor(s.rounds);
-    if (planned && s.round - 1 >= 0 && s.round - 1 < _plan.length && at > 0) {
-      s.picked[at] = _plan[s.round - 1];
-    }
+    if (planned && at > 0) s.picked[at] = _nextPlanned();
     s.members[s.rollers[t]]?.rolls++;
     s.over = -1;
     _home = s.pos[t];
@@ -1059,7 +1107,6 @@ class PartyHost extends ChangeNotifier {
     final keep = state;
     _rules = null;
     _gone.clear();
-    if (keep.played.isNotEmpty) _lastPlayed = keep.played;
     state = PartyState()
       ..rounds = keep.rounds
       ..age = keep.age
@@ -1166,7 +1213,7 @@ class PartyHost extends ChangeNotifier {
       seat.onState?.call(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
       seat.onPresence?.call(_everyone);
     }
-    store?.call(jsonEncode(j));
+    store?.call(jsonEncode({...j, 'party': _party, 'seen': _seen}));
     notifyListeners();
   }
 

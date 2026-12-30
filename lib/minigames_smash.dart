@@ -138,9 +138,14 @@ class SmashMini extends MiniGame {
   Rect get _keys => Rect.fromCenter(
       center: Offset(_w / 2, 326), width: math.min(_w - 60, 280), height: 30);
 
-  /// Where the hose and the laser come from.
+  /// Where the hose comes from.
   Offset get _hose => Offset(_w - 14, MiniGame.high - 96);
-  Offset get _gun => const Offset(14, 14);
+
+  /// The laser pointer is held just beside the mouse, aimed at it: which
+  /// way it lies from there, and its tip, where the beam comes out.
+  Offset get _hold => Offset(_at.dx > _w - 100 ? -.77 : .77, .64);
+  Offset get _gun => _at + _hold * 56;
+  double _fired = 0; // when the button went down
 
   /// Everything in its place, for a sheet [w] wide: what does not fit on
   /// a narrow one is left out.
@@ -435,6 +440,7 @@ class SmashMini extends MiniGame {
         return;
       }
       _down = true;
+      _fired = clock;
       _use(at, true);
     } else if (kind == 'up') {
       _down = false;
@@ -1081,10 +1087,13 @@ class SmashMini extends MiniGame {
       c.drawCircle(_hose, 7, _p(const Color(0xFFE9B949)));
     }
     if (_down && tool == 5 && _at.dy < h - 68) {
-      // The beam, and the light it throws where it lands.
+      // The beam, and the light it throws where it lands: it
+      // shoots out of the pointer until it touches.
+      final reach = ((clock - _fired) / .12).clamp(0.0, 1.0);
+      final end = Offset.lerp(_gun, _at, reach)!;
       c.drawLine(
           _gun,
-          _at,
+          end,
           Paint()
             ..blendMode = BlendMode.plus
             ..strokeCap = StrokeCap.round
@@ -1093,29 +1102,29 @@ class SmashMini extends MiniGame {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
       c.drawLine(
           _gun,
-          _at,
+          end,
           Paint()
             ..blendMode = BlendMode.plus
             ..color = const Color(0xFFFFD0DC)
             ..strokeWidth = 3
             ..strokeCap = StrokeCap.round);
-      final r = 70 + math.sin(clock * 40) * 8;
-      c.drawCircle(
-          _at,
-          r,
-          Paint()
-            ..blendMode = BlendMode.plus
-            ..shader = const RadialGradient(colors: [
-              Color(0xCCFFFFFF),
-              Color(0x66FF4F6F),
-              Color(0x00FF2F5A)
-            ], stops: [
-              0,
-              .25,
-              1
-            ]).createShader(Rect.fromCircle(center: _at, radius: r)));
-      c.drawCircle(_gun, 9, _p(const Color(0xFF23262B)));
-      c.drawCircle(_gun, 4, _p(const Color(0xFFFF4F6F)));
+      if (reach >= 1) {
+        final r = 70 + math.sin(clock * 40) * 8;
+        c.drawCircle(
+            _at,
+            r,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..shader = const RadialGradient(colors: [
+                Color(0xCCFFFFFF),
+                Color(0x66FF4F6F),
+                Color(0x00FF2F5A)
+              ], stops: [
+                0,
+                .25,
+                1
+              ]).createShader(Rect.fromCircle(center: _at, radius: r)));
+      }
     }
     for (final b in _bits) {
       final t = clock - b.born;
@@ -1174,7 +1183,15 @@ class SmashMini extends MiniGame {
         weight: FontWeight.w700,
         maxWidth: tag.width - 16);
     // The tool follows the mouse.
-    if (_at.dy < h - 68 && _at.dx > 0) {
+    if (_at.dy < h - 68 && _at.dx > 0 && tool == 5) {
+      // The laser pointer: a pen with its lit tip towards the mouse.
+      final tail = _gun + _hold * 44;
+      c.drawLine(_gun, tail, _s(const Color(0xFF23262B), 13));
+      c.drawLine(_gun + _hold * 12, tail, _s(const Color(0xFF6B7480), 8));
+      c.drawCircle(_gun + _hold * 22, 3.5, _p(const Color(0xFFE0483A)));
+      c.drawCircle(
+          _gun, 4, _p(_down ? Colors.white : const Color(0xFFFF4F6F)));
+    } else if (_at.dy < h - 68 && _at.dx > 0) {
       c.save();
       c.translate(_at.dx + 12, _at.dy - 12);
       if (tool == 0 && _down) c.rotate(-.6);

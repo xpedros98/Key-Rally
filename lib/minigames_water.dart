@@ -598,10 +598,12 @@ class WaterMini extends MiniGame {
     label(
         c,
         '${_say(ctx, 'waterg')}: ${_say(ctx, 'p_${planet.key}')} · ${planet.g} m/s²',
-        Offset(w / 2, 24),
-        22,
-        fg);
-    final arrow = Offset(w / 2, 46);
+        // In the top corner away from the big bucket, not in the middle.
+        Offset(dir > 0 ? w - 150 : 150, 22),
+        18,
+        fg,
+        maxWidth: 280);
+    final arrow = Offset(dir > 0 ? w - 150 : 150, 40);
     final long = 14 + planet.pull / 40;
     c.drawLine(arrow, arrow + Offset(0, long), _s(Vint.red, 4));
     c.drawPath(
@@ -638,12 +640,19 @@ class WaterMini extends MiniGame {
     }
 
     if (_end > 0) {
-      label(c, _say(ctx, won ? 'waterfull' : 'waterspill'), Offset(w / 2, 200),
-          won ? 64 : 36, won ? const Color(0xFF2F7D3B) : Vint.red,
-          maxWidth: math.max(80.0, w - 60));
+      // How it went, on a band along the top edge.
+      final band = Rect.fromCenter(
+          center: Offset(w / 2, 26), width: math.min(w - 330, 420), height: 40);
+      if (band.width > 120) {
+        card(c, band, won ? const Color(0xFF3FAE5A) : const Color(0xFFF0B7A6),
+            radius: 20, edge: 2, drop: 3);
+        label(c, _say(ctx, won ? 'waterfull' : 'waterspill'), band.center, 22,
+            won ? Colors.white : Vint.ink,
+            maxWidth: band.width - 20);
+      }
     } else if (wait > 0) {
-      label(c, '${_say(ctx, 'waterin')} ${wait.ceil()}',
-          Offset(sx.clamp(110.0, math.max(110.0, w - 110)), 112), 22, fg);
+      // The countdown, beside the big bucket and out of the water's way.
+      label(c, '${wait.ceil()}', Offset(sx - dir * 84, 62), 34, fg);
     }
     // What to do, in a strip along the bottom edge, out of the way of
     // the drawing; and why, small, under the gravity at the top.
@@ -658,10 +667,9 @@ class WaterMini extends MiniGame {
           font: 'Rubik', weight: FontWeight.w700, maxWidth: strip.width - 14);
     }
     if (wait > 0 && strokes.isEmpty) {
-      label(c, _say(ctx, 'waterwhy'), Offset(w / 2, 78), 13, fg,
-          font: 'Rubik',
-          weight: FontWeight.w700,
-          maxWidth: math.max(80.0, w - 360));
+      label(c, _say(ctx, 'waterwhy'), Offset(dir > 0 ? w - 150 : 150, 76), 12,
+          fg,
+          font: 'Rubik', weight: FontWeight.w700, maxWidth: 280);
     }
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -784,70 +785,354 @@ void paintGridMap(Canvas c, Rect box, int n, List<int> at) {
   }
 }
 
-/// The continents, roughly, as corners in degrees east and north.
+/// The continents as corners in degrees east and north, in this order:
+/// Europe, Asia, Africa, North America, South America, Oceania.
 const _lands = <List<List<double>>>[
   [
-    [-10, 37], [-9, 44], [-4, 48], [3, 51], [8, 55], [6, 62], [14, 68], //
-    [28, 71], [42, 67], [55, 68], [58, 55], [48, 46], [40, 44], [28, 41],
-    [22, 37], [15, 39], [8, 44], [-2, 37],
+    [-9, 37], [-9, 43], [-2, 43.5], [-1, 46], [-4.5, 48.5], [2, 51], //
+    [4, 53], [8.5, 54], [8, 57], [10.5, 57.5], [12, 56], [10, 59], [5, 59],
+    [5, 62], [12, 66], [15, 69], [25, 71], [31, 70], [41, 67], [44, 66],
+    [40, 65], [36, 64], [44, 68], [55, 69], [60, 69], [60, 60], [58, 55],
+    [52, 52], [48, 46], [40, 47], [37, 45], [33, 45], [31, 46.5], [28, 44],
+    [28.5, 41], [26, 40.5], [23, 40], [24, 38], [22, 36.5], [19.5, 40.5],
+    [19, 42], [14, 45], [12.5, 44], [18, 40], [16, 38], [12.5, 41.5],
+    [9, 44], [6, 43], [3, 43], [0, 40], [-.5, 38], [-5, 36],
   ],
   [
-    [58, 55], [55, 68], [75, 73], [105, 77], [140, 72], [170, 66], //
-    [160, 58], [142, 52], [130, 42], [122, 31], [108, 20], [104, 10],
-    [98, 8], [92, 22], [80, 8], [72, 20], [60, 25], [52, 13], [43, 13],
-    [35, 30], [36, 36], [28, 41], [40, 44], [48, 46],
+    [58, 55], [60, 60], [60, 69], [68, 69], [73, 72], [80, 73], [98, 76], //
+    [105, 77.5], [113, 74], [130, 71], [140, 73], [160, 70], [170, 70],
+    [180, 68.5], [179, 65], [172, 61], [163, 60], [156, 57], [162, 55],
+    [156, 51], [155, 59], [143, 59], [135, 55], [141, 52], [140, 48],
+    [133, 43], [128, 40], [129, 36], [126, 35], [125, 39], [121, 40],
+    [118, 39], [122, 37], [119, 35], [121, 31], [122, 28], [117, 23.5],
+    [110, 21], [108, 21.5], [106, 19], [109, 13], [105, 9], [100, 13.5],
+    [99, 9], [103, 2], [101, 3], [98, 8], [98, 16], [94, 17], [92, 22],
+    [87, 21.5], [80, 15.5], [80, 10], [77.5, 8], [73, 17], [72.5, 21],
+    [68, 23.5], [62, 25], [57, 26], [56.5, 24.5], [59.5, 22.5], [55, 17],
+    [45, 13], [43, 13], [39, 21], [35, 28], [34, 31], [36, 36.5],
+    [30, 36.5], [26, 39], [28.5, 41], [33, 42], [41, 41.5], [41.5, 43],
+    [38, 44.5], [40, 47], [48, 46], [52, 52],
   ],
   [
-    [-17, 15], [-10, 30], [10, 37], [32, 31], [43, 12], [51, 11], //
-    [40, -15], [33, -28], [20, -35], [13, -15], [9, 4], [-8, 5],
+    [-17, 21], [-16, 24], [-13, 28], [-10, 30], [-6, 35.5], [-2, 35], //
+    [3, 37], [10, 37], [11, 34], [15, 32.5], [20, 31], [25, 32], [32, 31],
+    [34, 28], [35.5, 24], [37, 21], [38.5, 18], [43, 12], [51, 12], [48, 5],
+    [42, -1], [39, -6], [40.5, -15], [35.5, -21], [35, -24.5], [32.5, -27],
+    [30.5, -31], [26, -34], [20, -35], [18, -33], [15, -27], [12, -18],
+    [13.5, -11], [12, -5], [9, -1], [9.5, 4], [5, 6], [1, 6], [-4, 5],
+    [-8, 4.5], [-13, 8], [-17, 14.5],
   ],
   [
-    [-165, 65], [-140, 70], [-95, 72], [-75, 62], [-60, 50], [-78, 35], //
-    [-80, 25], [-97, 18], [-83, 9], [-105, 22], [-118, 33], [-125, 48],
-    [-150, 58],
+    [-168, 66], [-162, 70], [-156, 71], [-141, 70], [-128, 70], //
+    [-115, 68], [-108, 68], [-95, 72], [-90, 69], [-82, 69], [-81, 64],
+    [-87, 64], [-94, 60], [-93, 57], [-82, 55], [-80, 51], [-79, 55],
+    [-77, 60], [-78, 62], [-72, 62], [-65, 60], [-62, 57], [-56, 53],
+    [-60, 50], [-66, 50], [-65, 48], [-61, 46], [-66, 44.5], [-70, 43],
+    [-70, 41.5], [-74, 40.5], [-76, 37], [-76, 35], [-81, 31.5], [-80, 27],
+    [-81, 25], [-83, 29.5], [-89, 30], [-94, 29.5], [-97.5, 26], [-97, 20],
+    [-94, 18.5], [-91, 19], [-90, 21.5], [-87, 21], [-88, 16], [-83.5, 15],
+    [-83.5, 11], [-81, 9], [-79, 9.5], [-77, 8], [-80, 7.5], [-85, 10],
+    [-87.5, 13], [-92, 14.5], [-96, 16], [-105, 20], [-106, 23], [-112, 29],
+    [-113, 31], [-115, 30], [-110, 23], [-112, 25], [-115, 29], [-117, 33],
+    [-121, 35], [-124, 40], [-124, 47], [-128, 51], [-134, 57], [-140, 60],
+    [-148, 60.5], [-152, 58], [-158, 56.5], [-163, 55], [-158, 58.5],
+    [-162, 60], [-165, 62], [-161, 64],
   ],
   [
-    [-80, 10], [-62, 10], [-50, 0], [-35, -7], [-40, -22], [-55, -34], //
-    [-67, -54], [-75, -45], [-70, -18], [-80, -5],
+    [-77, 8], [-72, 12], [-68, 12], [-62, 10.5], [-60, 8.5], [-52, 5], //
+    [-50, 0], [-44, -2.5], [-37, -5], [-35, -8], [-39, -13], [-39, -18],
+    [-41, -22], [-48, -25.5], [-48.5, -28], [-52, -33], [-56.5, -34.5],
+    [-57, -38], [-62, -39], [-65, -41], [-65, -45], [-69, -51], [-68, -54.5],
+    [-72, -53], [-75, -50], [-73, -42], [-73, -37], [-71, -30], [-70, -18.5],
+    [-76, -14], [-81, -6], [-80, -2.5], [-78, 1.5],
   ],
   [
-    [114, -22], [122, -17], [131, -12], [142, -11], [146, -19], //
-    [153, -27], [149, -37], [140, -38], [130, -32], [116, -34],
+    [113.5, -22], [114, -26], [115.5, -34], [119, -34.5], [124, -33], //
+    [129, -31.5], [134, -32.5], [138, -35], [141, -38], [146, -39],
+    [150, -37], [153, -31], [153, -25], [149, -21.5], [146, -19],
+    [145.5, -15], [142.5, -11], [141, -16.5], [136, -12], [131, -12],
+    [129, -15], [125, -14], [122, -18],
   ],
 ];
 
-/// A map of the world with continent [k] coloured in.
+/// The big islands, each with the continent it is coloured with (-1 for
+/// Greenland, which is ice).
+const _isles = <(int, List<List<double>>)>[
+  (-1, [
+    [-73, 78], [-60, 82], [-32, 83.5], [-18, 80], [-20, 74], [-23, 70], //
+    [-33, 68], [-41, 65], [-43, 60], [-48, 61], [-52, 65], [-54, 70],
+    [-60, 76],
+  ]),
+  (0, [[-5.5, 50], [1, 51], [1.5, 53], [-2, 56], [-3, 58.5], [-6, 57], [-3, 54], [-5, 52]]),
+  (0, [[-10, 52], [-6, 52.5], [-6, 55], [-9, 54.5]]),
+  (0, [[-24, 65], [-18, 66.5], [-14, 65], [-19, 63.5]]),
+  (1, [
+    [130, 31.5], [132, 34], [136, 34], [140, 35.5], [142, 40], [141.5, 43], //
+    [145, 44], [141.5, 45.5], [140, 42], [139.5, 38], [136, 36.5], [131, 34],
+  ]),
+  (1, [[95.5, 5.5], [100, 2], [104, -2], [106, -6], [102, -4.5], [98, 0]]),
+  (1, [[109, 1], [114, 5], [117, 7], [119, 1], [116, -3.5], [111, -3]]),
+  (1, [[105.5, -6.5], [111, -6.5], [114.5, -8], [108, -8]]),
+  (1, [[120.5, 18], [122, 17], [122.5, 13], [126, 8.5], [125, 6], [122, 8], [120, 13]]),
+  (1, [[80, 9.5], [82, 7.5], [80.5, 6]]),
+  (2, [[44, -16], [48, -13], [50, -16], [47.5, -25], [44, -23]]),
+  (3, [[-85, 22], [-80, 23], [-75, 20.5], [-77.5, 20]]),
+  (5, [
+    [131, -1], [135, -3.5], [141, -2.5], [147, -6], [150.5, -10.5], //
+    [145, -8], [141, -9], [138, -8], [134, -4],
+  ]),
+  (5, [[172.5, -34.5], [176, -37.5], [178, -38], [175, -41.5], [173, -39.5]]),
+  (5, [[172, -41], [174, -42], [171, -46], [167, -46], [168.5, -44]]),
+];
+
+/// Dry land: where, how wide and how tall, in degrees.
+const _deserts = <List<double>>[
+  [10, 23, 52, 15], // the Sahara
+  [47, 23, 18, 14], // Arabia
+  [58, 33, 16, 10],
+  [78, 41, 34, 9], // the heart of Asia
+  [103, 42, 22, 8], // the Gobi
+  [132, -25, 26, 14], // the middle of Australia
+  [-110, 34, 14, 12],
+  [20, -24, 12, 10], // the Kalahari
+  [-69, -44, 6, 16], // Patagonia
+  [-70, -23, 4, 12],
+];
+
+/// Thick forest, darker.
+const _forests = <List<double>>[
+  [-62, -4, 26, 16], // the Amazon
+  [21, 0, 20, 12], // the Congo
+  [103, 14, 12, 14],
+  [-120, 56, 30, 10],
+  [90, 60, 80, 9], // the taiga
+  [30, 60, 30, 8],
+];
+
+/// The great ranges, as lines of peaks.
+const _ranges = <List<List<double>>>[
+  [[-150, 62], [-128, 56], [-118, 48], [-110, 40], [-106, 33], [-102, 24]],
+  [[-76, 7], [-78, -3], [-75, -12], [-68, -19], [-70, -32], [-72, -44], [-72, -51]],
+  [[72, 36], [78, 33], [84, 29], [92, 28], [99, 28]],
+  [[6, 45], [10, 46.5], [15, 47]],
+  [[59, 66], [59, 60], [58, 52]],
+  [[-6, 32], [0, 34], [7, 35.5]],
+  [[37, 11], [36, 2], [33, -6], [30, -14]],
+  [[147, -20], [150, -28], [148, -36]],
+  [[42, 42.5], [47, 41.5]],
+  [[88, 49], [96, 50], [104, 51]],
+];
+
+double _wh(num n) {
+  final x = math.sin(n * 91.7 + 2.3) * 43758.5453;
+  return x - x.floorToDouble();
+}
+
+/// A coast through [pts], rounded: no corner where the list has one.
+Path _coast(List<Offset> pts) {
+  final n = pts.length;
+  Offset mid(int i) => (pts[i % n] + pts[(i + 1) % n]) / 2;
+  final p = Path()..moveTo(mid(0).dx, mid(0).dy);
+  for (var i = 1; i <= n; i++) {
+    final m = mid(i);
+    p.quadraticBezierTo(pts[i % n].dx, pts[i % n].dy, m.dx, m.dy);
+  }
+  return p..close();
+}
+
+final _worldKept = <(double, double, int), ui.Picture>{};
+
+/// A map of the world in relief, with continent [k] coloured in: a deep
+/// sea paler where it is shallow, green land with its deserts, forests,
+/// ranges and ice. Drawn once for each size and kept.
 void paintWorld(Canvas c, Rect box, int k) {
+  final key = (box.width, box.height, k);
+  var kept = _worldKept[key];
+  if (kept == null) {
+    if (_worldKept.length > 10) {
+      for (final p in _worldKept.values) {
+        p.dispose();
+      }
+      _worldKept.clear();
+    }
+    final rec = ui.PictureRecorder();
+    _drawWorld(Canvas(rec), Offset.zero & box.size, k);
+    kept = _worldKept[key] = rec.endRecording();
+  }
+  c.save();
+  c.translate(box.left, box.top);
+  c.drawPicture(kept);
+  c.restore();
+}
+
+void _drawWorld(Canvas c, Rect box, int k) {
+  final w = box.width, h = box.height;
+  final u = w / 360; // a degree across
   final sea = RRect.fromRectAndRadius(box, const Radius.circular(10));
-  c.drawRRect(sea.shift(const Offset(0, 3)), Paint()..color = _ink);
-  c.drawRRect(sea, Paint()..color = const Color(0xFFBFE3F5));
+  c.drawRRect(sea.shift(const Offset(0, 4)), Paint()..color = _ink);
+  Offset at(List<double> p) => Offset(
+      box.left + (p[0] + 180) / 360 * w, box.top + (84 - p[1]) / 150 * h);
+  Rect patch(List<double> d) => Rect.fromCenter(
+      center: at(d), width: d[2] * u, height: d[3] / 150 * h);
   c.save();
   c.clipRRect(sea);
-  Offset at(List<double> p) => Offset(box.left + (p[0] + 180) / 360 * box.width,
-      box.top + (84 - p[1]) / 150 * box.height);
-  // The line of the equator.
+  // The sea: deep, and darker towards the edges.
+  c.drawRect(
+      box,
+      Paint()
+        ..shader = const RadialGradient(
+                radius: .9,
+                colors: [Color(0xFF2A78C2), Color(0xFF1B5CA6), Color(0xFF123F7E)],
+                stops: [0, .6, 1])
+            .createShader(box));
+  // Its swell: short curves, lighter and darker, all over it.
+  final light = Path(), dark = Path();
+  for (var i = 0; i < 520; i++) {
+    final x = box.left + _wh(i) * w, y = box.top + _wh(i + 900) * h;
+    final len = u * (3 + _wh(i + 400) * 5);
+    (i.isEven ? light : dark)
+      ..moveTo(x - len, y)
+      ..quadraticBezierTo(x, y - len * .45, x + len, y);
+  }
+  c.drawPath(light, _line(math.max(.8, u * .35), const Color(0x334FA6E8)));
+  c.drawPath(dark, _line(math.max(.8, u * .35), const Color(0x3308284F)));
+
+  final lands = [for (final l in _lands) _coast([for (final p in l) at(p)])];
+  final isles = [
+    for (final (_, l) in _isles) _coast([for (final p in l) at(p)])
+  ];
+  final all = Path();
+  for (final p in [...lands, ...isles]) {
+    all.addPath(p, Offset.zero);
+  }
+  // The south's ice, with an edge that is not a ruler's.
+  final ice = Path()..moveTo(box.left, box.bottom);
+  for (var x = -180.0; x <= 180; x += 6) {
+    ice.lineTo(at([x, 0]).dx,
+        at([0, -55 - _wh(x) * 4 - math.sin(x * .05) * 2]).dy);
+  }
+  ice
+    ..lineTo(box.right, box.bottom)
+    ..close();
+
+  // Shallow water round every coast: a pale shelf.
+  for (final (wide, colour) in [
+    (u * 7, const Color(0x5540C8D8)),
+    (u * 3.2, const Color(0x8868E0E0)),
+  ]) {
+    c.drawPath(
+        all,
+        Paint()
+          ..color = colour
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = wide
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, wide * .3));
+  }
+  // The land stands above the sea: its shadow first.
+  c.drawPath(all.shift(Offset(u * .9, u * 1.3)),
+      Paint()..color = const Color(0x99082040));
+  c.drawPath(ice.shift(Offset(0, -u * 1.2)),
+      Paint()..color = const Color(0x6640C8D8));
+  c.drawPath(all, Paint()..color = const Color(0xFF5FA63C));
+
+  c.save();
+  c.clipPath(all);
+  // Forest, desert, and the cold of the far north.
+  for (final f in _forests) {
+    c.drawOval(
+        patch(f),
+        Paint()
+          ..color = const Color(0xCC2F7A2E)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 3));
+  }
+  for (final d in _deserts) {
+    c.drawOval(
+        patch(d),
+        Paint()
+          ..color = const Color(0xF2E2C27A)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 3));
+  }
+  final north = Rect.fromLTRB(box.left, box.top, box.right, at([0, 58]).dy);
+  c.drawRect(
+      north,
+      Paint()
+        ..shader = const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xEEF4F8FA), Color(0x00DDE8E0)],
+                stops: [.25, 1])
+            .createShader(north));
+  // The grain of the ground.
+  final specks = Path(), shine = Path();
+  for (var i = 0; i < 900; i++) {
+    final o = Offset(box.left + _wh(i + 2000) * w, box.top + _wh(i + 3000) * h);
+    (i % 3 == 0 ? shine : specks)
+        .addOval(Rect.fromCircle(center: o, radius: u * (.3 + _wh(i) * .5)));
+  }
+  c.drawPath(specks, Paint()..color = const Color(0x22203A10));
+  c.drawPath(shine, Paint()..color = const Color(0x22FFF6C0));
+  // The ranges: a row of peaks, lit from the north-west.
+  for (final r in _ranges) {
+    for (var i = 1; i < r.length; i++) {
+      final a = at(r[i - 1]), b = at(r[i]);
+      final n = math.max(1, ((b - a).distance / (u * 3.2)).round());
+      for (var j = 0; j <= n; j++) {
+        final o = Offset.lerp(a, b, j / n)!;
+        final s = u * (2.2 + _wh(i * 31 + j) * 1.4);
+        c.drawPath(
+            Path()
+              ..moveTo(o.dx - s, o.dy + s * .6)
+              ..lineTo(o.dx, o.dy - s * .9)
+              ..lineTo(o.dx + s, o.dy + s * .6)
+              ..close(),
+            Paint()..color = const Color(0xFF8A6E48));
+        c.drawPath(
+            Path()
+              ..moveTo(o.dx - s, o.dy + s * .6)
+              ..lineTo(o.dx, o.dy - s * .9)
+              ..lineTo(o.dx - s * .1, o.dy + s * .6)
+              ..close(),
+            Paint()..color = const Color(0xFFD9C29A));
+        c.drawPath(
+            Path()
+              ..moveTo(o.dx - s * .3, o.dy - s * .45)
+              ..lineTo(o.dx, o.dy - s * .9)
+              ..lineTo(o.dx + s * .3, o.dy - s * .45)
+              ..close(),
+            Paint()..color = Colors.white);
+      }
+    }
+  }
+  c.restore();
+
+  // Greenland is ice, and so is the south.
+  for (var i = 0; i < _isles.length; i++) {
+    if (_isles[i].$1 == -1) {
+      c.drawPath(isles[i], Paint()..color = const Color(0xFFF4F8FA));
+      c.drawPath(isles[i].shift(Offset(u * .5, u * .7)),
+          _line(u * .5, const Color(0x33405870)));
+    }
+  }
+  c.drawPath(ice, Paint()..color = const Color(0xFFF4F8FA));
+  c.drawPath(ice.shift(Offset(0, u * 2.2)),
+      Paint()..color = const Color(0xFFDCE6EC));
+  // The one asked about, coloured in with its islands.
+  if (k >= 0 && k < lands.length) {
+    final mine = Path()..addPath(lands[k], Offset.zero);
+    for (var i = 0; i < _isles.length; i++) {
+      if (_isles[i].$1 == k) mine.addPath(isles[i], Offset.zero);
+    }
+    c.drawPath(mine, Paint()..color = const Color(0xCCE0483A));
+    c.drawPath(mine, _line(2));
+  }
+  // The coast, a thin dark line; and the equator.
+  c.drawPath(all, _line(math.max(.8, u * .3), const Color(0xAA12301A)));
   final eq = at([0, 0]).dy;
   for (var x = box.left; x < box.right; x += 10) {
     c.drawLine(
-        Offset(x, eq), Offset(x + 5, eq), _line(1, const Color(0x662F55A4)));
+        Offset(x, eq), Offset(x + 5, eq), _line(1, const Color(0x88FFFFFF)));
   }
-  for (var i = 0; i < _lands.length; i++) {
-    final path = Path();
-    for (var j = 0; j < _lands[i].length; j++) {
-      final p = at(_lands[i][j]);
-      j == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    path.close();
-    c.drawPath(
-        path,
-        Paint()
-          ..color = i == k ? const Color(0xFFE0483A) : const Color(0xFFF3E6C4));
-    c.drawPath(
-        path, _line(i == k ? 2 : 1.2, i == k ? _ink : const Color(0xFF9C8F6B)));
-  }
-  // The ice of the south.
-  c.drawRect(Rect.fromLTRB(box.left, at([0, -62]).dy, box.right, box.bottom),
-      Paint()..color = Colors.white);
   c.restore();
   c.drawRRect(sea, _line(2.5));
 }
