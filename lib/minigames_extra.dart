@@ -935,6 +935,9 @@ class MazeMini extends StyledMini {
     at = 0;
     _x = _y = win = 0;
     _trail.clear();
+    // Nobody is walked back to the start: they are here again once they
+    // say they are in this maze.
+    ghosts.clear();
   }
 
   int? _beside(int cell, int d) {
@@ -970,12 +973,25 @@ class MazeMini extends StyledMini {
       ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
     }
     for (final r in _rivals) {
-      // Their points against this player's, as a part of this maze.
-      final to = (progress + r.ahead / (_worth * .6)).clamp(0.0, 1.0);
-      final was = ghosts[r.id] ?? to;
-      ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
+      // Only those in this same maze are here, where they really are;
+      // whoever is in another one is not shown at all.
+      final seen = r.show;
+      if (seen == null || seen ~/ 100 != done) {
+        ghosts.remove(r.id);
+        continue;
+      }
+      final to = (seen % 100) / 99;
+      final was = ghosts[r.id];
+      ghosts[r.id] = was == null || to < was
+          ? to
+          : was + (to - was) * math.min(1.0, dt * 3);
     }
   }
+
+  /// What the others see: which maze this player is in, and how far
+  /// along its way.
+  @override
+  int? get show => done * 100 + (progress * 99).round().clamp(0, 99);
 
   /// One press runs along the corridor to the next crossing or corner.
   @override
@@ -1055,6 +1071,7 @@ class MazeMini extends StyledMini {
     // The others, as ghosts on this maze's way: as far along it as their
     // points say.
     for (final r in _rivals.take(10)) {
+      if (!ghosts.containsKey(r.id)) continue;
       final f = (ghosts[r.id] ?? 0) * (route.length - 1);
       final i = f.floor().clamp(0, route.length - 1);
       final j = math.min(route.length - 1, i + 1);

@@ -25,9 +25,9 @@ const Map<String, Map<String, String>> groupStrings = {
     'm_friend': 'Troba el company',
     'h_friend':
         'Algú de la classe s\'amaga entre la gent. Troba\'l i clica-hi amb el ratolí! De vegades només tindràs una pista: llegeix-la bé.',
-    'm_stop': 'Para el rellotge',
+    'm_stop': 'tic-TOC',
     'h_stop':
-        'El rellotge s\'amaga! Compta mentalment i prem ESPAI just al segon que et demanen.',
+        'El rellotge s\'amaga! Compta mentalment i prem ESPAI just al segon que et demanen. Tres intents: quan algú els acaba, el joc s\'acaba.',
     'm_bomb': 'La bomba calenta',
     'h_bomb':
         'Escriviu paraules entre tots per llançar la bomba a l\'altre equip abans que exploti!',
@@ -131,9 +131,9 @@ const Map<String, Map<String, String>> groupStrings = {
     'm_friend': 'Encuentra al compañero',
     'h_friend':
         'Alguien de la clase se esconde entre la gente. ¡Encuéntralo y haz clic con el ratón! A veces solo tendrás una pista: léela bien.',
-    'm_stop': 'Para el reloj',
+    'm_stop': 'tic-TOC',
     'h_stop':
-        '¡El reloj se esconde! Cuenta mentalmente y pulsa ESPACIO justo en el segundo que te piden.',
+        '¡El reloj se esconde! Cuenta mentalmente y pulsa ESPACIO justo en el segundo que te piden. Tres intentos: cuando alguien los acaba, se acaba el juego.',
     'm_bomb': 'La bomba caliente',
     'h_bomb':
         '¡Escribid palabras entre todos para lanzar la bomba al otro equipo antes de que explote!',
@@ -237,9 +237,9 @@ const Map<String, Map<String, String>> groupStrings = {
     'm_friend': 'Find your friend',
     'h_friend':
         'Somebody from the class is hiding in the crowd. Find them and click on them! Sometimes you only get a clue: read it well.',
-    'm_stop': 'Stop the clock',
+    'm_stop': 'tic-TOC',
     'h_stop':
-        'The clock hides! Count in your head and press SPACE right on the second you are asked for.',
+        'The clock hides! Count in your head and press SPACE right on the second you are asked for. Three goes: when someone is through, the game ends.',
     'm_bomb': 'The hot bomb',
     'h_bomb':
         'Type words together to throw the bomb to the other team before it goes off!',

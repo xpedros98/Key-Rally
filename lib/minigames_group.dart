@@ -392,11 +392,16 @@ class StopMini extends MiniGame {
   /// The three goes are done: nothing more to stop.
   bool get over => _turn > rounds;
 
+  @override
+  bool get finished => over;
+
   double get _seen => ctx.older ? 2 : 3;
   double get miss => (time - target).abs();
 
   void _next() {
-    target = _turn++ == 0 ? 10 : 5 + rnd.nextInt(ctx.older ? 5 : 4);
+    // Between three and eight seconds: short enough to count.
+    _turn++;
+    target = 3 + rnd.nextInt(6);
     if (over) return;
     time = 0;
     stopped = false;
@@ -424,11 +429,6 @@ class StopMini extends MiniGame {
   @override
   void key(String k) {
     if (k == ' ' && !over && !stopped && time > 1) _stop();
-  }
-
-  @override
-  void pointer(String kind, Offset at) {
-    if (kind == 'down') key(' ');
   }
 
   @override

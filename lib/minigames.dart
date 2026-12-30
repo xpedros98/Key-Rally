@@ -166,6 +166,10 @@ abstract class MiniGame {
   /// A small number the others may see of this game as it goes, sent along
   /// with the points: how tall the pagoda stands, say. None for most games.
   int? get show => null;
+
+  /// This player has done all there was to do: in the games that have an
+  /// end, the first to get there ends it for everyone.
+  bool get finished => false;
   String _pop = '';
   double _popTime = 0;
   bool _popGood = true;

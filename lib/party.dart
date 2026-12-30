@@ -84,8 +84,15 @@ const shortGames = {'quiz': 60.0, 'stop': 46.0};
 const olderExtra = {'sea': 45.0};
 
 /// Extra seconds for everyone in the minigames that open with something
-/// to do before the game itself: in Battleships, placing the fleet.
-const extraSeconds = {'sea': 35.0, 'density': 45.0};
+/// to do before the game itself. Battleships has the fleet to place and
+/// ends when a fleet is sunk, so it gets the most.
+const extraSeconds = {'sea': 90.0, 'density': 45.0};
+
+/// Seconds a minigame goes on once a player has finished all of it.
+const doneSeconds = 1.5;
+
+/// Seconds a minigame goes on after a team has won it outright.
+const wonSeconds = 4.0;
 
 /// Extra seconds for the younger ones, who aim and type more slowly.
 const youngerExtra = {'sea': 40.0};
@@ -627,6 +634,12 @@ class PartyHost extends ChangeNotifier {
     }
     final p = intOf(m['p']);
     if (who == null || p == null) return;
+    // Someone has done all there was to do: that ends it for everyone,
+    // with just time for the last points to come in.
+    if (m['f'] == 1 && state.phase == Phase.play && state.left > doneSeconds) {
+      state.left = doneSeconds;
+      _dirty = true;
+    }
     final x = intOf(m['x'])?.clamp(0, 999999);
     if (who.pts == p && who.show == x) return;
     who.pts = math.max(0, p);
@@ -1008,6 +1021,11 @@ class PartyHost extends ChangeNotifier {
         _rules ??=
             groupRules[s.game]?.call(s.seed ^ (s.left.round() * 7919 + 13), s);
         _rules?.run(dt);
+        // Won before time: a moment to see it, and on to the results.
+        if (_rules?.over == true && s.left > wonSeconds) {
+          s.left = wonSeconds;
+          _push();
+        }
       }
       if (s.left <= 0) {
         s.phase == Phase.intro ? _toPlay() : _toResults();
@@ -1137,6 +1155,7 @@ class PartyClient extends ChangeNotifier {
   double _since = 0;
   int _sent = -1;
   int? _shown;
+  bool _toldDone = false;
   bool _last = false;
   bool _busy = false; // moves on their way: the next ones wait their turn
   double _now = 0; // seconds this page has been running
@@ -1257,6 +1276,7 @@ class PartyClient extends ChangeNotifier {
         _miniRound = s.round;
         _sent = -1;
         _shown = null;
+        _toldDone = false;
         _since = 0;
         _last = false;
       }
@@ -1294,6 +1314,7 @@ class PartyClient extends ChangeNotifier {
       'round': _miniRound,
       'p': m.score,
       if (_shown != null) 'x': _shown,
+      if (m.finished) 'f': 1,
     });
   }
 
@@ -1342,6 +1363,10 @@ class PartyClient extends ChangeNotifier {
         if (m.urgent || _since >= moveBeat(here) * (link.slow ? 3 : 1)) {
           _sendMoves(m);
         }
+      } else if (m.finished && !_toldDone) {
+        // All done: said at once, for it ends the game for everyone.
+        _toldDone = true;
+        _send();
       } else if (_since >= (link.slow ? 6 : beatSeconds) &&
           (m.score != _sent || m.show != _shown)) {
         if (_sent <= 0 && m.score > 0) _scoredAt = _now;

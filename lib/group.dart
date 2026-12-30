@@ -56,6 +56,10 @@ abstract class GroupRules {
     dirty = true;
   }
 
+  /// The game has been won before its time was up: the teacher's page
+  /// lets it run a few seconds more, to see how it ended, and closes it.
+  bool over = false;
+
   /// Seconds this game has been running, on the teacher's page.
   double clock = 0;
   final _saved = <String, (double, double)>{}; // when, and how many left
@@ -592,6 +596,7 @@ class SeaRules extends GroupRules {
       dirty = true;
       return;
     }
+    if (over) return;
     final cell = intOf(m['c']);
     if (cell == null || cell < 0 || cell >= size * size) return;
     final t = who.team;
@@ -625,8 +630,9 @@ class SeaRules extends GroupRules {
         for (final mate in mates) {
           add(mate, (fleetPrize / mates.length).round());
         }
+        // The whole fleet is down: that team has won, and the game ends.
         beaten[t]++;
-        seas[1 - t] = _new();
+        over = true;
       }
     }
     last[t] = [(last[t][0] as int) + 1, who.id, cell, did];

@@ -163,9 +163,13 @@ void main() {
         final (host, pupils) = await playing(id, age: age);
         final r = math.Random(2);
         var frame = 0;
+        var ended = false;
         final extra = (extraSeconds[id] ?? 0.0) +
             (age == 13 ? olderExtra[id] ?? 0.0 : youngerExtra[id] ?? 0.0);
-        await pass(host, pupils, 149 + extra, (_) {
+        await pass(host, pupils, 149 + extra, (t) {
+          // Battleships ends as soon as a fleet is sunk.
+          if (host.state.phase != Phase.play && t < 140 + extra) ended = true;
+          if (ended || host.state.phase != Phase.play) return;
           if (frame++ % 40 == 0) {
             for (final p in pupils) {
               paint(p.mini!, const Size(400, 700));
@@ -177,6 +181,10 @@ void main() {
             bot(p, r);
           }
         });
+        if (ended) {
+          expect(id, 'sea');
+          continue;
+        }
         final a = host.state.avg(0), b = host.state.avg(1);
         // ignore: avoid_print
         print('$id $age: ${a.round()} ${b.round()}');
@@ -345,9 +353,11 @@ void main() {
       g.move(red[3], {'c': c, 'k': 0});
     }
     expect(g.beaten, [1, 0]);
-    expect(g.seas[1].shots, isEmpty); // a new fleet
-    g.move(red[4], {'c': 0, 'k': 0}); // aimed at the old one
-    expect(g.seas[1].shots, isEmpty);
+    // The fleet is down: the game is over and nothing more is shot.
+    expect(g.over, isTrue);
+    final shots = g.seas[1].shots.length;
+    g.move(red[4], {'c': 0, 'k': 0});
+    expect(g.seas[1].shots.length, shots);
   });
 
   test('draw: the lines reach the team, and guesses score', () async {
@@ -415,7 +425,7 @@ void main() {
 
   test('stop: the closer, the more points', () {
     final g = StopMini(1, MiniCtx());
-    while (g.time < 9.99) {
+    while (g.time < g.target - .01) {
       g.tick(.01);
     }
     g.key(' ');
