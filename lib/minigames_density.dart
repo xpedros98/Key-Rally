@@ -187,6 +187,10 @@ class DensityMini extends MiniGame {
   List<Piece> answer = []; // one way to do it
   final pan = <Piece>[]; // what the player has put on
   int pick = 0;
+
+  /// The piece picked is marked only for whoever plays with the arrows:
+  /// with the mouse, the mark would mean nothing.
+  bool _byKeys = false;
   int solved = 0;
   double _tilt = 0, _done = 0, _age = 0, _full = 0;
   String _lesson = '', _news = '', _fresh = '';
@@ -287,6 +291,7 @@ class DensityMini extends MiniGame {
   @override
   void key(String k) {
     if (_done > 0) return;
+    if (const ['left', 'right', ' ', 'enter'].contains(k)) _byKeys = true;
     switch (k) {
       case 'left':
         pick = (pick - 1 + pieces.length) % pieces.length;
@@ -315,6 +320,7 @@ class DensityMini extends MiniGame {
       return;
     }
     if (kind == 'down') {
+      _byKeys = false;
       // A piece on the pan comes off in the hand; one on the table gives
       // a copy.
       for (var i = _onPan.length - 1; i >= 0; i--) {
@@ -432,7 +438,7 @@ class DensityMini extends MiniGame {
         final box = Rect.fromLTWH(
             foot.dx - b.width / 2, footY - b.height, b.width, b.height);
         _samples.add((r: box, i: i));
-        if (i == pick) {
+        if (_byKeys && i == pick) {
           c.drawRRect(
               RRect.fromRectAndRadius(box.inflate(6), const Radius.circular(6)),
               _p(Vint.mustard.withAlpha(150)));
