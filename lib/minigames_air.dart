@@ -214,6 +214,9 @@ class CansMini extends MiniGame {
   void key(String k) {}
 
   @override
+  bool get hidesMouse => true;
+
+  @override
   void pointer(String kind, Offset at) {
     // The sights stop at the curtains: the whole ring stays in the stall.
     if (_wide < _w - 130) {

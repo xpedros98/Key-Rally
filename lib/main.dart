@@ -1662,7 +1662,11 @@ class _PlayerScreenState extends State<PlayerScreen>
               onPointerUp: (e) => client.touch('up', e.localPosition),
               onPointerCancel: (e) => client.touch('up', e.localPosition),
               onPointerHover: (e) => client.touch('hover', e.localPosition),
-              child: CustomPaint(painter: MiniPainter(mini, frame)),
+              child: MouseRegion(
+                cursor: mini.hidesMouse
+                    ? SystemMouseCursors.none
+                    : MouseCursor.defer,
+                child: CustomPaint(painter: MiniPainter(mini, frame))),
             ),
           ),
           ValueListenableBuilder(
@@ -1922,7 +1926,11 @@ class _TryScreenState extends State<TryScreen>
                               r.me.touch('up', e.localPosition),
                           onPointerHover: (e) =>
                               r.me.touch('hover', e.localPosition),
-                          child: CustomPaint(painter: MiniPainter(mini, frame)),
+                          child: MouseRegion(
+                cursor: mini.hidesMouse
+                    ? SystemMouseCursors.none
+                    : MouseCursor.defer,
+                child: CustomPaint(painter: MiniPainter(mini, frame))),
                         ),
                       ),
                       ValueListenableBuilder(

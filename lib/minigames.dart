@@ -193,6 +193,10 @@ abstract class MiniGame {
   /// down, 'up', or 'hover'.
   void pointer(String kind, Offset at) {}
 
+  /// Whether the arrow of the mouse is hidden over the game: for one that
+  /// draws its own sights and does not let them go everywhere.
+  bool get hidesMouse => false;
+
   double _scale = 1;
 
   /// The mouse at [at] on the screen area that [paint] fills.
