@@ -14,7 +14,6 @@ import 'minigames_density.dart';
 import 'minigames_park.dart';
 import 'minigames_smash.dart';
 import 'minigames_water.dart';
-import 'minigames_wires.dart';
 import 'painter.dart';
 import 'quiz_bank.dart';
 import 'settings.dart';
@@ -296,7 +295,6 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'park': ParkMini.new,
   'smash': SmashMini.new,
   'density': DensityMini.new,
-  'wires': WiresMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -328,7 +326,6 @@ MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
 const mouseGames = {
   'friend', 'stop', 'sea', 'draw', //
   'snake', 'labels', 'cans', 'feather', 'water', 'smash', 'density', //
-  'wires',
 };
 
 /// 1. The typing race: every right letter moves you along the road.
@@ -986,8 +983,9 @@ class _Bit {
   double life;
 }
 
-/// 4. Jump the logs. The older ones also get stacks of logs, ponds,
-/// hanging planks to ride along and birds to duck under.
+/// 4. Jump the logs. Hanging planks come along three lanes in the air,
+/// one a jump above the other, to climb and ride along. The older ones
+/// also get stacks of logs, ponds and birds on every lane.
 class JumpMini extends MiniGame {
   JumpMini(super.seed, super.ctx);
 
@@ -1001,6 +999,12 @@ class JumpMini extends MiniGame {
   double y = 0, vy = 0; // height above the ground
   double support = 0; // the height of whatever is underfoot
   double travelled = 0, _gap = 500;
+
+  /// The lanes in the air, one a jump above the other: planks come along
+  /// each of them all the time, so there is always a way up. How high each
+  /// lane is, and how far off its next plank.
+  static const lanes = [74.0, 148.0, 222.0];
+  final _laneGap = [260.0, 520.0, 860.0];
   double _points = 0;
   double duck = 0;
   double _landed = 9; // seconds since the wheels last came down
@@ -1075,30 +1079,12 @@ class JumpMini extends MiniGame {
   void _spawn() {
     const x = 1100.0;
     var long = 0.0;
-    // Wooden steps up into the air, each a jump above the last, with
-    // stars on the top one: nobody has to go up, but that is where they are.
-    void steps(int n) {
-      const apart = 185.0, wide = 235.0;
-      for (var i = 0; i < n; i++) {
-        things.add(JumpThing(JumpKind.platform, x + i * apart, wide, 14,
-            up: 74.0 * (i + 1)));
-      }
-      final top = x + (n - 1) * apart;
-      for (var sx = 50.0; sx < wide - 30; sx += 62) {
-        things
-            .add(JumpThing(JumpKind.star, top + sx, 26, 26, up: 74.0 * n + 58));
-      }
-      long = (n - 1) * apart + wide;
-    }
-
     if (!ctx.older) {
-      // The younger ones: logs, steps to climb, and a canary that flies
-      // high, to be let by without jumping.
+      // The younger ones: logs, and a canary that flies high, to be let
+      // by without jumping.
       final easy = rnd.nextDouble();
-      if (easy < .6 || clock < 8) {
+      if (easy < .8 || clock < 8) {
         things.add(JumpThing(JumpKind.log, x, 30, 30 + rnd.nextDouble() * 22));
-      } else if (easy < .86) {
-        steps(2);
       } else {
         things.add(
             JumpThing(JumpKind.bird, x, 36, 22, up: 118, look: 2, fly: 110));
@@ -1107,42 +1093,60 @@ class JumpMini extends MiniGame {
       return;
     }
     final roll = rnd.nextDouble();
-    if (roll < .26) {
+    // Whether the lowest lane has a plank where this would begin.
+    final planked = things.any((t) =>
+        t.kind == JumpKind.platform && t.up == lanes[0] && t.x + t.w > x - 70);
+    if (roll < .3) {
       things.add(JumpThing(JumpKind.log, x, 30, 30 + rnd.nextDouble() * 22));
-    } else if (roll < .38) {
+    } else if (roll < .44) {
       things.add(JumpThing(JumpKind.stack, x, 34, 66));
-    } else if (roll < .5) {
+    } else if (roll < .58 || (roll < .74 && planked)) {
       long = 95 + rnd.nextDouble() * 40;
       things.add(JumpThing(JumpKind.pond, x, long, 0));
-    } else if (roll < .64) {
-      steps(2 + rnd.nextInt(2));
-    } else if (roll < .78) {
-      // A plank over a long pond, with stars along it.
+    } else if (roll < .74) {
+      // A plank over a long pond, with stars along it: the lowest lane
+      // leaves room for it.
       long = 250 + rnd.nextDouble() * 110;
       things.add(JumpThing(JumpKind.pond, x + 45, long - 80, 0));
-      things.add(JumpThing(JumpKind.platform, x, long, 14, up: 74));
+      things.add(JumpThing(JumpKind.platform, x, long, 14, up: lanes[0]));
       for (var sx = 60.0; sx < long - 40; sx += 70) {
-        things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: 74 + 58));
+        things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: lanes[0] + 58));
       }
+      _laneGap[0] = math.max(_laneGap[0], long + 120);
     } else {
       // A bird, and no two kinds fly alike: the blue one at head height,
       // the swallow low and fast, the canary high (do not jump!), the owl
-      // big and slow.
+      // big and slow. They fly along any lane, the ground most of all.
+      final base = const [0.0, 0.0, 74.0, 148.0][rnd.nextInt(4)];
       switch (rnd.nextInt(4)) {
         case 1:
-          things.add(
-              JumpThing(JumpKind.bird, x, 34, 20, up: 44, look: 1, fly: 330));
+          things.add(JumpThing(JumpKind.bird, x, 34, 20,
+              up: base + 44, look: 1, fly: 330));
         case 2:
-          things.add(
-              JumpThing(JumpKind.bird, x, 36, 22, up: 118, look: 2, fly: 110));
+          things.add(JumpThing(JumpKind.bird, x, 36, 22,
+              up: base + 118, look: 2, fly: 110));
         case 3:
-          things.add(
-              JumpThing(JumpKind.bird, x, 54, 36, up: 40, look: 3, fly: 50));
+          things.add(JumpThing(JumpKind.bird, x, 54, 36,
+              up: base + 40, look: 3, fly: 50));
         default:
-          things.add(JumpThing(JumpKind.bird, x, 40, 26, up: 46));
+          things.add(JumpThing(JumpKind.bird, x, 40, 26, up: base + 46));
       }
     }
     _gap = long + speed * (.85 + rnd.nextDouble() * .9);
+  }
+
+  /// The next plank of lane [l], with stars on it: always on the top
+  /// lane, often on the middle one, now and then on the lowest.
+  void _plank(int l) {
+    const x = 1100.0;
+    final wide = 170 + rnd.nextDouble() * 170;
+    things.add(JumpThing(JumpKind.platform, x, wide, 14, up: lanes[l]));
+    if (rnd.nextDouble() < const [.25, .6, 1.0][l]) {
+      for (var sx = 45.0; sx < wide - 30; sx += l == 2 ? 62 : 96) {
+        things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: lanes[l] + 58));
+      }
+    }
+    _laneGap[l] = wide + 90 + rnd.nextDouble() * (200 + l * 130);
   }
 
   @override
@@ -1196,6 +1200,10 @@ class JumpMini extends MiniGame {
 
     _gap -= v * dt;
     if (_gap <= 0) _spawn();
+    for (var l = 0; l < lanes.length; l++) {
+      _laneGap[l] -= v * dt;
+      if (_laneGap[l] <= 0) _plank(l);
+    }
 
     final safe = fall != JumpFall.none;
     final tall = duck > 0 ? _low : _tall;
@@ -1226,7 +1234,13 @@ class JumpMini extends MiniGame {
             _points += 12;
           }
         case JumpKind.bird:
-          if (!safe && !t.hit && over && y < t.up + t.h && y + tall > t.up) {
+          // Coming down on a bird from above does nothing: the wheels just
+          // brush its back. Only from its middle down does it knock.
+          if (!safe &&
+              !t.hit &&
+              over &&
+              y < t.up + t.h / 2 &&
+              y + tall > t.up) {
             t.hit = true;
             _crash(JumpFall.knock, const Color(0xFFF4F0FF));
           } else if (!t.hit && !t.passed && t.x + t.w < _me - 30) {
@@ -1327,7 +1341,7 @@ class JumpMini extends MiniGame {
         final top = _floor - t.up;
         for (final x in [t.x + 14, t.x + t.w - 14]) {
           c.drawLine(
-              Offset(x, top), Offset(x, -10), _s(const Color(0xFFB98B4E), 3.5));
+              Offset(x, top), Offset(x, -10), _s(const Color(0x77B98B4E), 2.5));
         }
         final r = RRect.fromRectAndRadius(
             Rect.fromLTWH(t.x, top, t.w, t.h), const Radius.circular(5));
