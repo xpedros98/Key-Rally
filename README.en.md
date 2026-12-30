@@ -129,7 +129,7 @@ players in the games played together.
 | --- | --- |
 | Lightning sums | A path of stones: each answer is where the next sum starts. Your character hops from stone to stone, and the stone you are on and the sum to do stand out |
 | Letter rain | Press each letter before it falls. It opens with the hands on the keyboard and only two letters (F and J), and adds more; the ones that land fill the screen with water |
-| Log jump | Space to jump. There are hanging planks to climb, some with a log on them, and birds flying over. At 13 there are also ponds, stacks of logs and low birds (↓ to duck). The others ride beside you as ghosts |
+| Log jump | Space to jump. There are hanging planks to climb, some with a log on them, and birds flying over: land on one and it sends you up again. At 13 there are also ponds, stacks of logs and low birds (↓ to duck). The others ride beside you as ghosts |
 | The pagoda | Space when the floor is right above: it has no roof, climb for as long as it holds |
 | Sun catcher | ← → arrows: catch suns, keep away from thorny stones |
 | Jumbled letters | Type the hidden word |

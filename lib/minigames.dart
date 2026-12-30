@@ -982,7 +982,8 @@ class JumpThing {
   bool hit = false, taken = false, passed = false;
   double tip = 0; // how far a log that was hit has gone over, 0 to 1
 
-  /// A log the rider came down onto: it no longer trips anybody.
+  /// A log the rider came down onto, or a bird that has been used to jump
+  /// off: it no longer knocks anybody.
   bool brushed = false;
 }
 
@@ -1072,6 +1073,22 @@ class JumpMini extends MiniGame {
           chips,
           2.5 + _fx.nextDouble() * 3.5,
           .5 + _fx.nextDouble() * .5));
+    }
+  }
+
+  /// Up again off the back of a bird, among a few feathers.
+  void _bounce(JumpThing bird) {
+    vy = 540;
+    duck = 0;
+    _points += 15;
+    add(15);
+    for (var i = 0; i < 8; i++) {
+      _bits.add(_Bit(
+          Offset(_me + _fx.nextDouble() * 30 - 15, _floor - bird.up - bird.h),
+          Offset(_fx.nextDouble() * 220 - 110, -30 - _fx.nextDouble() * 130),
+          const Color(0xFFF4F0FF),
+          2.5 + _fx.nextDouble() * 2.5,
+          .4 + _fx.nextDouble() * .4));
     }
   }
 
@@ -1244,7 +1261,7 @@ class JumpMini extends MiniGame {
     final tall = duck > 0 ? _low : _tall;
     for (final t in things) {
       t.x -= (v + (t.kind == JumpKind.bird ? t.fly : 0)) * dt;
-      if (t.hit && t.tip < 1) t.tip = math.min(1, t.tip + dt * 4);
+      if ((t.hit || (t.brushed && t.kind == JumpKind.bird)) && t.tip < 1) t.tip = math.min(1, t.tip + dt * 4);
       final over = t.x < _me + 30 && t.x + t.w > _me - 30;
       switch (t.kind) {
         case JumpKind.log:
@@ -1276,10 +1293,22 @@ class JumpMini extends MiniGame {
             _points += 12;
           }
         case JumpKind.bird:
-          // Coming down on a bird from above does nothing: the wheels just
-          // brush its back. Only from its middle down does it knock.
+          // Coming down on a bird from above sends the rider up again, and
+          // the bird flies on. Only into its front or its belly does it
+          // knock.
           if (!safe &&
               !t.hit &&
+              !t.brushed &&
+              over &&
+              wasUp &&
+              vy <= 0 &&
+              before >= t.up &&
+              y <= t.up + t.h) {
+            t.brushed = t.passed = true;
+            _bounce(t);
+          } else if (!safe &&
+              !t.hit &&
+              !t.brushed &&
               over &&
               y < t.up + t.h / 2 &&
               y + tall > t.up) {
@@ -1400,7 +1429,12 @@ class JumpMini extends MiniGame {
         c.drawRRect(r, _s(Vint.ink, 2));
       case JumpKind.bird:
         final at = Offset(t.x + t.w / 2,
-            _floor - t.up - t.h / 2 + math.sin(clock * 5 + t.w) * 3);
+            _floor -
+                t.up -
+                t.h / 2 +
+                math.sin(clock * 5 + t.w) * 3 +
+                // It sinks for a moment under whoever jumps off it.
+                (t.hit ? 0 : math.sin(t.tip * math.pi) * 18));
         final flap = math.sin(clock * (t.look == 3 ? 9 : 16)) * 13;
         final (body, wing, belly) = const [
           (Color(0xFF4C93B8), Color(0xFF2F5F7F), Color(0xFFF4F0FF)),

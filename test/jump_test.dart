@@ -154,6 +154,23 @@ void main() {
     expect(oldKinds, JumpKind.values.toSet());
   });
 
+  test('coming down on a bird is a jump, not a fall', () {
+    final g = JumpMini(1, MiniCtx())..tick(.01);
+    g.things
+      ..clear()
+      ..add(JumpThing(JumpKind.bird, 140, 60, 30, up: 40, fly: 0));
+    g
+      ..y = 90
+      ..vy = -100;
+    final was = g.score;
+    for (var i = 0; i < 20 && g.vy <= 0; i++) {
+      g.tick(.01);
+    }
+    expect(g.vy, greaterThan(400));
+    expect(g.fall, JumpFall.none);
+    expect(g.score, greaterThanOrEqualTo(was + 15));
+  });
+
   test('a fall takes its time, costs points and ends back on the wheels', () {
     final g = JumpMini(2, MiniCtx());
     while (g.fall == JumpFall.none) {
