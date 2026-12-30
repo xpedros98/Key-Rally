@@ -1,8 +1,9 @@
 // A game about electricity: batteries and bulbs that stay where they are,
-// and pieces of cable in between that turn a quarter each click. When a
-// cable goes all the way from a battery to a bulb, the bulb lights up.
-// Later on there are switches to close, cables that split in three and
-// pieces of wood and plastic, which the current cannot get through.
+// and pieces of cable in between that turn a quarter each click. A bulb
+// lights up only in a closed circuit: the current leaves the + of the
+// battery, goes through the bulb and comes back to the -. Later on there are
+// switches to close, cables that split in three and pieces of wood and
+// plastic, which the current cannot get through.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -13,10 +14,14 @@ const wiresStrings = <String, Map<String, String>>{
   'ca': {
     'm_wires': 'Encén les bombetes',
     'h_wires':
-        'Clica els cables per girar-los i porta el corrent de les piles fins a totes les bombetes.',
+        'Clica els cables per girar-los i tanca el circuit: el corrent surt del + de la pila, passa per la bombeta i ha de tornar al −.',
     'wiresdemo': 'Mira com es fa',
     'wiresturn':
-        "Clica un cable per girar-lo: la pila ha d'arribar a la bombeta",
+        'Clica els cables i tanca la volta: del + a la bombeta i fins al −',
+    'wiresclosed': 'Circuit tancat! El corrent surt del + i torna al −',
+    'wiresseries': 'Un sol circuit pot passar per dues bombetes',
+    'wiresshort':
+        'Curtcircuit! El corrent torna a la pila sense passar per la bombeta',
     'wiresall': "Totes les bombetes s'han d'encendre",
     'wiresswitch':
         "L'interruptor obert talla el corrent: clica'l per tancar-lo",
@@ -30,10 +35,14 @@ const wiresStrings = <String, Map<String, String>>{
   'es': {
     'm_wires': 'Enciende las bombillas',
     'h_wires':
-        'Haz clic en los cables para girarlos y lleva la corriente de las pilas hasta todas las bombillas.',
+        'Haz clic en los cables para girarlos y cierra el circuito: la corriente sale del + de la pila, pasa por la bombilla y tiene que volver al −.',
     'wiresdemo': 'Mira cómo se hace',
     'wiresturn':
-        'Haz clic en un cable para girarlo: la pila tiene que llegar a la bombilla',
+        'Gira los cables y cierra la vuelta: del + a la bombilla y hasta el −',
+    'wiresclosed': '¡Circuito cerrado! La corriente sale del + y vuelve al −',
+    'wiresseries': 'Un solo circuito puede pasar por dos bombillas',
+    'wiresshort':
+        '¡Cortocircuito! La corriente vuelve a la pila sin pasar por la bombilla',
     'wiresall': 'Todas las bombillas se tienen que encender',
     'wiresswitch':
         'El interruptor abierto corta la corriente: haz clic para cerrarlo',
@@ -47,9 +56,15 @@ const wiresStrings = <String, Map<String, String>>{
   'en': {
     'm_wires': 'Light the bulbs',
     'h_wires':
-        'Click the cables to turn them and take the current from the batteries to every bulb.',
+        'Click the cables to turn them and close the circuit: the current leaves the + of the battery, goes through the bulb and has to get back to the −.',
     'wiresdemo': 'Watch how it is done',
-    'wiresturn': 'Click a cable to turn it: the battery has to reach the bulb',
+    'wiresturn':
+        'Turn the cables and close the loop: from + to the bulb and back to −',
+    'wiresclosed':
+        'Closed circuit! The current leaves the + and comes back to the −',
+    'wiresseries': 'One circuit can go through two bulbs',
+    'wiresshort':
+        'Short circuit! The current gets back without going through the bulb',
     'wiresall': 'Every bulb has to light up',
     'wiresswitch': 'An open switch cuts the current: click it to close it',
     'wiresstop': 'Current goes through copper, but not through wood or plastic',
@@ -86,13 +101,17 @@ const _way = [Offset(0, -1), Offset(1, 0), Offset(0, 1), Offset(-1, 0)];
 
 /// One square of the board.
 class Cell {
-  Cell(this.part, this.base, {this.goal, this.stuff = Stuff.copper});
+  Cell(this.part, this.base,
+      {this.goal, this.stuff = Stuff.copper, this.plus = 1});
   final Part part;
   final int base;
   final Stuff stuff;
 
   /// The ways out it has in the answer; null for the ones nobody needs.
   final int? goal;
+
+  /// For a battery: the side its + is on. The - is on the opposite one.
+  final int plus;
 
   /// Quarter turns so far, and how far the drawing has got.
   int turn = 0;
@@ -101,11 +120,16 @@ class Cell {
   /// For a switch.
   bool closed = false;
 
-  /// How much of it the current has gone through, the side it came in by
-  /// (-1 in a battery) and whether it goes on to a bulb that is lit.
+  /// The current that leaves it by each side (below zero, that comes in),
+  /// and how much of its glow is on, from 0 to 1.
+  List<double> flow = const [0, 0, 0, 0];
   double fill = 0;
-  int from = -1;
-  bool route = false;
+
+  /// Which end of a battery it is joined to, current or not: 1 for the +,
+  /// -1 for the -, 0 for neither.
+  int live = 0;
+
+  double get current => flow.fold(0, (a, b) => math.max(a, b.abs()));
 
   /// For a bulb: its colour, and whether it has given its points.
   int colour = 0;
@@ -121,15 +145,17 @@ class Cell {
   bool get lit => part == Part.bulb && fill >= 1;
 }
 
-/// [paths] batteries, each with its bulb and [least] to [most] cables in
-/// between; [splits] more bulbs hanging from those cables; [toggles]
-/// switches; [spare] cables nobody needs and [stops] of wood or plastic.
+/// [loops] circuits, each a closed loop of [least] to [most] squares with a
+/// battery and a bulb; [more] bulbs in those same loops; [splits] shortcuts
+/// across a loop, with a bulb of their own; [toggles] switches; [spare]
+/// cables nobody needs and [stops] of wood or plastic.
 typedef WireLevel = ({
   int cols,
   int rows,
-  int paths,
+  int loops,
   int least,
   int most,
+  int more,
   int splits,
   int toggles,
   int spare,
@@ -139,40 +165,40 @@ typedef WireLevel = ({
 
 const wireLevels = <WireLevel>[
   (
-    cols: 4, rows: 2, paths: 1, least: 2, most: 2, //
+    cols: 3, rows: 2, loops: 1, least: 6, most: 6, more: 0, //
     splits: 0, toggles: 0, spare: 0, stops: 0, hint: 'wiresturn'
   ),
   (
-    cols: 4, rows: 3, paths: 1, least: 3, most: 4, //
+    cols: 4, rows: 3, loops: 1, least: 8, most: 10, more: 0, //
     splits: 0, toggles: 0, spare: 0, stops: 0, hint: 'wiresturn'
   ),
   (
-    cols: 4, rows: 3, paths: 2, least: 1, most: 3, //
-    splits: 0, toggles: 0, spare: 1, stops: 0, hint: 'wiresall'
+    cols: 4, rows: 3, loops: 1, least: 8, most: 10, more: 1, //
+    splits: 0, toggles: 0, spare: 1, stops: 0, hint: 'wiresseries'
   ),
   (
-    cols: 5, rows: 3, paths: 2, least: 2, most: 4, //
-    splits: 0, toggles: 1, spare: 1, stops: 0, hint: 'wiresswitch'
+    cols: 5, rows: 3, loops: 1, least: 8, most: 10, more: 0, //
+    splits: 0, toggles: 1, spare: 2, stops: 0, hint: 'wiresswitch'
   ),
   (
-    cols: 5, rows: 3, paths: 2, least: 2, most: 4, //
+    cols: 5, rows: 3, loops: 1, least: 8, most: 10, more: 1, //
     splits: 0, toggles: 0, spare: 1, stops: 3, hint: 'wiresstop'
   ),
   (
-    cols: 5, rows: 4, paths: 1, least: 3, most: 5, //
-    splits: 1, toggles: 0, spare: 2, stops: 2, hint: 'wiressplit'
+    cols: 5, rows: 4, loops: 1, least: 8, most: 12, more: 0, //
+    splits: 1, toggles: 0, spare: 2, stops: 1, hint: 'wiressplit'
   ),
   (
-    cols: 5, rows: 4, paths: 2, least: 2, most: 4, //
-    splits: 1, toggles: 1, spare: 2, stops: 2, hint: 'wiresall'
+    cols: 5, rows: 4, loops: 2, least: 6, most: 8, more: 0, //
+    splits: 0, toggles: 1, spare: 1, stops: 2, hint: 'wiresall'
   ),
   (
-    cols: 6, rows: 4, paths: 3, least: 2, most: 4, //
-    splits: 0, toggles: 1, spare: 3, stops: 2, hint: 'wiresall'
+    cols: 6, rows: 4, loops: 2, least: 6, most: 10, more: 1, //
+    splits: 0, toggles: 1, spare: 2, stops: 2, hint: 'wiresall'
   ),
   (
-    cols: 6, rows: 4, paths: 3, least: 2, most: 4, //
-    splits: 1, toggles: 2, spare: 2, stops: 2, hint: 'wiresall'
+    cols: 6, rows: 4, loops: 2, least: 6, most: 8, more: 0, //
+    splits: 1, toggles: 2, spare: 1, stops: 2, hint: 'wiresall'
   ),
 ];
 
@@ -184,6 +210,13 @@ const _lights = [
   Color(0xFFC77DFF),
   Color(0xFFFF9A3C),
 ];
+
+/// A board as it is once done: the ways out of each square, and what goes
+/// where. Of the batteries, the side of the + too.
+class _Plan {
+  final ways = <int, int>{}, batteries = <int, int>{};
+  final bulbs = <int>{}, toggles = <int>{};
+}
 
 class WiresMini extends MiniGame {
   WiresMini(super.seed, super.ctx) {
@@ -204,24 +237,25 @@ class WiresMini extends MiniGame {
   bool demo = true;
   double _demoTime = 0;
   int _demoClicks = 0;
-  static const _demoAt = [(1.1, 1), (2.0, 2), (2.6, 2)];
+  static const _demoAt = [(1.1, 5), (2.0, 2), (2.6, 2)];
   static const _demoEnd = 5.2;
 
   static const _look = 2.2; // seconds to look at the lights of a done board
   double _end = 0;
   int _hover = -1;
   Stuff? _blocked; // what is stopping the current right now
+  bool _short = false; // a battery whose current meets no bulb
 
   void _layDemo() {
     cols = 3;
     rows = 2;
     cells = [
-      Cell(Part.battery, 2),
-      Cell(Part.wire, 5, goal: 10),
+      Cell(Part.wire, 6, goal: 6),
+      Cell(Part.battery, 10),
       Cell(Part.wire, 3, goal: 12),
-      Cell(Part.none, 0),
-      Cell(Part.none, 0),
-      Cell(Part.bulb, 1),
+      Cell(Part.wire, 3, goal: 3),
+      Cell(Part.bulb, 10),
+      Cell(Part.wire, 12, goal: 9),
     ];
   }
 
@@ -231,29 +265,98 @@ class WiresMini extends MiniGame {
     return x < 0 || y < 0 || x >= cols || y >= rows ? -1 : y * cols + x;
   }
 
-  /// Every square the current gets to and the side it comes in by, nearest
-  /// first. With [anySwitch], as if every switch were closed.
-  Map<int, int> reach({bool anySwitch = false}) {
-    bool ok(Cell c) => c.conducts || (anySwitch && c.part == Part.toggle);
-    final seen = <int, int>{
-      for (var i = 0; i < cells.length; i++)
-        if (cells[i].part == Part.battery) i: -1
-    };
-    final queue = [...seen.keys];
-    for (var n = 0; n < queue.length; n++) {
-      final i = queue[n];
-      if (cells[i].part == Part.bulb) continue; // it ends there
-      for (var d = 0; d < 4; d++) {
-        if (cells[i].mask & (1 << d) == 0) continue;
-        final j = beside(i, d);
-        if (j < 0 || seen.containsKey(j) || !ok(cells[j])) continue;
-        final back = (d + 2) % 4;
-        if (cells[j].mask & (1 << back) == 0) continue;
-        seen[j] = back;
-        queue.add(j);
+  bool _on(int i, bool anySwitch) =>
+      cells[i].conducts || (anySwitch && cells[i].part == Part.toggle);
+
+  /// The square that [i] is joined to by its side [d], or -1.
+  int _joined(int i, int d, bool anySwitch) {
+    if (cells[i].mask & (1 << d) == 0) return -1;
+    final j = beside(i, d);
+    if (j < 0 || !_on(i, anySwitch) || !_on(j, anySwitch)) return -1;
+    return cells[j].mask & (1 << ((d + 2) % 4)) != 0 ? j : -1;
+  }
+
+  /// Bulbs resist 1, a battery pushes 1; cables hardly resist.
+  static const _cableG = 1000.0, _innerG = 10.0;
+
+  /// The least current that lights a bulb, that counts as any, and the one
+  /// that only a short circuit gives.
+  static const _lights1 = .15, _some = .02, _tooMuch = 4.0;
+
+  /// The current leaving each square by each side, worked out as in a real
+  /// circuit: what goes into any point comes out of it. So nothing moves
+  /// until there is a way all round, from the + back to the -. With
+  /// [anySwitch], as if every switch were closed.
+  List<List<double>> currents({bool anySwitch = false}) {
+    // A point for each square; two for batteries and bulbs, one each end.
+    final first = <int>[];
+    var n = 0;
+    for (final c in cells) {
+      first.add(n);
+      n += c.part == Part.battery || c.part == Part.bulb ? 2 : 1;
+    }
+    int point(int i, int d) {
+      final c = cells[i];
+      return switch (c.part) {
+        Part.battery => first[i] + (d == c.plus ? 0 : 1),
+        Part.bulb => first[i] + (d == _sides(c.mask).first ? 0 : 1),
+        _ => first[i],
+      };
+    }
+
+    final m = [for (var i = 0; i < n; i++) List.filled(n + 1, 0.0)];
+    void join(int a, int b, double g) {
+      m[a][a] += g;
+      m[b][b] += g;
+      m[a][b] -= g;
+      m[b][a] -= g;
+    }
+
+    for (var i = 0; i < cells.length; i++) {
+      final c = cells[i];
+      if (c.part == Part.battery) {
+        join(first[i], first[i] + 1, _innerG);
+        m[first[i]][n] += _innerG;
+        m[first[i] + 1][n] -= _innerG;
+      } else if (c.part == Part.bulb) {
+        join(first[i], first[i] + 1, 1);
+      }
+      for (final d in const [1, 2]) {
+        final j = _joined(i, d, anySwitch);
+        if (j >= 0) join(point(i, d), point(j, d + 2 & 3), _cableG);
       }
     }
-    return seen;
+    // A trace of a leak everywhere, so that loose pieces have an answer too.
+    for (var i = 0; i < n; i++) {
+      m[i][i] += 1e-7;
+    }
+    for (var i = 0; i < n; i++) {
+      for (var k = i + 1; k < n; k++) {
+        final f = m[k][i] / m[i][i];
+        if (f == 0) continue;
+        for (var j = i; j <= n; j++) {
+          m[k][j] -= f * m[i][j];
+        }
+      }
+    }
+    final v = List.filled(n, 0.0);
+    for (var i = n - 1; i >= 0; i--) {
+      var sum = m[i][n];
+      for (var j = i + 1; j < n; j++) {
+        sum -= m[i][j] * v[j];
+      }
+      v[i] = sum / m[i][i];
+    }
+    return [
+      for (var i = 0; i < cells.length; i++)
+        [
+          for (var d = 0; d < 4; d++)
+            if (_joined(i, d, anySwitch) case final j when j >= 0)
+              (v[point(i, d)] - v[point(j, (d + 2) % 4)]) * _cableG
+            else
+              0.0
+        ]
+    ];
   }
 
   /// A new board: first the answer is laid, then its pieces are turned, so
@@ -262,15 +365,11 @@ class WiresMini extends MiniGame {
     final p = plan;
     cols = p.cols;
     rows = p.rows;
-    final toggles = <int>{}, batteries = <int>{}, bulbs = <int>{};
-    Map<int, int>? laid;
+    _Plan? laid;
     while (laid == null) {
-      toggles.clear();
-      batteries.clear();
-      bulbs.clear();
-      laid = _answer(p, batteries, bulbs, toggles);
+      laid = _answer(p);
     }
-    final ways = laid;
+    final _Plan(:ways, :batteries, :bulbs, :toggles) = laid;
     // Wood and plastic go where they are most in the way: beside the most
     // squares of the answer.
     int near(int i) => [
@@ -288,8 +387,8 @@ class WiresMini extends MiniGame {
     final colours = [for (var i = 0; i < _lights.length; i++) i]..shuffle(rnd);
     cells = [
       for (var i = 0; i < cols * rows; i++)
-        if (batteries.contains(i))
-          Cell(Part.battery, ways[i]!)
+        if (batteries.containsKey(i))
+          Cell(Part.battery, ways[i]!, plus: batteries[i]!)
         else if (bulbs.contains(i))
           Cell(Part.bulb, ways[i]!)..colour = colours.removeLast()
         else if (toggles.contains(i))
@@ -304,9 +403,7 @@ class WiresMini extends MiniGame {
         else
           Cell(Part.none, 0)
     ];
-    // Nothing is lit to begin with, not even with the switches closed. A
-    // battery with only switches up to its bulb always would be: then it
-    // is all laid again.
+    // No current to begin with, not even with the switches closed.
     var tries = 0;
     do {
       if (++tries > 200) return _lay();
@@ -315,9 +412,7 @@ class WiresMini extends MiniGame {
         c.turn = rnd.nextInt(4);
         c.shown = c.turn.toDouble();
       }
-    } while (reach(anySwitch: true)
-        .keys
-        .any((i) => cells[i].part == Part.bulb));
+    } while (currents(anySwitch: true).any((f) => f.any((x) => x > _some)));
   }
 
   /// The piece a way through is cut from: straight, bent or in three.
@@ -326,55 +421,120 @@ class WiresMini extends MiniGame {
     return const [7, 11, 13, 14].contains(mask) ? 7 : 3;
   }
 
-  /// Lays the cables of [p] at random; null if they did not fit.
-  Map<int, int>? _answer(
-      WireLevel p, Set<int> batteries, Set<int> bulbs, Set<int> toggles) {
-    final ways = <int, int>{};
-    // Goes on from [at] for [steps] squares: the last one, or -1.
-    int walk(int at, int steps) {
-      for (var n = 0; n < steps; n++) {
-        final open = [
-          for (var d = 0; d < 4; d++)
-            if (beside(at, d) >= 0 && !ways.containsKey(beside(at, d))) d
-        ];
-        if (open.isEmpty) return -1;
-        final d = open[rnd.nextInt(open.length)];
-        ways[at] = ways[at]! | (1 << d);
-        at = beside(at, d);
-        ways[at] = 1 << ((d + 2) % 4);
-      }
-      return at;
+  /// Lays the circuits of [p] at random; null if they did not fit.
+  _Plan? _answer(WireLevel p) {
+    final plan = _Plan();
+    final ways = plan.ways;
+    int side(int a, int b) => [0, 1, 2, 3].firstWhere((d) => beside(a, d) == b);
+    void join(int a, int b) {
+      ways[a] = (ways[a] ?? 0) | (1 << side(a, b));
+      ways[b] = (ways[b] ?? 0) | (1 << side(b, a));
     }
 
-    for (var n = 0; n < p.paths; n++) {
-      final from = rnd.nextInt(cols * rows);
-      if (ways.containsKey(from)) return null;
-      ways[from] = 0;
-      final to = walk(from, p.least + rnd.nextInt(p.most - p.least + 1) + 1);
-      if (to < 0) return null;
-      batteries.add(from);
-      bulbs.add(to);
-    }
-    // The cables in between that are of the kinds [shapes].
-    List<int> between(List<int> shapes) => [
-          for (final i in ways.keys)
-            if (!batteries.contains(i) &&
-                !bulbs.contains(i) &&
-                shapes.contains(_shape(ways[i]!)))
-              i
+    bool straight(int i) => ways[i] == 5 || ways[i] == 10;
+    int any(List<int> from) => from[rnd.nextInt(from.length)];
+    final cables = <int>[]; // squares that may still become something else
+
+    for (var n = 0; n < p.loops; n++) {
+      // The smallest loop, four squares, that grows by pushing out a bit of
+      // its side at a time: it is always a loop.
+      final x = rnd.nextInt(cols - 1), y = rnd.nextInt(rows - 1);
+      final at = y * cols + x;
+      final loop = [at, at + 1, at + 1 + cols, at + cols];
+      if (loop.any(ways.containsKey)) return null;
+      final long = p.least + 2 * rnd.nextInt((p.most - p.least) ~/ 2 + 1);
+      while (loop.length < long) {
+        final out = <(int, int, int)>[];
+        for (var i = 0; i < loop.length; i++) {
+          final a = loop[i], b = loop[(i + 1) % loop.length];
+          for (final d in [(side(a, b) + 1) % 4, (side(a, b) + 3) % 4]) {
+            final a2 = beside(a, d), b2 = beside(b, d);
+            if (a2 < 0 || b2 < 0) continue;
+            if ([a2, b2].any((q) => ways.containsKey(q) || loop.contains(q))) {
+              continue;
+            }
+            out.add((i, a2, b2));
+          }
+        }
+        if (out.isEmpty) return null;
+        final (i, a2, b2) = out[rnd.nextInt(out.length)];
+        loop.insertAll(i + 1, [a2, b2]);
+      }
+      for (var i = 0; i < loop.length; i++) {
+        join(loop[i], loop[(i + 1) % loop.length]);
+      }
+
+      // The branches: one all round or, with a way across, three.
+      var arms = [loop];
+      if (n < p.splits) {
+        final from = rnd.nextInt(loop.length);
+        final across = <int>[];
+        var here = loop[from], to = -1;
+        for (var steps = 0; steps < 4 && to < 0; steps++) {
+          final open = [
+            for (var d = 0; d < 4; d++)
+              if (beside(here, d) case final j
+                  when j >= 0 && !ways.containsKey(j) && !across.contains(j))
+                j
+          ];
+          if (open.isEmpty) return null;
+          across.add(here = any(open));
+          final ends = [
+            for (var d = 0; d < 4; d++)
+              if (loop.indexOf(beside(here, d)) case final k
+                  when k >= 0 && k != from)
+                k
+          ];
+          if (ends.isNotEmpty) to = any(ends);
+        }
+        if (to < 0) return null;
+        final all = [loop[from], ...across, loop[to]];
+        for (var i = 0; i + 1 < all.length; i++) {
+          join(all[i], all[i + 1]);
+        }
+        final a = math.min(from, to), b = math.max(from, to);
+        arms = [
+          loop.sublist(a + 1, b),
+          [...loop.sublist(b + 1), ...loop.sublist(0, a)],
+          across,
         ];
-    for (var n = 0; n < p.splits; n++) {
-      final two = between([5, 3]);
-      if (two.isEmpty) return null;
-      final to = walk(two[rnd.nextInt(two.length)], 1 + rnd.nextInt(3));
-      if (to < 0) return null;
-      bulbs.add(to);
+        if (arms.any((e) => e.isEmpty)) return null;
+      }
+      // The battery in one of the branches; a bulb in each of the others,
+      // or the current would take the way without one.
+      final homes = [
+        for (final arm in arms)
+          if (arm.any(straight)) arm
+      ];
+      if (homes.isEmpty) return null;
+      final home = homes[rnd.nextInt(homes.length)];
+      final battery = any(home.where(straight).toList());
+      final ends = _sides(ways[battery]!);
+      plan.batteries[battery] = ends[rnd.nextInt(2)];
+      final near = [for (final d in ends) beside(battery, d)];
+      for (final arm in arms) {
+        if (arms.length > 1 && arm == home) continue;
+        final room = [
+          for (final i in arm)
+            if (i != battery && !near.contains(i)) i
+        ];
+        plan.bulbs.add(any(room.isEmpty ? arm : room));
+      }
+      for (final arm in arms) {
+        cables.addAll(arm.where(
+            (i) => !plan.batteries.containsKey(i) && !plan.bulbs.contains(i)));
+      }
     }
-    final straight = between([5])..shuffle(rnd);
-    if (straight.length < p.toggles) return null;
-    toggles.addAll(straight.take(p.toggles));
+    cables.shuffle(rnd);
+    final lines = cables.where(straight).take(p.toggles).toList();
+    if (lines.length < p.toggles) return null;
+    plan.toggles.addAll(lines);
+    cables.removeWhere(lines.contains);
+    // There have to be some cables left to turn.
+    if (cables.length < p.more + 2) return null;
+    plan.bulbs.addAll(cables.take(p.more));
     if (cols * rows - ways.length < p.spare + p.stops) return null;
-    return ways;
+    return plan;
   }
 
   void _begin() {
@@ -400,34 +560,33 @@ class WiresMini extends MiniGame {
     for (final c in cells) {
       // Never past the quarter it is going to.
       c.shown = math.min(c.turn.toDouble(), c.shown + dt * 7);
-      c.route = false;
     }
-    final to = reach();
+    // All the current moves at once, or none of it.
+    final flows = currents();
+    _short = false;
     for (var i = 0; i < cells.length; i++) {
-      if (!to.containsKey(i)) cells[i].fill = 0;
+      final c = cells[i]..flow = flows[i];
+      c.live = 0;
+      final on = c.current > (c.part == Part.bulb ? _lights1 : _some);
+      c.fill = on ? math.min(1, c.fill + dt * 3) : 0;
+      if (c.part == Part.battery && c.current > _tooMuch) _short = true;
     }
-    // Nearest first, so it goes on from one piece to the next.
-    for (final MapEntry(key: i, value: from) in to.entries) {
-      final c = cells[i];
-      if (c.from != from) c.fill = 0;
-      c.from = from;
-      if (from < 0) {
-        c.fill = 1;
-      } else if (cells[beside(i, from)].fill >= 1) {
-        c.fill = math.min(1, c.fill + dt * 6);
-      } else {
-        c.fill = 0;
+    // What is joined to each end of a battery, to see where the gap is.
+    for (var b = 0; b < cells.length; b++) {
+      if (cells[b].part != Part.battery) continue;
+      for (final end in const [1, -1]) {
+        final d = end > 0 ? cells[b].plus : (cells[b].plus + 2) % 4;
+        final queue = [_joined(b, d, false)];
+        while (queue.isNotEmpty) {
+          final i = queue.removeLast();
+          if (i < 0 || cells[i].live != 0) continue;
+          if (cells[i].part == Part.battery) continue;
+          cells[i].live = end;
+          queue.addAll([for (var e = 0; e < 4; e++) _joined(i, e, false)]);
+        }
       }
     }
-    // Back from every bulb that is lit to its battery.
-    for (var i = 0; i < cells.length; i++) {
-      if (!cells[i].lit) continue;
-      for (var j = i; !cells[j].route; j = beside(j, cells[j].from)) {
-        cells[j].route = true;
-        if (cells[j].from < 0) break;
-      }
-    }
-    // Is a piece of wood or plastic what it has run into?
+    // Is a piece of wood or plastic what is in the gap?
     _blocked = null;
     for (var i = 0; i < cells.length; i++) {
       final c = cells[i];
@@ -436,8 +595,7 @@ class WiresMini extends MiniGame {
         final j = beside(i, d);
         if (j < 0) continue;
         final o = cells[j];
-        if (o.part != Part.bulb &&
-            o.fill >= 1 &&
+        if ((o.live != 0 || o.part == Part.battery) &&
             o.mask & (1 << ((d + 2) % 4)) != 0) {
           _blocked = c.stuff;
         }
@@ -550,12 +708,21 @@ class WiresMini extends MiniGame {
 
   static const _cold = Color(0xFF1F4E79);
   static const _hot = Color(0xFFFFC21A);
+  static const _plusRed = Color(0xFFE0523A), _minusBlue = Color(0xFF4FA3F0);
+
+  /// The colour of a copper cable: red if it is joined to a +, blue if to a
+  /// -, dark if to neither.
+  static Color _copper(Cell c) => switch (c.live) {
+        1 => _plusRed,
+        -1 => _minusBlue,
+        _ => _cold,
+      };
 
   void _drawWire(Canvas c, Cell cell, double s) {
     final cable = _cable(cell.base, s);
     final wide = cell.stuff == Stuff.copper ? .11 : .2;
     final colour = switch (cell.stuff) {
-      Stuff.copper => _cold,
+      Stuff.copper => _copper(cell),
       Stuff.wood => const Color(0xFFB9803F),
       Stuff.plastic => const Color(0xFFF08DB4),
     };
@@ -584,94 +751,114 @@ class WiresMini extends MiniGame {
     }
     if (cable.length == 3) {
       c.drawCircle(Offset.zero, s * .11, _p(Vint.ink));
-      c.drawCircle(Offset.zero, s * .085, _p(_cold));
+      c.drawCircle(Offset.zero, s * .085, _p(_copper(cell)));
     }
     c.restore();
   }
 
-  /// The current in a piece: it fills up from the side it came in by, and
-  /// once it gets to a bulb, sparks run along that way all the time.
+  /// The current in a piece, that comes in by one side and leaves by
+  /// another: sparks and arrows run along it, from the + round to the -.
   void _drawCurrent(Canvas c, int i, double s) {
     final cell = cells[i];
     if (cell.fill <= 0) return;
-    if (cell.part == Part.bulb) {
-      final from = _way[cell.from] * (s / 2);
-      final to = from * (1 - cell.fill);
-      c.drawLine(from, to, _s(_hot.withAlpha(100), s * .24, StrokeCap.butt));
-      c.drawLine(from, to, _s(_hot, s * .1, StrokeCap.butt));
-      return;
-    }
     final sides = _sides(cell.mask);
-    final ways = [
-      for (final d in sides)
-        if (d != cell.from)
-          (
-            path: _run(cell.from, d, s, corner: sides.length == 3),
-            // Whether a bulb that is lit gets its current this way.
-            on: cell.route &&
-                beside(i, d) >= 0 &&
-                cells[beside(i, d)].route &&
-                cells[beside(i, d)].from == (d + 2) % 4
-          )
-    ]..sort((a, b) => (a.on ? 1 : 0) - (b.on ? 1 : 0));
-    for (final way in ways) {
-      for (final m in way.path.computeMetrics()) {
-        final part = m.extractPath(0, m.length * cell.fill);
-        final beat = (25 + 25 * math.sin(clock * 9)).round();
-        c.drawPath(
-            part,
-            _s(_hot.withAlpha(way.on ? 90 + beat : 60), s * .24,
-                StrokeCap.butt));
-        c.drawPath(
-            part,
-            _s(way.on ? _hot : const Color(0xFFE39A2D), s * .1,
-                StrokeCap.butt));
-        if (!way.on) continue;
+    final hot = cell.current > _tooMuch ? const Color(0xFFFF5A36) : _hot;
+    final beat = (25 + 25 * math.sin(clock * 9)).round();
+    final runs = [
+      for (final a in sides)
+        if (cell.flow[a] < -_some)
+          for (final b in sides)
+            if (cell.flow[b] > _some) _run(a, b, s, corner: sides.length == 3)
+    ];
+    for (final path in runs) {
+      c.drawPath(
+          path,
+          _s(hot.withAlpha(((90 + beat) * cell.fill).round()), s * .26,
+              StrokeCap.butt));
+    }
+    for (final path in runs) {
+      c.drawPath(
+          path,
+          _s(hot.withAlpha((255 * cell.fill).round()), s * .11,
+              StrokeCap.butt));
+    }
+    for (final path in runs) {
+      for (final m in path.computeMetrics()) {
         // The same share of every piece each second, so that they go on
         // smoothly from one to the next.
         for (var n = 0; n < 3; n++) {
           final f = (n / 3 + clock * 1.1) % 1;
-          final at = m.getTangentForOffset(m.length * f)!.position;
-          c.drawCircle(at, s * .065, _p(const Color(0x88FFFFFF)));
-          c.drawCircle(at, s * .04, _p(Colors.white));
+          final t = m.getTangentForOffset(m.length * f)!;
+          if (n > 0) {
+            c.drawCircle(t.position, s * .045, _p(Colors.white));
+            continue;
+          }
+          final go = t.vector * s * .1, out = Offset(-go.dy, go.dx);
+          final arrow = Path()
+            ..addPolygon([
+              t.position + go * 1.2,
+              t.position - go * .6 + out,
+              t.position - go * .6 - out
+            ], true);
+          c.drawPath(arrow, _p(Colors.white));
+          c.drawPath(arrow, _s(Vint.ink, 1.8));
         }
       }
     }
   }
 
+  /// Where a cable joined to a battery ends with nothing after it: the
+  /// circuit is open there.
+  void _drawGaps(Canvas c, int i, double s) {
+    final cell = cells[i];
+    if (cell.fill > 0) return;
+    for (final d in _sides(cell.mask)) {
+      final end =
+          cell.part == Part.battery ? (d == cell.plus ? 1 : -1) : cell.live;
+      if (end == 0 || _joined(i, d, false) >= 0) continue;
+      final at = _way[d] * (s * .47);
+      final beat = .5 + .5 * math.sin(clock * 5);
+      final colour = end > 0 ? _plusRed : _minusBlue;
+      c.drawCircle(at, s * (.1 + .05 * beat),
+          _p(colour.withAlpha((110 - 60 * beat).round())));
+      c.drawCircle(at, s * .075, _p(Colors.white));
+      c.drawCircle(at, s * .075, _s(colour, 3));
+    }
+  }
+
   void _drawBattery(Canvas c, Cell cell, double s) {
     c.save();
-    // Lying on its side, with the tip towards the cable.
-    c.rotate((_sides(cell.base).single - 1) * math.pi / 2);
-    final tip = Rect.fromLTRB(s * .27, -s * .07, s * .34, s * .07);
+    // Lying on its side, with the tip, the +, towards where it pushes.
+    c.rotate((cell.plus - 1) * math.pi / 2);
+    final tip = Rect.fromLTRB(s * .27, -s * .08, s * .33, s * .08);
     final body = RRect.fromRectAndRadius(
-        Rect.fromLTRB(-s * .36, -s * .2, s * .27, s * .2),
+        Rect.fromLTRB(-s * .33, -s * .21, s * .27, s * .21),
         Radius.circular(s * .05));
     c.drawRect(tip, _p(const Color(0xFFD8D3C5)));
     c.drawRect(tip, _s(Vint.ink, 2.5));
-    c.drawRRect(body, _p(const Color(0xFF4F9E57)));
+    // The - in blue and the + in red, like the cables joined to them.
+    c.drawRRect(body, _p(const Color(0xFF2F6FB5)));
     c.save();
     c.clipRRect(body);
-    c.drawRect(Rect.fromLTRB(s * .06, -s * .2, s * .27, s * .2),
-        _p(const Color(0xFFF0A52A)));
-    c.drawRect(Rect.fromLTRB(-s * .36, -s * .15, s * .27, -s * .08),
-        _p(const Color(0x55FFFFFF)));
+    c.drawRect(
+        Rect.fromLTRB(-s * .03, -s * .21, s * .27, s * .21), _p(_plusRed));
+    c.drawRect(Rect.fromLTRB(-s * .33, -s * .17, s * .27, -s * .11),
+        _p(const Color(0x44FFFFFF)));
     c.restore();
     c.drawRRect(body, _s(Vint.ink, 2.5));
-    c.drawPath(
-        Path()
-          ..moveTo(-s * .11, -s * .13)
-          ..lineTo(-s * .23, s * .02)
-          ..lineTo(-s * .155, s * .02)
-          ..lineTo(-s * .19, s * .13)
-          ..lineTo(-s * .07, -s * .03)
-          ..lineTo(-s * .145, -s * .03)
-          ..close(),
-        _p(const Color(0xFFFFF3C4)));
     c.restore();
+    // The signs, always the right way up.
+    final sign = _s(Colors.white, s * .045), way = _way[cell.plus];
+    final plus = way * (s * .12), minus = way * (-s * .18);
+    final across = Offset(s * .075, 0), up = Offset(0, s * .075);
+    c.drawLine(plus - across, plus + across, sign);
+    c.drawLine(plus - up, plus + up, sign);
+    c.drawLine(minus - across, minus + across, sign);
   }
 
-  void _drawBulb(Canvas c, Cell cell, double s) {
+  void _drawBulb(Canvas c, Cell cell, double side) {
+    // A little smaller than its square, to see the cable come and go.
+    final s = side * .86;
     final lit = cell.lit;
     // When the board is done they run through the colours.
     final n = cell.colour + (_end > 0 ? ((_look - _end) * 4).floor() : 0);
@@ -732,7 +919,7 @@ class WiresMini extends MiniGame {
     for (final k in const [-1.0, 1.0]) {
       final a = Offset(k * s * .5, 0), b = Offset(k * s * .22, 0);
       c.drawLine(a, b, _s(Vint.ink, s * .155, StrokeCap.butt));
-      c.drawLine(a, b, _s(_cold, s * .11, StrokeCap.butt));
+      c.drawLine(a, b, _s(_copper(cell), s * .11, StrokeCap.butt));
     }
     c.restore();
   }
@@ -794,9 +981,10 @@ class WiresMini extends MiniGame {
         all,
         Paint()
           ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF1B2440), Color(0xFF37466B)]).createShader(all));
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF1B2440), Color(0xFF37466B)])
+              .createShader(all));
     // A string of lights along the top: one more goes on with each board.
     final n = math.max(6, (w / 70).floor());
     Offset hang(double f) =>
@@ -836,9 +1024,9 @@ class WiresMini extends MiniGame {
     } else if (cell.part == Part.toggle) {
       _drawToggle(c, cell, s);
     } else {
-      final stub = _run(-1, _sides(cell.mask).single, s);
-      c.drawPath(stub, _s(Vint.ink, s * .155, StrokeCap.butt));
-      c.drawPath(stub, _s(_cold, s * .11, StrokeCap.butt));
+      final cable = _cable(cell.mask, s).single;
+      c.drawPath(cable, _s(Vint.ink, s * .155, StrokeCap.butt));
+      c.drawPath(cable, _s(_copper(cell), s * .11, StrokeCap.butt));
     }
     c.restore();
     c.drawRRect(tile,
@@ -862,6 +1050,7 @@ class WiresMini extends MiniGame {
 
     each((i) => _drawTile(c, i, s));
     each((i) => _drawCurrent(c, i, s));
+    if (_end <= 0) each((i) => _drawGaps(c, i, s));
     each((i) {
       if (cells[i].part == Part.battery) _drawBattery(c, cells[i], s);
       if (cells[i].part == Part.toggle) _drawLever(c, cells[i], s);
@@ -873,14 +1062,16 @@ class WiresMini extends MiniGame {
 
     // One line at the bottom: what to do, or what is in the way.
     final (text, colour) = demo
-        ? ('wiresdemo', Vint.mustard)
+        ? (cells.any((c) => c.lit) ? 'wiresclosed' : 'wiresdemo', Vint.mustard)
         : _end > 0
-            ? ('wiresdone', const Color(0xFF3FAE5A))
-            : switch (_blocked) {
-                Stuff.wood => ('wireswood', const Color(0xFFF0B7A6)),
-                Stuff.plastic => ('wiresplastic', const Color(0xFFF0B7A6)),
-                _ => (plan.hint, Vint.paperLight),
-              };
+            ? (level < 3 ? 'wiresclosed' : 'wiresdone', const Color(0xFF3FAE5A))
+            : _short
+                ? ('wiresshort', const Color(0xFFF0B7A6))
+                : switch (_blocked) {
+                    Stuff.wood => ('wireswood', const Color(0xFFF0B7A6)),
+                    Stuff.plastic => ('wiresplastic', const Color(0xFFF0B7A6)),
+                    _ => (plan.hint, Vint.paperLight),
+                  };
     final strip = Rect.fromCenter(
         center: Offset(w / 2, 426), width: math.min(w - 24, 640), height: 34);
     card(c, strip, colour, radius: 17, edge: 2, drop: 3);
