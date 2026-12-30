@@ -230,7 +230,7 @@ class WiresMini extends MiniGame {
   int cols = 0, rows = 0;
   List<Cell> cells = [];
 
-  /// The example at the start plays itself; a click goes past it.
+  /// The example at the start plays itself, and everyone sees it whole.
   bool demo = true;
   double _demoTime = 0;
   int _demoClicks = 0;
@@ -637,9 +637,7 @@ class WiresMini extends MiniGame {
   }
 
   @override
-  void key(String k) {
-    if (demo) _begin();
-  }
+  void key(String k) {}
 
   double get _side =>
       math.min(104, math.min(346 / rows, (_w - 30) / cols)).toDouble();
@@ -658,10 +656,7 @@ class WiresMini extends MiniGame {
 
   @override
   void pointer(String kind, Offset at) {
-    if (demo) {
-      if (kind == 'down') _begin();
-      return;
-    }
+    if (demo) return; // the example cannot be skipped
     _hover = _at(at);
     if (kind != 'down' || _hover < 0) return;
     // While the lights are being looked at, only their colours change.
