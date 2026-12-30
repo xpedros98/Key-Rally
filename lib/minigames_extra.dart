@@ -846,13 +846,9 @@ class MazeMini extends StyledMini {
   double get progress => route.length < 2 ? 0 : best / (route.length - 1);
 
   /// The others who are in this same maze, and how far along its way each
-  /// is drawn.
+  /// is drawn: where they really are.
   final ghosts = Ghosts();
   final _along = <String, double>{};
-
-  /// The furthest in front of this player that they are drawn, as a part
-  /// of the way.
-  static const _lead = .25;
 
   void _new() {
     final size = math.min(4, done ~/ (big ? 1 : 2));
@@ -932,7 +928,7 @@ class MazeMini extends StyledMini {
     _along.removeWhere((id, _) => ghosts.of(id) == null);
     for (final g in ghosts.all) {
       if (g.leaving) continue; // it fades away where it was
-      final to = math.min(((g.who.show ?? 0) % 100) / 99, progress + _lead);
+      final to = ((g.who.show ?? 0) % 100) / 99;
       final was = _along[g.who.id];
       // Never back: it waits.
       _along[g.who.id] = was == null
