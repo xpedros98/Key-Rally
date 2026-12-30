@@ -70,7 +70,14 @@ Paint _s(Color c, double w) => Paint()
 
 /// Something left behind. [kind]: 0 a crack in glass, 1 scorch, 2 splat,
 /// 3 a glitch, 4 frost, 6 a hole.
-typedef _Mark = ({int kind, Offset at, double size, int seed, Color colour});
+typedef _Mark = ({
+  int kind,
+  Offset at,
+  double size,
+  int seed,
+  Color colour,
+  double born
+});
 
 /// Something on the desk or on the wall that can be knocked about.
 class _Thing {
@@ -83,6 +90,24 @@ class _Thing {
   double turn = 0, spin = 0;
   int harm = 0;
   bool loose = false, mending = false;
+
+  /// How far it has burnt (at 1 there is nothing left but ash), how much
+  /// ash lies under it and where, and how frozen it is.
+  double burn = 0, ash = 0, ashX = 0, ice = 0;
+  bool lit = false; // burning by itself
+  bool get gone => burn >= 1;
+
+  /// How fast it burns, and how far: paper goes in no time, the metal of
+  /// the lamp and the china of the mug only go black.
+  double get burns => switch (id) {
+        'books' => .36,
+        'plant' => .28,
+        'frame' => .22,
+        'clock' => .13,
+        'lamp' => .12,
+        _ => .1,
+      };
+  double get most => id == 'lamp' || id == 'mug' ? .3 : 1;
 
   Offset get at => home + off;
   Rect get box =>
@@ -105,6 +130,12 @@ class SmashMini extends MiniGame {
   final _drops = <({Offset to, double born})>[];
   final _rings = <({Offset at, double born})>[];
   final _drips = <({Offset at, double born, double len})>[];
+
+  /// Flakes of ash on their way down.
+  final _ash = <({Offset at, double born, double sway, double size})>[];
+
+  /// The shape of each patch of frost, by its seed, a unit across.
+  final _frost = <int, ({Path patch, Path fern})>{};
 
   /// What the laser has burnt: lines, each point with when it was made.
   final _cuts = <List<({Offset p, double t})>>[];
@@ -154,8 +185,8 @@ class SmashMini extends MiniGame {
     _things.clear();
     final s = _sheet;
     Offset onDesk(double x, double tall) => Offset(x, _desk + 6 - tall / 2);
-    _things.add(_Thing('clock', Offset(math.max(44, s.left / 2 - 30), 70),
-        const Size(64, 64),
+    _things.add(_Thing(
+        'clock', Offset(math.max(44, s.left / 2 - 30), 70), const Size(64, 64),
         wall: true));
     _things.add(_Thing(
         'frame',
@@ -194,13 +225,13 @@ class SmashMini extends MiniGame {
       at: at,
       size: size,
       seed: rnd.nextInt(1 << 20),
-      colour: colour
+      colour: colour,
+      born: clock
     ));
     if (_marks.length > _most) _marks.removeAt(0);
   }
 
-  void _burst(Offset at, int n, Color colour, double power,
-      [double size = 4]) {
+  void _burst(Offset at, int n, Color colour, double power, [double size = 4]) {
     for (var i = 0; i < n; i++) {
       final a = rnd.nextDouble() * math.pi * 2;
       final v = power * (.4 + rnd.nextDouble());
@@ -217,7 +248,7 @@ class SmashMini extends MiniGame {
 
   _Thing? _thingAt(Offset at) {
     for (final t in _things.reversed) {
-      if (t.box.inflate(4).contains(at)) return t;
+      if (!t.gone && t.box.inflate(4).contains(at)) return t;
     }
     return null;
   }
@@ -227,11 +258,19 @@ class SmashMini extends MiniGame {
       _things.any((t) =>
           (t.id == 'clock' || t.id == 'frame') &&
           !t.loose &&
+          !t.gone &&
           t.off == Offset.zero &&
           t.box.contains(at));
 
   /// A blow to [t]: it is the worse for it, and off it goes.
   void _knock(_Thing t, Offset push, [int harm = 1]) {
+    if (t.ice >= .5) {
+      // Frozen through: the ice goes to splinters, and it with them.
+      harm++;
+      _burst(t.at, 18, const Color(0xFFD6F1FF), 280, 6);
+      _burst(t.at, 8, Colors.white, 200, 3);
+    }
+    t.ice = 0;
     t.harm = math.min(3, t.harm + harm);
     t.loose = true;
     t.mending = false;
@@ -257,8 +296,7 @@ class SmashMini extends MiniGame {
   void _blow(Offset at, double size) {
     if (_keys.inflate(4).contains(at)) {
       for (var i = 0; i < 54; i++) {
-        if ((_keyAt(i).center - at).distance < size * .45 &&
-            _keysGone.add(i)) {
+        if ((_keyAt(i).center - at).distance < size * .45 && _keysGone.add(i)) {
           _burst(_keyAt(i).center, 1, const Color(0xFF8E99A3), 260, 7);
         }
       }
@@ -371,10 +409,10 @@ class SmashMini extends MiniGame {
         }
         for (final t in _things) {
           final d = t.at - at;
-          if (d.distance > 260) continue;
+          if (t.gone || d.distance > 260) continue;
           final away = d.distance < 1 ? const Offset(0, -1) : d / d.distance;
-          _knock(t,
-              away * 520 * (1 - d.distance / 300) + const Offset(0, -220), 2);
+          _knock(t, away * 520 * (1 - d.distance / 300) + const Offset(0, -220),
+              2);
         }
         _burst(at, 26, const Color(0xFFFF8F3F), 340);
         _burst(at, 14, const Color(0xFF3A3A44), 260, 6);
@@ -396,7 +434,15 @@ class SmashMini extends MiniGame {
         _reward(1.5);
       case 8: // ice: frost creeping over everything
         if (!first && (at - _last).distance < 26) return;
-        _mark(4, at, 30 + rnd.nextDouble() * 22);
+        _mark(4, at, 32 + rnd.nextDouble() * 24);
+        _burst(at, 3, const Color(0xFFE8F7FF), 90, 2.5);
+        _smoke.add((at: at, born: clock, steam: true));
+        _flames.removeWhere((f) => (f.at - at).distance < 44);
+        if (thing != null) {
+          thing
+            ..lit = false
+            ..ice = math.min(1, thing.ice + .3);
+        }
         _reward(1);
       case 9: // the spanner: mends whatever is near, good as new
         final before = _marks.length + _flames.length + _cuts.length;
@@ -405,10 +451,21 @@ class SmashMini extends MiniGame {
         _cuts.removeWhere((l) => l.any((q) => (q.p - at).distance < 40));
         var mended = before != _marks.length + _flames.length + _cuts.length;
         for (final t in _things) {
-          if ((t.at - at).distance < 90 &&
-              (t.harm > 0 || t.off != Offset.zero)) {
+          final near = (t.at - at).distance < 90 ||
+              (t.ash > 0 && (Offset(t.ashX, _desk) - at).distance < 70);
+          if (near &&
+              (t.harm > 0 ||
+                  t.burn > 0 ||
+                  t.ash > 0 ||
+                  t.ice > 0 ||
+                  t.off != Offset.zero)) {
+            _flames.removeWhere((f) => t.box.inflate(16).contains(f.at));
             t
               ..harm = 0
+              ..burn = 0
+              ..ash = 0
+              ..ice = 0
+              ..lit = false
               ..loose = false
               ..mending = true;
             mended = true;
@@ -476,6 +533,12 @@ class SmashMini extends MiniGame {
         _smoke.add((at: f.at, born: clock, steam: true));
       }
       if (before != _marks.length || fires.isNotEmpty) _reward(.5);
+      for (final t in _things) {
+        if (t.box.inflate(8).contains(d.to)) t.lit = false;
+        if ((Offset(t.ashX, _desk + 8) - d.to).distance < 40) {
+          t.ash = t.ash < .1 ? 0 : t.ash * .85;
+        }
+      }
       _burst(d.to, 2, const Color(0xFFBFE6FF), 130, 2.5);
       if (rnd.nextInt(3) == 0) _rings.add((at: d.to, born: clock));
       if (rnd.nextInt(5) == 0 && d.to.dy < _desk) {
@@ -490,7 +553,18 @@ class SmashMini extends MiniGame {
       _puff = .12;
       final f = _flames[rnd.nextInt(_flames.length)];
       _smoke.add((at: f.at - const Offset(0, 24), born: clock, steam: false));
+      // Frost by a fire melts, and runs down.
+      final thaw = _marks
+          .where((m) =>
+              m.kind == 4 && _flames.any((f) => (f.at - m.at).distance < 40))
+          .firstOrNull;
+      if (thaw != null) {
+        _marks.remove(thaw);
+        _smoke.add((at: thaw.at, born: clock, steam: true));
+        _drips.add((at: thaw.at, born: clock, len: 40 + rnd.nextDouble() * 60));
+      }
     }
+    _burnThings(dt);
     _smoke.removeWhere((s) => clock - s.born > 1.8);
     if (_smoke.length > 60) _smoke.removeRange(0, _smoke.length - 60);
     _flames.removeWhere((f) => clock - f.born > f.life);
@@ -509,7 +583,7 @@ class SmashMini extends MiniGame {
         }
         continue;
       }
-      if (!t.loose) continue;
+      if (!t.loose || t.gone) continue;
       t.v += Offset(0, 1100 * dt);
       t.off += t.v * dt;
       t.turn += t.spin * dt;
@@ -537,6 +611,288 @@ class SmashMini extends MiniGame {
           ..off = Offset(x - t.home.dx, t.off.dy)
           ..v = Offset(-t.v.dx * .5, t.v.dy);
       }
+    }
+  }
+
+  /// Fire eats what it touches, each thing at its own pace, and what it
+  /// eats comes down as ash.
+  void _burnThings(double dt) {
+    for (final t in _things) {
+      if (t.gone || t.mending) continue;
+      final touched = _flames.any((f) => t.box.inflate(10).contains(f.at));
+      if (!touched && !t.lit) continue;
+      if (t.ice > 0) {
+        // The ice has to go first.
+        t.ice = math.max(0, t.ice - dt * .8);
+        continue;
+      }
+      if (t.most == 1) t.lit = true;
+      t.burn = math.min(t.most, t.burn + dt * t.burns);
+      if (t.id == 'lamp' && t.burn > .15) t.harm = math.max(t.harm, 2);
+      if (t.lit && _flames.length < 60 && rnd.nextDouble() < dt * 8) {
+        final top = _eaten(t);
+        _flames.add((
+          at: t.at +
+              Offset((rnd.nextDouble() - .5) * t.size.width * .8,
+                  top + rnd.nextDouble() * 14),
+          born: clock,
+          life: .5 + rnd.nextDouble() * .4
+        ));
+      }
+      if (t.most == 1 && t.burn > .2) {
+        if (t.ash == 0) t.ashX = t.at.dx;
+        t.ash = math.max(t.ash, (t.burn - .2) / .8);
+        if (rnd.nextDouble() < dt * 22) {
+          _ash.add((
+            at: t.at +
+                Offset((rnd.nextDouble() - .5) * t.size.width * .8, _eaten(t)),
+            born: clock,
+            sway: rnd.nextDouble() * 6,
+            size: 1.5 + rnd.nextDouble() * 2.5
+          ));
+        }
+      }
+      if (t.gone) {
+        t
+          ..lit = false
+          ..loose = false
+          ..harm = 3;
+        for (var i = 0; i < 16; i++) {
+          _ash.add((
+            at: t.at +
+                Offset((rnd.nextDouble() - .5) * t.size.width,
+                    (rnd.nextDouble() - .2) * t.size.height * .6),
+            born: clock,
+            sway: rnd.nextDouble() * 6,
+            size: 2 + rnd.nextDouble() * 3
+          ));
+        }
+        _smoke.add((at: t.at, born: clock, steam: false));
+        _reward(4);
+      }
+    }
+    _ash.removeWhere((a) => _flake(a.at, a.born, a.sway).dy > _desk + 12);
+    if (_ash.length > 160) _ash.removeRange(0, _ash.length - 160);
+  }
+
+  /// Down to where the fire has eaten [t], from its middle.
+  double _eaten(_Thing t) =>
+      -t.size.height / 2 +
+      ((t.burn - .3) / .7).clamp(0.0, 1.0) * (t.size.height + 8);
+
+  Offset _flake(Offset from, double born, double sway) {
+    final age = clock - born;
+    return from +
+        Offset(math.sin(age * 4 + sway) * 9, 20 * age + 55 * age * age);
+  }
+
+  /// What the fire and the ice have done to [t], over its picture: only
+  /// where there is something of it, as it is painted on its own layer.
+  void _paintBurnt(Canvas c, _Thing t) {
+    final w = t.size.width, h = t.size.height;
+    final all =
+        Rect.fromCenter(center: Offset.zero, width: w + 24, height: h + 24);
+    if (t.burn > 0) {
+      c.drawRect(
+          all,
+          Paint()
+            ..blendMode = BlendMode.srcATop
+            ..color = const Color(0xFF14100C)
+                .withAlpha((math.min(.9, t.burn * 2.6) * 255).round()));
+    }
+    if (t.burn > .3) {
+      // The edge of what is left: ragged, and glowing while it burns.
+      final r = math.Random(t.id.hashCode);
+      final y = _eaten(t);
+      final edge = <Offset>[
+        for (var i = 0; i <= 14; i++)
+          Offset(all.left + all.width * i / 14, y + r.nextDouble() * 14 - 7)
+      ];
+      final line = Path()..addPolygon(edge, false);
+      if (t.lit) {
+        final glow = (190 + 60 * math.sin(clock * 9)).round();
+        c.drawPath(
+            line,
+            _s(const Color(0xFFE0483A).withAlpha(glow), 13)
+              ..blendMode = BlendMode.srcATop);
+        c.drawPath(
+            line,
+            _s(const Color(0xFFFFC24A).withAlpha(glow), 6)
+              ..blendMode = BlendMode.srcATop);
+      }
+      c.drawPath(
+          Path()
+            ..addPolygon([
+              ...edge,
+              Offset(all.right, all.top - 80),
+              Offset(all.left, all.top - 80)
+            ], true),
+          Paint()..blendMode = BlendMode.clear);
+    }
+    if (t.ice > 0) {
+      // Under ice: blue, lit from the top corner, with the light on it.
+      c.drawRect(
+          all,
+          Paint()
+            ..blendMode = BlendMode.srcATop
+            ..shader = LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  const Color(0xFFF2FBFF).withAlpha((210 * t.ice).round()),
+                  const Color(0xFF8FD3F4).withAlpha((170 * t.ice).round()),
+                  const Color(0xFF3F8FC4).withAlpha((190 * t.ice).round()),
+                ]).createShader(all));
+      for (final (x, wide) in const [(-.2, 7.0), (.02, 3.0)]) {
+        c.drawLine(
+            Offset(w * (x + .3), -h / 2),
+            Offset(w * (x - .3), h / 2),
+            _s(Colors.white.withAlpha((150 * t.ice).round()), wide)
+              ..blendMode = BlendMode.srcATop);
+      }
+    }
+  }
+
+  /// The heap of ash under what has burnt.
+  void _paintAsh(Canvas c, _Thing t) {
+    final wide = t.size.width * (.35 + .45 * t.ash), tall = 4 + 13 * t.ash;
+    final foot = Offset(t.ashX, _desk + 13);
+    final r = math.Random(t.id.hashCode);
+    c.drawOval(Rect.fromCenter(center: foot, width: wide * 2.1 * .6, height: 9),
+        _p(const Color(0x55000000)));
+    final heap = Path()..moveTo(foot.dx - wide * .6, foot.dy + 2);
+    for (var i = 1; i < 10; i++) {
+      final f = i / 10;
+      heap.lineTo(
+          foot.dx - wide * .6 + wide * 1.2 * f,
+          foot.dy -
+              math.sin(f * math.pi) * tall * (.75 + r.nextDouble() * .35));
+    }
+    heap
+      ..lineTo(foot.dx + wide * .6, foot.dy + 2)
+      ..close();
+    c.drawPath(
+        heap,
+        Paint()
+          ..shader = const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFB9B4AE), Color(0xFF5E5A56)])
+              .createShader(heap.getBounds()));
+    for (var i = 0; i < 22; i++) {
+      final f = r.nextDouble() * 2 - 1;
+      final at = foot +
+          Offset(f * wide * .55, -r.nextDouble() * tall * .8 * (1 - f * f));
+      final ember = t.lit && i < 6;
+      c.drawCircle(
+          at,
+          1 + r.nextDouble() * 1.4,
+          _p(ember
+              ? const Color(0xFFFF8F3F)
+                  .withAlpha((150 + 100 * math.sin(clock * 6 + i)).round())
+              : i.isEven
+                  ? const Color(0xFF2E2B29)
+                  : const Color(0xFFDAD6D0)));
+    }
+  }
+
+  /// The shape of a patch of frost: a ragged pane, and six arms of ice
+  /// with twigs that have twigs of their own.
+  ({Path patch, Path fern}) _frostOf(int seed) {
+    if (_frost.length > _most * 2) _frost.clear();
+    return _frost.putIfAbsent(seed, () {
+      final r = math.Random(seed);
+      Offset to(double a, double d) => Offset(math.cos(a), math.sin(a)) * d;
+      final patch = Path()
+        ..addPolygon([
+          for (var i = 0; i < 20; i++)
+            to(i * math.pi / 10,
+                (i.isEven ? .92 : .7) + r.nextDouble() * .16 - .08)
+        ], true);
+      final fern = Path();
+      void line(Offset a, Offset b) => fern
+        ..moveTo(a.dx, a.dy)
+        ..lineTo(b.dx, b.dy);
+      final turn = r.nextDouble() * math.pi;
+      for (var i = 0; i < 6; i++) {
+        final a = turn + i * math.pi / 3 + r.nextDouble() * .2 - .1;
+        final long = .8 + r.nextDouble() * .3;
+        line(Offset.zero, to(a, long));
+        for (var k = 1; k <= 4; k++) {
+          final root = to(a, long * (.12 + k * .19));
+          final len = long * (.36 - k * .06) * (.8 + r.nextDouble() * .4);
+          for (final side in const [-1.0, 1.0]) {
+            final b = a + side * math.pi / 3;
+            line(root, root + to(b, len));
+            if (k < 3) {
+              final mid = root + to(b, len * .55);
+              line(mid, mid + to(a, len * .35));
+            }
+          }
+        }
+      }
+      return (patch: patch, fern: fern);
+    });
+  }
+
+  void _paintFrost(Canvas c, _Mark m, math.Random r) {
+    final age = clock - m.born;
+    // It creeps outwards, fast and then slower.
+    final grown = 1 - math.pow(1 - (age / .8).clamp(0.0, 1.0), 3).toDouble();
+    final k = m.size * math.max(.05, grown);
+    final shape = _frostOf(m.seed);
+    // Icicles, hanging from under it and growing.
+    final drop = (age / 4).clamp(0.0, 1.0);
+    for (var i = 0; i < 3; i++) {
+      final x = (r.nextDouble() - .5) * m.size * 1.1;
+      final len = m.size * (.35 + r.nextDouble() * .6) * drop;
+      final wide = 2.5 + r.nextDouble() * 2.5;
+      if (len < 3) continue;
+      final top = m.at + Offset(x, m.size * .45);
+      final spike = Path()
+        ..moveTo(top.dx - wide, top.dy)
+        ..quadraticBezierTo(
+            top.dx - wide * .5, top.dy + len * .5, top.dx, top.dy + len)
+        ..quadraticBezierTo(
+            top.dx + wide * .7, top.dy + len * .4, top.dx + wide, top.dy)
+        ..close();
+      c.drawPath(spike, _p(const Color(0xCC9ED8F2)));
+      c.drawPath(spike, _s(const Color(0x885AA6CF), .8));
+      c.drawLine(top + Offset(-wide * .3, 1), top + Offset(-.4, len * .7),
+          _s(const Color(0xEEFFFFFF), 1.2));
+    }
+    c.save();
+    c.translate(m.at.dx, m.at.dy);
+    c.scale(k);
+    c.drawPath(
+        shape.patch,
+        Paint()
+          ..shader = const RadialGradient(colors: [
+            Color(0xB3F4FCFF),
+            Color(0x80C4E9FA),
+            Color(0x4D9AD6F2)
+          ], stops: [
+            0,
+            .6,
+            1
+          ]).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)));
+    c.drawPath(shape.patch, _s(const Color(0x99FFFFFF), 1.2 / k));
+    // The crystals, in relief: a blue shadow, and white on top.
+    c.save();
+    c.translate(1.2 / k, 1.4 / k);
+    c.drawPath(shape.fern, _s(const Color(0x885AA6CF), 1.8 / k));
+    c.restore();
+    c.drawPath(shape.fern, _s(const Color(0xF2FFFFFF), 1.3 / k));
+    c.restore();
+    // Glints that come and go.
+    for (var i = 0; i < 3; i++) {
+      final a = r.nextDouble() * math.pi * 2, d = r.nextDouble() * k * .8;
+      final on = math.sin(clock * 2.2 + r.nextDouble() * 20);
+      if (on < .5) continue;
+      final at = m.at + Offset(math.cos(a), math.sin(a)) * d;
+      final l = 6 * (on - .5) * 2;
+      c.drawLine(at - Offset(l, 0), at + Offset(l, 0), _s(Colors.white, 1.3));
+      c.drawLine(at - Offset(0, l), at + Offset(0, l), _s(Colors.white, 1.3));
     }
   }
 
@@ -599,8 +955,8 @@ class SmashMini extends MiniGame {
       case 7:
         for (var i = 0; i < 4; i++) {
           c.drawRect(
-              Rect.fromLTWH(o.dx - 13 + (i.isEven ? 0 : 6), o.dy - 12 + i * 6,
-                  20, 4),
+              Rect.fromLTWH(
+                  o.dx - 13 + (i.isEven ? 0 : 6), o.dy - 12 + i * 6, 20, 4),
               _p(_paints[i + 1]));
         }
       case 8:
@@ -630,8 +986,8 @@ class SmashMini extends MiniGame {
             ..moveTo(foot.dx - wd, foot.dy)
             ..quadraticBezierTo(
                 foot.dx - wd, foot.dy - h * .6, foot.dx + lick, foot.dy - h)
-            ..quadraticBezierTo(foot.dx + wd, foot.dy - h * .6, foot.dx + wd,
-                foot.dy)
+            ..quadraticBezierTo(
+                foot.dx + wd, foot.dy - h * .6, foot.dx + wd, foot.dy)
             ..close(),
           _p(colour));
     }
@@ -645,6 +1001,12 @@ class SmashMini extends MiniGame {
     c.save();
     c.translate(t.at.dx, t.at.dy);
     c.rotate(t.turn);
+    final layer = t.burn > 0 || t.ice > 0;
+    if (layer) {
+      c.saveLayer(
+          Rect.fromCenter(center: Offset.zero, width: w + 200, height: h + 80),
+          Paint());
+    }
     switch (t.id) {
       case 'clock':
         c.drawCircle(const Offset(2, 3), w / 2, _p(const Color(0x44000000)));
@@ -669,8 +1031,8 @@ class SmashMini extends MiniGame {
             hand((time * 2).floor() * math.pi / 30, w * .34),
             _s(const Color(0xFFD12F2F), 1.2));
         c.drawCircle(Offset.zero, 3, _p(const Color(0xFF23262B)));
-        c.drawArc(Rect.fromCircle(center: Offset.zero, radius: w / 2 - 8),
-            -2.2, 1, false, _s(const Color(0x55FFFFFF), 4));
+        c.drawArc(Rect.fromCircle(center: Offset.zero, radius: w / 2 - 8), -2.2,
+            1, false, _s(const Color(0x55FFFFFF), 4));
       case 'frame':
         final r = Rect.fromCenter(center: Offset.zero, width: w, height: h);
         c.drawRect(r.shift(const Offset(2, 4)), _p(const Color(0x44000000)));
@@ -690,8 +1052,10 @@ class SmashMini extends MiniGame {
               ..lineTo(inside.right, inside.bottom)
               ..close(),
             _p(const Color(0xFF5E8F6A)));
-        c.drawLine(inside.topLeft + const Offset(6, 20),
-            inside.topLeft + const Offset(26, 4), _s(const Color(0x66FFFFFF), 5));
+        c.drawLine(
+            inside.topLeft + const Offset(6, 20),
+            inside.topLeft + const Offset(26, 4),
+            _s(const Color(0x66FFFFFF), 5));
         c.restore();
         c.drawRect(r, _s(const Color(0xFF4A3018), 2));
       case 'lamp':
@@ -822,13 +1186,10 @@ class SmashMini extends MiniGame {
                 tip.dx * .5 - 12, tip.dy * .5 + 8, tip.dx, tip.dy)
             ..quadraticBezierTo(
                 tip.dx * .5 + 12, tip.dy * .5 + 8, 0, h / 2 - 38);
-          c.drawPath(
-              leaf,
-              _p(i.isEven
-                  ? const Color(0xFF3F8F4A)
-                  : const Color(0xFF5FB36A)));
-          c.drawLine(Offset(0, h / 2 - 38), tip,
-              _s(const Color(0x66245A2C), 1.4));
+          c.drawPath(leaf,
+              _p(i.isEven ? const Color(0xFF3F8F4A) : const Color(0xFF5FB36A)));
+          c.drawLine(
+              Offset(0, h / 2 - 38), tip, _s(const Color(0x66245A2C), 1.4));
         }
         c.drawPath(pot, _p(const Color(0xFFC7663A)));
         c.drawRect(Rect.fromLTWH(-w * .38, h / 2 - 42, w * .76, 9),
@@ -868,6 +1229,10 @@ class SmashMini extends MiniGame {
             _s(const Color(0xCC14181C), 1.5));
       }
     }
+    if (layer) {
+      _paintBurnt(c, t);
+      c.restore();
+    }
     c.restore();
   }
 
@@ -881,17 +1246,19 @@ class SmashMini extends MiniGame {
         wall,
         Paint()
           ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF7F97A4), Color(0xFF5E7785)]).createShader(wall));
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF7F97A4), Color(0xFF5E7785)])
+              .createShader(wall));
     final top = Rect.fromLTWH(0, _desk, w, h - _desk);
     c.drawRect(
         top,
         Paint()
           ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFB07E52), Color(0xFF8A5E3A)]).createShader(top));
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFB07E52), Color(0xFF8A5E3A)])
+              .createShader(top));
     for (var i = 0; i < 7; i++) {
       // The grain of the wood.
       final y = _desk + 14 + i * 22.0;
@@ -904,7 +1271,7 @@ class SmashMini extends MiniGame {
       c.translate(math.sin(clock * 60) * 6 * _shake * 3,
           math.cos(clock * 47) * 4 * _shake * 3);
     }
-    for (final t in _things.where((t) => t.wall)) {
+    for (final t in _things.where((t) => t.wall && !t.gone)) {
       _paintThing(c, t);
     }
     // The computer: a stand, a frame round the screen, a keyboard.
@@ -930,9 +1297,10 @@ class SmashMini extends MiniGame {
         RRect.fromRectAndRadius(frame, const Radius.circular(12)),
         Paint()
           ..shader = const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF4A5560), Color(0xFF1E2126)]).createShader(frame));
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF4A5560), Color(0xFF1E2126)])
+              .createShader(frame));
     c.drawCircle(Offset(frame.right - 16, frame.bottom - 6), 2.5,
         _p(_screen >= 8 ? const Color(0xFFE0483A) : const Color(0xFF7BE08A)));
     c.save();
@@ -978,8 +1346,11 @@ class SmashMini extends MiniGame {
             _p(const Color(0xFF9AA5AF)));
       }
     }
-    for (final t in _things.where((t) => !t.wall)) {
+    for (final t in _things.where((t) => !t.wall && !t.gone)) {
       _paintThing(c, t);
+    }
+    for (final t in _things.where((t) => t.ash > 0)) {
+      _paintAsh(c, t);
     }
 
     // What has been done to it all.
@@ -1018,8 +1389,7 @@ class SmashMini extends MiniGame {
             Paint()
               ..blendMode = BlendMode.plus
               ..strokeCap = StrokeCap.round
-              ..color =
-                  const Color(0xFFFFE9B0).withAlpha((255 * f * f).round())
+              ..color = const Color(0xFFFFE9B0).withAlpha((255 * f * f).round())
               ..strokeWidth = 2.5);
       }
     }
@@ -1030,8 +1400,8 @@ class SmashMini extends MiniGame {
       final a = (170 * (1 - age / 3)).round().clamp(0, 255);
       c.drawLine(d.at, d.at + Offset(0, run),
           _s(const Color(0xFFBFE6FF).withAlpha(a ~/ 2), 3));
-      c.drawCircle(d.at + Offset(0, run), 3.5,
-          _p(const Color(0xFFDDF3FF).withAlpha(a)));
+      c.drawCircle(
+          d.at + Offset(0, run), 3.5, _p(const Color(0xFFDDF3FF).withAlpha(a)));
     }
     for (final f in _flames) {
       final age = (clock - f.born) / f.life;
@@ -1045,6 +1415,22 @@ class SmashMini extends MiniGame {
               const Color(0x00FF8F3F)
             ]).createShader(Rect.fromCircle(center: f.at, radius: 46)));
       _flame(c, f.at + const Offset(0, 10), 1.5 * (1 - age * .7), f.at.dx);
+    }
+    for (final a in _ash) {
+      // Flakes that turn as they fall, the new ones still glowing.
+      final age = clock - a.born;
+      final at = _flake(a.at, a.born, a.sway);
+      c.save();
+      c.translate(at.dx, at.dy);
+      c.rotate(age * 3 + a.sway);
+      c.drawRect(
+          Rect.fromCenter(
+              center: Offset.zero,
+              width: a.size * 1.8,
+              height: a.size * (.4 + .6 * math.sin(age * 7 + a.sway).abs())),
+          _p(Color.lerp(const Color(0xFFFF8F3F), const Color(0xFF6E6A66),
+              (age / .5).clamp(0.0, 1.0))!));
+      c.restore();
     }
     for (final s in _smoke) {
       final age = clock - s.born;
@@ -1082,8 +1468,8 @@ class SmashMini extends MiniGame {
           _s(const Color(0xFFE8F7FF).withAlpha((200 * (1 - f)).round()), 2.5));
     }
     if (_down && tool == 4) {
-      c.drawLine(_hose + const Offset(14, 30), _hose,
-          _s(const Color(0xFF2F7D3B), 12));
+      c.drawLine(
+          _hose + const Offset(14, 30), _hose, _s(const Color(0xFF2F7D3B), 12));
       c.drawCircle(_hose, 7, _p(const Color(0xFFE9B949)));
     }
     if (_down && tool == 5 && _at.dy < h - 68) {
@@ -1139,10 +1525,8 @@ class SmashMini extends MiniGame {
       c.restore();
     }
     if (_flash > 0) {
-      c.drawRect(
-          Rect.fromLTWH(-20, -20, w + 40, h + 40),
-          _p(Colors.white
-              .withAlpha((_flash * 4 * 180).round().clamp(0, 255))));
+      c.drawRect(Rect.fromLTWH(-20, -20, w + 40, h + 40),
+          _p(Colors.white.withAlpha((_flash * 4 * 180).round().clamp(0, 255))));
     }
     c.restore();
 
@@ -1189,8 +1573,7 @@ class SmashMini extends MiniGame {
       c.drawLine(_gun, tail, _s(const Color(0xFF23262B), 13));
       c.drawLine(_gun + _hold * 12, tail, _s(const Color(0xFF6B7480), 8));
       c.drawCircle(_gun + _hold * 22, 3.5, _p(const Color(0xFFE0483A)));
-      c.drawCircle(
-          _gun, 4, _p(_down ? Colors.white : const Color(0xFFFF4F6F)));
+      c.drawCircle(_gun, 4, _p(_down ? Colors.white : const Color(0xFFFF4F6F)));
     } else if (_at.dy < h - 68 && _at.dx > 0) {
       c.save();
       c.translate(_at.dx + 12, _at.dy - 12);
@@ -1283,14 +1666,15 @@ class SmashMini extends MiniGame {
         for (var i = 0; i < n; i++) {
           final a = i * math.pi * 2 / n + r.nextDouble() * .5;
           final len = m.size * (.5 + r.nextDouble() * .6);
-          final mid = m.at +
-              Offset(math.cos(a + .25), math.sin(a + .25)) * len * .5;
+          final mid =
+              m.at + Offset(math.cos(a + .25), math.sin(a + .25)) * len * .5;
           final end = m.at + Offset(math.cos(a), math.sin(a)) * len;
           path
             ..moveTo(m.at.dx, m.at.dy)
             ..lineTo(mid.dx, mid.dy)
             ..lineTo(end.dx, end.dy);
-          final twig = mid + Offset(math.cos(a - .9), math.sin(a - .9)) * len * .3;
+          final twig =
+              mid + Offset(math.cos(a - .9), math.sin(a - .9)) * len * .3;
           path
             ..moveTo(mid.dx, mid.dy)
             ..lineTo(twig.dx, twig.dy);
@@ -1341,20 +1725,16 @@ class SmashMini extends MiniGame {
         // A glitch: bars of colour torn sideways.
         for (var i = 0; i < 5; i++) {
           c.drawRect(
-              Rect.fromLTWH(m.at.dx - m.size / 2 + r.nextDouble() * 40 - 20,
-                  m.at.dy - 20 + i * 8, m.size * (.4 + r.nextDouble() * .6),
+              Rect.fromLTWH(
+                  m.at.dx - m.size / 2 + r.nextDouble() * 40 - 20,
+                  m.at.dy - 20 + i * 8,
+                  m.size * (.4 + r.nextDouble() * .6),
                   3 + r.nextDouble() * 5),
               _p((i.isEven ? m.colour : const Color(0xFF101418))
                   .withAlpha(210)));
         }
       case 4:
-        // Frost: a pale patch with a star of ice on it.
-        c.drawCircle(m.at, m.size, _p(const Color(0x88DDF3FF)));
-        for (var i = 0; i < 3; i++) {
-          final a = i * math.pi / 3 + r.nextDouble();
-          final d = Offset(math.cos(a), math.sin(a)) * m.size * .8;
-          c.drawLine(m.at - d, m.at + d, _s(const Color(0xCCFFFFFF), 2.5));
-        }
+        _paintFrost(c, m, r);
       case 6:
         // A hole knocked in something that is not glass: broken edges, the
         // dark inside, and short cracks running from it.
