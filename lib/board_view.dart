@@ -42,7 +42,9 @@ class BoardView extends StatefulWidget {
 }
 
 class _BoardViewState extends State<BoardView> {
-  final camera = BoardCamera();
+  /// Kept while a minigame is on, so the board comes back as it was left.
+  static BoardCamera _kept = BoardCamera();
+  late final BoardCamera camera;
   Size _size = Size.zero;
 
   /// The square under the mouse, and the one that was clicked.
@@ -58,6 +60,14 @@ class _BoardViewState extends State<BoardView> {
   /// No more need for the hint. Kept from one round to the next, though the
   /// board is made anew after each minigame.
   static bool _used = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // A new game starts with the whole board in sight.
+    if (widget.s.round <= 1) _kept = BoardCamera();
+    camera = _kept..pawn = null;
+  }
 
   @override
   void didUpdateWidget(BoardView old) {
