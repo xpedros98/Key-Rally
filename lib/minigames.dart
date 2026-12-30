@@ -209,9 +209,14 @@ abstract class MiniGame {
     pointer(kind, at / _scale);
   }
 
-  /// Shows for a few seconds that this is played on the keyboard. Games
-  /// where the mouse does one small thing call it for a click elsewhere.
-  void mouseHint() => _mouseNote = 1.4;
+  /// Covers the whole game for a second to say that this is played on the
+  /// keyboard. Games where the mouse does one small thing call it for a
+  /// click elsewhere. More clicks meanwhile do not make it last longer.
+  void mouseHint() {
+    if (_mouseNote <= 0) _mouseNote = _mouseLong;
+  }
+
+  static const _mouseLong = 1.0;
 
   /// Whether the mouse does anything in this game. [makeMini] sets it from
   /// [mouseGames]; in the others, whoever keeps clicking is told to use
@@ -237,36 +242,7 @@ abstract class MiniGame {
     c.clipRect(Offset.zero & size);
     c.scale(k);
     draw(c, w);
-    if (_mouseNote > 0) {
-      // A sign across the middle: this game is played on the keyboard.
-      final a = math.min(1.0, _mouseNote / .4);
-      final r = Rect.fromCenter(
-          center: Offset(w / 2, high / 2),
-          width: math.min(w - 30, 620),
-          height: 76);
-      c.saveLayer(r.inflate(12),
-          Paint()..color = Colors.white.withAlpha((255 * a).round()));
-      card(c, r, Vint.red, radius: 20, edge: 4);
-      // A little keyboard beside the words.
-      final k = r.centerLeft + const Offset(46, 0);
-      c.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromCenter(center: k, width: 56, height: 34),
-              const Radius.circular(6)),
-          Paint()..color = Vint.paperLight);
-      for (var i = 0; i < 8; i++) {
-        c.drawRect(
-            Rect.fromLTWH(
-                k.dx - 23 + (i % 4) * 12, k.dy - 11 + (i ~/ 4) * 9, 9, 6),
-            Paint()..color = Vint.ink);
-      }
-      c.drawRect(
-          Rect.fromLTWH(k.dx - 14, k.dy + 8, 28, 5), Paint()..color = Vint.ink);
-      label(c, ctx.t('usekeys'), r.center + const Offset(36, 0), 24,
-          Vint.paperLight,
-          maxWidth: r.width - 110);
-      c.restore();
-    }
+    if (_mouseNote > 0) _keyboardSign(c, w);
     if (_popTime > 0) {
       final f = 1 - _popTime / .8;
       final a = (255 * (1 - f * f)).round();
@@ -281,6 +257,64 @@ abstract class MiniGame {
                     .withAlpha(a));
       label(c, _pop, at, 30, Colors.white.withAlpha(a));
     }
+    c.restore();
+  }
+
+  /// Nothing else to be seen: a mouse crossed out, a big keyboard whose
+  /// keys go down, and what to do.
+  void _keyboardSign(Canvas c, double w) {
+    final gone = _mouseLong - _mouseNote;
+    final a = math.min(1.0, math.min(gone / .08, _mouseNote / .15));
+    c.saveLayer(Rect.fromLTWH(0, 0, w, high),
+        Paint()..color = Colors.white.withAlpha((255 * a).round()));
+    c.drawRect(Rect.fromLTWH(0, 0, w, high), Paint()..color = Vint.red);
+    // It comes in a little too big and settles.
+    final pop = 1 + .25 * math.pow(1 - math.min(1.0, gone / .2), 2);
+    final fit = math.min(1.0, w / 620);
+    c.save();
+    c.translate(w / 2, 170);
+    c.scale(pop * fit);
+    Paint line(Color colour, double wide) => Paint()
+      ..color = colour
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = wide
+      ..strokeCap = StrokeCap.round;
+    // The mouse, crossed out.
+    const at = Offset(-205, 0);
+    final mouse = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: at, width: 84, height: 124),
+        const Radius.circular(42));
+    c.drawRRect(mouse, Paint()..color = Vint.paperLight);
+    c.drawRRect(mouse, line(Vint.ink, 5));
+    c.drawLine(at + const Offset(-42, -12), at + const Offset(42, -12),
+        line(Vint.ink, 4));
+    c.drawLine(at + const Offset(0, -62), at + const Offset(0, -12),
+        line(Vint.ink, 4));
+    for (final (colour, wide) in const [(Vint.ink, 24.0), (Vint.mustard, 14.0)]) {
+      for (final d in const [Offset(66, 66), Offset(66, -66)]) {
+        c.drawLine(at - d, at + d, line(colour, wide));
+      }
+    }
+    // The keyboard, with a wave of keys going down.
+    card(c, const Rect.fromLTWH(-95, -82, 370, 164), Vint.paperDark,
+        radius: 20, edge: 5, drop: 8);
+    void key(Rect r, int i) {
+      final down = math.max(0.0, math.sin(gone * 16 - i * .7));
+      card(c, r.translate(0, down * 4),
+          Color.lerp(Vint.paperLight, Vint.mustard, down)!,
+          radius: 7, edge: 3, drop: 5 - down * 4);
+    }
+
+    for (var row = 0; row < 3; row++) {
+      for (var i = 0; i < 8; i++) {
+        key(Rect.fromLTWH(-80 + i * 43 + row * 6, -68 + row * 35, 34, 25),
+            i + row);
+      }
+    }
+    key(const Rect.fromLTWH(-10, 38, 200, 25), 4);
+    c.restore();
+    label(c, ctx.t('usekeys'), Offset(w / 2, 330), 44 * fit, Vint.paperLight,
+        maxWidth: w - 40);
     c.restore();
   }
 }
