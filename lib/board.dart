@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'board_scene.dart';
 import 'board_space.dart';
-import 'board_world.dart';
 import 'minigames.dart';
 import 'painter.dart';
 import 'party.dart';
@@ -14,7 +13,8 @@ import 'party.dart';
 const spaceBoard = true;
 
 /// The board is a journey through five scenes, as long as the game has
-/// rounds for (board_world.dart). With false, the one above.
+/// rounds for: the meadow of board_scene.dart, with a land for each
+/// scene. With false, the one above.
 const worldBoard = true;
 
 /// How many of a team's players are drawn on the board; the rest are a
@@ -56,7 +56,7 @@ class BoardPainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
     final board = worldBoard
-        ? paintWorldBoard(c, size, clock, start, end, state.squares)
+        ? paintMeadow(c, size, clock, start, end, state.squares)
         : spaceBoard
             ? paintSpaceBoard(c, size, clock, start, end, tease: tease)
             : paintMeadow(c, size, clock, start, end);

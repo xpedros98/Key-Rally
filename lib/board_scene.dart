@@ -63,10 +63,12 @@ class BoardLayout {
         h - step * (_edge + _row + .75));
     wheel = math.max(0, math.min(area.height * .45, area.width / 6.1));
     final dx = wheel * 1.84, dy = area.height / 2 - wheel;
+    // A little to the left, to leave the volcano at the end its room.
+    final mid = area.center - Offset(step * 1.1, 0);
     wheels = [
-      area.center + Offset(-dx, dy * .8),
-      area.center + Offset(0, -dy * .8),
-      area.center + Offset(dx, dy * .8),
+      mid + Offset(-dx, dy * .8),
+      mid + Offset(0, -dy * .8),
+      mid + Offset(dx, dy * .8),
     ];
   }
 
@@ -117,14 +119,15 @@ class BoardLayout {
 
 /// The whole meadow. What does not move is painted once and kept as an
 /// image; only the wheels and the butterflies are drawn on every frame.
-BoardLayout paintMeadow(
-    Canvas c, Size size, double clock, String start, String end) {
+BoardLayout paintMeadow(Canvas c, Size size, double clock, String start,
+    String end,
+    [int count = boardSquares]) {
   final ratio =
       ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
-  final key = (size, ratio, start, end);
+  final key = (size, ratio, start, end, count);
   if (_kept == null || _keptFor != key) {
     _kept?.dispose();
-    _layout = BoardLayout(size);
+    _layout = BoardLayout(size, count);
     final rec = ui.PictureRecorder();
     final still = Canvas(rec)..scale(ratio);
     _paintStill(still, _layout!, start, end);
@@ -141,6 +144,7 @@ BoardLayout paintMeadow(
       Offset.zero & size,
       Paint()..filterQuality = FilterQuality.medium);
   if (l.wheel > 24) _paintWheels(c, l, clock);
+  _volcanoAlive(c, l, clock);
   for (var i = 0; i < 3; i++) {
     _butterfly(c, l, clock, i);
   }
@@ -153,22 +157,105 @@ BoardLayout? _layout;
 
 // ------------------------------------------------------------- what is still
 
+/// The five lands the path crosses, each with its own ground: the green
+/// coast, the desert, the land of blossom, the mountains and the volcano.
+class _Land {
+  const _Land(this.light, this.mid, this.deep, this.shade, this.blades,
+      this.stone, this.tuftA, this.tuftB);
+  final Color light, mid, deep, shade;
+  final List<Color> blades;
+  final Color stone; // what its squares are tinted with
+  final Color tuftA, tuftB;
+}
+
+const _lands = [
+  _Land(Meadow.light, Meadow.grass, Meadow.deep, Meadow.shade,
+      [Color(0x66284F26), Color(0x7742803A), Color(0x88B9DD78)],
+      Meadow.stone, Color(0xFFA9D069), Meadow.deep),
+  _Land(Color(0xFFF3DC9C), Color(0xFFE2BE72), Color(0xFFC0934A),
+      Color(0xFF8F6A34),
+      [Color(0x55A87A36), Color(0x66C79A4E), Color(0x99FFF0C2)],
+      Color(0xFFF0D9A0), Color(0xFFD9C27A), Color(0xFF9A8440)),
+  _Land(Color(0xFFCFE6B0), Color(0xFF8FC29A), Color(0xFF4F8F78),
+      Color(0xFF2F5F58),
+      [Color(0x663A6F5A), Color(0x7758A07A), Color(0x99F7C6D6)],
+      Color(0xFFF3DCDC), Color(0xFFBFE0A0), Color(0xFF3F7F66)),
+  _Land(Color(0xFFE9EEF2), Color(0xFFAFBBC6), Color(0xFF75838F),
+      Color(0xFF4A5560),
+      [Color(0x665A6670), Color(0x778796A2), Color(0xCCFFFFFF)],
+      Color(0xFFD5DEE6), Color(0xFFC9D6C0), Color(0xFF5F7468)),
+  _Land(Color(0xFF6E5750), Color(0xFF4E3C38), Color(0xFF2E2422),
+      Color(0xFF1A1312),
+      [Color(0x66140E0C), Color(0x77705A52), Color(0xAAFF8A3A)],
+      Color(0xFFB9A49A), Color(0xFF6E5A52), Color(0xFF241A18)),
+];
+
+/// Which land a spot belongs to: that of the square nearest to it.
+int _landAt(BoardLayout l, Offset at) {
+  var near = 0;
+  var best = double.infinity;
+  for (var i = 0; i < l.count; i++) {
+    final d = (l.stones[i] - at).distanceSquared;
+    if (d < best) {
+      best = d;
+      near = i;
+    }
+  }
+  return sceneOf(near, l.count);
+}
+
 void _paintStill(Canvas c, BoardLayout l, String start, String end) {
   final size = l.size, step = l.step;
+  final all = Offset.zero & size;
   final sheet = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(3), Radius.circular(step * .32));
+      all.deflate(3), Radius.circular(step * .32));
   c.save();
   c.clipRRect(sheet);
-  _grass(c, l);
+
+  // Where each land lies, in small squares: whatever is nearest to its
+  // stretch of the path. The edges are blurred when painted, so that one
+  // ground runs into the next as it does out of doors.
+  final cell = math.max(6.0, step / 5);
+  final regions = [for (final _ in _lands) Path()];
+  for (var y = 0.0; y < size.height; y += cell) {
+    var from = 0.0, was = -1;
+    for (var x = 0.0; x <= size.width + cell; x += cell) {
+      final z = x > size.width
+          ? -1
+          : _landAt(l, Offset(x + cell / 2, y + cell / 2));
+      if (z != was) {
+        if (was >= 0) {
+          regions[was].addRect(Rect.fromLTRB(from, y, x + .5, y + cell + .5));
+        }
+        from = x;
+        was = z;
+      }
+    }
+  }
+  _ground(c, l, 0);
+  for (var z = 1; z < _lands.length; z++) {
+    if (regions[z].getBounds().isEmpty) continue;
+    c.saveLayer(all, Paint());
+    _ground(c, l, z);
+    c.saveLayer(all, Paint()..blendMode = BlendMode.dstIn);
+    c.drawPath(
+        regions[z],
+        Paint()
+          ..color = Colors.white
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, step * .22));
+    c.restore();
+    c.restore();
+  }
   _bushes(c, l);
 
   // The path: trodden earth under the stones.
   final trail = Path()..addPolygon(l.stones, false);
-  c.drawPath(trail, _line(const Color(0x33203A1C), step * .8));
+  c.drawPath(trail, _line(const Color(0x33201810), step * .8));
   c.drawPath(trail, _line(const Color(0x55C9A468), step * .56));
 
+  _volcano(c, l);
   _scatter(c, l);
-  for (var i = 0; i < boardSquares; i++) {
+  for (var i = 0; i < l.count; i++) {
     _stone(c, l, i, start, end);
   }
   c.restore();
@@ -177,49 +264,103 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
   c.drawRRect(sheet.deflate(4), _line(const Color(0x99F2D9A0), 1.4));
 }
 
-void _grass(Canvas c, BoardLayout l) {
-  final w = l.size.width, h = l.size.height;
+/// The ground of land [z] over the whole board: its light, its patches of
+/// shade and whatever covers it, blade by blade.
+void _ground(Canvas c, BoardLayout l, int z) {
+  final w = l.size.width, h = l.size.height, step = l.step;
+  final land = _lands[z];
   final all = Offset.zero & l.size;
   c.drawRect(
       all,
       Paint()
-        ..shader = const RadialGradient(radius: .8, colors: [
-          Meadow.light,
-          Meadow.grass,
-          Meadow.deep,
-        ], stops: [
-          0,
-          .55,
-          1
-        ]).createShader(all));
+        ..shader = RadialGradient(
+                radius: .8,
+                colors: [land.light, land.mid, land.deep],
+                stops: const [0, .55, 1])
+            .createShader(all));
   // Soft patches of light and shade.
   for (var i = 0; i < 26; i++) {
-    final at = Offset(_hash(i) * w, _hash(i + 50) * h);
-    final r = l.step * (1 + _hash(i + 90) * 1.8);
-    final col = i.isEven ? const Color(0xFFB4D86E) : Meadow.deep;
+    final at = Offset(_hash(i + z * 200) * w, _hash(i + 50 + z * 200) * h);
+    final r = step * (1 + _hash(i + 90) * 1.8);
+    final col = i.isEven ? land.light : land.deep;
     c.drawCircle(
         at,
         r,
         Paint()
           ..shader =
-              RadialGradient(colors: [col.withAlpha(70), col.withAlpha(0)])
+              RadialGradient(colors: [col.withAlpha(80), col.withAlpha(0)])
                   .createShader(Rect.fromCircle(center: at, radius: r)));
   }
-  // Blades, gathered in one path for each green.
-  const greens = [Color(0x66284F26), Color(0x7742803A), Color(0x88B9DD78)];
   final n = (w * h / 520).clamp(200, 2600).round();
-  for (var g = 0; g < greens.length; g++) {
+  for (var g = 0; g < land.blades.length; g++) {
     final p = Path();
+    final dots = Path();
     for (var i = 0; i < n ~/ 3; i++) {
-      final k = i * 3 + g + 1000;
+      final k = i * 3 + g + 1000 + z * 77;
       final x = _hash(k) * w, y = _hash(k + 5000) * h;
-      final tall = l.step * (.09 + _hash(k + 9000) * .13);
+      final tall = step * (.09 + _hash(k + 9000) * .13);
       final lean = (_hash(k + 13000) - .5) * tall * 1.1;
-      p
-        ..moveTo(x, y)
-        ..quadraticBezierTo(x, y - tall * .6, x + lean, y - tall);
+      switch (z) {
+        case 1: // the wind's ripples on the sand, and grains
+          if (i % 3 == 0) {
+            p
+              ..moveTo(x - tall * 1.6, y)
+              ..quadraticBezierTo(x, y - tall * .7, x + tall * 1.6, y);
+          } else {
+            dots.addOval(Rect.fromCircle(
+                center: Offset(x, y), radius: step * .012));
+          }
+        case 2: // short grass, and petals fallen on it
+          if (g == 2) {
+            dots.addOval(Rect.fromCenter(
+                center: Offset(x, y), width: tall * .5, height: tall * .32));
+          } else {
+            p
+              ..moveTo(x, y)
+              ..quadraticBezierTo(x, y - tall * .5, x + lean, y - tall * .8);
+          }
+        case 3: // thin grass among the rock, and snow lying in the hollows
+          if (g == 2) {
+            if (i % 4 == 0) {
+              dots.addOval(Rect.fromCenter(
+                  center: Offset(x, y), width: tall * 4.5, height: tall * 1.5));
+            }
+          } else if (i.isEven) {
+            p
+              ..moveTo(x, y)
+              ..quadraticBezierTo(x, y - tall * .5, x + lean, y - tall * .8);
+          } else {
+            dots.addOval(Rect.fromCircle(
+                center: Offset(x, y), radius: step * .014));
+          }
+        case 4: // ash, and cracks with fire under them
+          if (g == 2) {
+            if (i % 5 == 0) {
+              p
+                ..moveTo(x - tall * 1.4, y)
+                ..lineTo(x - tall * .4, y - tall * .6)
+                ..lineTo(x + tall * .3, y + tall * .2)
+                ..lineTo(x + tall * 1.5, y - tall * .4);
+            }
+          } else {
+            dots.addOval(Rect.fromCircle(
+                center: Offset(x, y), radius: step * (.012 + g * .008)));
+          }
+        default: // blades of grass
+          p
+            ..moveTo(x, y)
+            ..quadraticBezierTo(x, y - tall * .6, x + lean, y - tall);
+      }
     }
-    c.drawPath(p, _line(greens[g], math.max(1, l.step * .022)));
+    if (z == 4 && g == 2) {
+      // The glow first, then the bright line in the crack.
+      c.drawPath(
+          p,
+          _line(const Color(0x66FF5A1F), step * .09)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, step * .05));
+    }
+    c.drawPath(p, _line(land.blades[g], math.max(1, step * .022)));
+    c.drawPath(dots, _fill(land.blades[g]));
   }
 }
 
@@ -240,9 +381,23 @@ void _bushes(Canvas c, BoardLayout l) {
     for (var i = 0; i < 26; i++)
       Offset(_hash(i + 300) * w, i.isEven ? -s * .05 : h + s * .05),
   ];
+  // Leaves on the coast, dunes' scrub in the desert, trees in blossom,
+  // firs under snow and burnt rock: each edge in its land's colours.
+  const tops = [
+    Color(0xFF4E8C40),
+    Color(0xFFB98F4A),
+    Color(0xFFF2A9C0),
+    Color(0xFFF4F8FA),
+    Color(0xFF5A4640),
+  ];
+  final where = [
+    for (final o in spots)
+      _landAt(l, Offset(o.dx.clamp(0, w), o.dy.clamp(0, h)))
+  ];
   for (var layer = 0; layer < 3; layer++) {
-    final col = const [Meadow.shade, Meadow.deep, Color(0xFF4E8C40)][layer];
     for (var i = 0; i < spots.length; i++) {
+      final land = _lands[where[i]];
+      final col = [land.shade, land.deep, tops[where[i]]][layer];
       final at = spots[i] + Offset(-layer * s * .05, -layer * s * .07);
       _leafBall(c, at, s * (.44 - layer * .1), col, i);
     }
@@ -276,23 +431,348 @@ void _scatter(Canvas c, BoardLayout l) {
     }
     taken.add(at);
     final k = s * (.8 + _hash(i + 4000) * .4);
-    switch (taken.length % 8) {
-      case 0:
-        _rocks(c, at, k * .24, i);
-      case 1:
-        _mushroom(c, at, k * .2);
-      case 2 || 5:
-        _daisy(c, at, k * .11, Meadow.cream);
-        _daisy(c, at + Offset(k * .2, k * .1), k * .08, Meadow.cream);
-      case 3:
-        _daisy(c, at, k * .11, const Color(0xFFE98BAA));
-      case 4:
-        _clover(c, at, k * .1);
-      case 6:
-        _daisy(c, at, k * .1, const Color(0xFF9C8AE0));
-        _clover(c, at + Offset(-k * .2, k * .08), k * .07);
-      default:
-        _tuft(c, at, k * .26, i);
+    final kind = taken.length % 8;
+    switch (_landAt(l, at)) {
+      case 1: // the desert
+        switch (kind) {
+          case 0 || 6:
+            _rocks(c, at, k * .24, i,
+                const Color(0xFFB98A52), const Color(0xFFE3BE84));
+          case 1 || 3:
+            _cactus(c, at, k * (kind == 1 ? .34 : .24), kind == 3);
+          case 4:
+            _palm(c, at, k * .42, i);
+          default:
+            _tuft(c, at, k * .24, i,
+                const Color(0xFFD9C27A), const Color(0xFF9A8440));
+        }
+      case 2: // the land of blossom
+        switch (kind) {
+          case 0:
+            _rocks(c, at, k * .24, i,
+                const Color(0xFF7F9488), const Color(0xFFB7CDB4));
+          case 1:
+            _lantern(c, at, k * .3);
+          case 3 || 6:
+            _bamboo(c, at, k * .42, i);
+          case 4:
+            _clover(c, at, k * .1);
+          case 2 || 5:
+            _daisy(c, at, k * .11, const Color(0xFFF7A9C4));
+            _daisy(c, at + Offset(k * .2, k * .1), k * .08, Meadow.cream);
+          default:
+            _tuft(c, at, k * .26, i,
+                const Color(0xFFBFE0A0), const Color(0xFF3F7F66));
+        }
+      case 3: // the mountains
+        switch (kind) {
+          case 0 || 6:
+            _rocks(c, at, k * .28, i,
+                const Color(0xFF7C8791), const Color(0xFFF4F8FA));
+          case 1 || 4:
+            _pine(c, at, k * (kind == 1 ? .44 : .32));
+          case 3:
+            c.drawPath(_blob(at, k * .34, k * .16, i),
+                _fill(const Color(0x55304050)));
+            c.drawPath(_blob(at - Offset(0, k * .04), k * .32, k * .15, i),
+                _fill(const Color(0xFFF7FAFC)));
+          case 2 || 5:
+            _daisy(c, at, k * .1, const Color(0xFF6F8FE0));
+          default:
+            _tuft(c, at, k * .24, i,
+                const Color(0xFFC9D6C0), const Color(0xFF5F7468));
+        }
+      case 4: // the volcano
+        switch (kind) {
+          case 1 || 6:
+            _lavaPool(c, at, k * (kind == 1 ? .3 : .2), i);
+          case 3 || 7:
+            _tuft(c, at, k * .26, i,
+                const Color(0xFF3A2C28), const Color(0xFF1C1412));
+          default:
+            _rocks(c, at, k * .26, i,
+                const Color(0xFF3A2E2C), const Color(0xFF6E5A54));
+        }
+      default: // the coast, a meadow
+        switch (kind) {
+          case 0:
+            _rocks(c, at, k * .24, i);
+          case 1:
+            _mushroom(c, at, k * .2);
+          case 2 || 5:
+            _daisy(c, at, k * .11, Meadow.cream);
+            _daisy(c, at + Offset(k * .2, k * .1), k * .08, Meadow.cream);
+          case 3:
+            _daisy(c, at, k * .11, const Color(0xFFE98BAA));
+          case 4:
+            _clover(c, at, k * .1);
+          case 6:
+            _daisy(c, at, k * .1, const Color(0xFF9C8AE0));
+            _clover(c, at + Offset(-k * .2, k * .08), k * .07);
+          default:
+            _tuft(c, at, k * .26, i);
+        }
+    }
+  }
+}
+
+/// A cactus with its arms, lit from the left; [flower] puts one on top.
+void _cactus(Canvas c, Offset at, double r, bool flower) {
+  c.drawOval(_oval(at + Offset(r * .2, r * 1.02), r * 1.6, r * .4),
+      _fill(const Color(0x44402810)));
+  void limb(Offset a, Offset b, double wide) {
+    c.drawLine(a, b, _line(const Color(0xFF2F6B45), wide));
+    c.drawLine(a + Offset(-wide * .18, 0), b + Offset(-wide * .18, 0),
+        _line(const Color(0xFF5FA36A), wide * .45));
+  }
+
+  limb(at + Offset(-r * .55, -r * .1), at + Offset(-r * .55, -r * .6), r * .26);
+  limb(at + Offset(-r * .55, -r * .1), at + Offset(0, r * .1), r * .26);
+  limb(at + Offset(r * .5, r * .2), at + Offset(r * .5, -r * .3), r * .24);
+  limb(at + Offset(r * .5, r * .2), at + Offset(0, r * .4), r * .24);
+  limb(at + Offset(0, r), at + Offset(0, -r), r * .4);
+  for (var i = 0; i < 5; i++) {
+    c.drawCircle(at + Offset(r * .08, -r * .8 + i * r * .4), r * .03,
+        _fill(const Color(0xCCFFF6D0)));
+  }
+  if (flower) _daisy(c, at + Offset(0, -r * 1.15), r * .22, const Color(0xFFF06A8A));
+}
+
+/// A palm leaning over its own shadow.
+void _palm(Canvas c, Offset at, double r, int seed) {
+  c.drawOval(_oval(at + Offset(r * .5, r), r * 1.8, r * .4),
+      _fill(const Color(0x44402810)));
+  final top = at + Offset(r * .3, -r);
+  final trunk = Path()
+    ..moveTo(at.dx, at.dy + r)
+    ..quadraticBezierTo(at.dx - r * .1, at.dy, top.dx, top.dy);
+  c.drawPath(trunk, _line(const Color(0xFF7A5230), r * .2));
+  c.drawPath(trunk, _line(const Color(0x66C79A5E), r * .07));
+  for (var i = 0; i < 7; i++) {
+    final a = -math.pi * (.02 + i * .16) + _hash(seed + i) * .2;
+    final tip = top + Offset(math.cos(a) * r, math.sin(a) * r * .6 + r * .34);
+    final leaf = Path()
+      ..moveTo(top.dx, top.dy)
+      ..quadraticBezierTo(top.dx + math.cos(a) * r * .6,
+          top.dy + math.sin(a) * r * .8, tip.dx, tip.dy);
+    c.drawPath(
+        leaf,
+        _line(i.isEven ? const Color(0xFF3F8F4A) : const Color(0xFF2F6B3A),
+            r * .16));
+  }
+  c.drawCircle(top + Offset(r * .06, r * .1), r * .1,
+      _fill(const Color(0xFF6B4322)));
+}
+
+/// A few canes of bamboo with their leaves.
+void _bamboo(Canvas c, Offset at, double r, int seed) {
+  c.drawOval(_oval(at + Offset(r * .15, r), r * 1.3, r * .34),
+      _fill(const Color(0x44142B14)));
+  for (var i = 0; i < 3; i++) {
+    final x = at.dx + (i - 1) * r * .3;
+    final tall = r * (1.7 + _hash(seed + i) * .5);
+    c.drawLine(Offset(x, at.dy + r), Offset(x, at.dy + r - tall),
+        _line(const Color(0xFF4F8F4A), r * .14));
+    c.drawLine(Offset(x - r * .03, at.dy + r), Offset(x - r * .03, at.dy + r - tall),
+        _line(const Color(0xFF9CCB7A), r * .05));
+    for (var y = r * .4; y < tall; y += r * .42) {
+      c.drawLine(Offset(x - r * .08, at.dy + r - y),
+          Offset(x + r * .08, at.dy + r - y), _line(const Color(0xFF2F5F34), r * .04));
+    }
+    final side = i.isEven ? 1.0 : -1.0;
+    c.save();
+    c.translate(x, at.dy + r - tall * .8);
+    c.rotate(side * .5);
+    c.drawOval(_oval(Offset(side * r * .3, 0), r * .56, r * .14),
+        _fill(const Color(0xFF6FAE5A)));
+    c.restore();
+  }
+}
+
+/// A stone lantern with its light on.
+void _lantern(Canvas c, Offset at, double r) {
+  c.drawOval(_oval(at + Offset(r * .15, r), r * 1.6, r * .4),
+      _fill(const Color(0x44142B14)));
+  c.drawCircle(
+      at,
+      r * 1.3,
+      Paint()
+        ..shader = const RadialGradient(
+                colors: [Color(0x88FFE08A), Color(0x00FFE08A)])
+            .createShader(Rect.fromCircle(center: at, radius: r * 1.3)));
+  const stone = Color(0xFF8E8A84), dark = Color(0xFF5E5A56);
+  c.drawRect(_oval(at + Offset(0, r * .9), r * 1.1, r * .22), _fill(dark));
+  c.drawRect(_oval(at + Offset(0, r * .55), r * .3, r * .6), _fill(stone));
+  c.drawRect(_oval(at, r * .8, r * .6), _fill(dark));
+  c.drawRect(_oval(at, r * .5, r * .36), _fill(const Color(0xFFFFE08A)));
+  c.drawPath(
+      Path()
+        ..moveTo(at.dx - r * .75, at.dy - r * .28)
+        ..quadraticBezierTo(at.dx, at.dy - r * 1.1, at.dx + r * .75, at.dy - r * .28)
+        ..close(),
+      _fill(stone));
+  c.drawCircle(at + Offset(0, -r * .78), r * .1, _fill(dark));
+}
+
+/// A fir with snow on its branches.
+void _pine(Canvas c, Offset at, double r) {
+  c.drawOval(_oval(at + Offset(r * .2, r), r * 1.5, r * .36),
+      _fill(const Color(0x44203040)));
+  c.drawRect(Rect.fromLTWH(at.dx - r * .08, at.dy + r * .6, r * .16, r * .4),
+      _fill(const Color(0xFF5B3A2A)));
+  for (var f = 0; f < 3; f++) {
+    final y = at.dy + r * .7 - f * r * .5, wd = r * (.7 - f * .16);
+    final tier = Path()
+      ..moveTo(at.dx - wd, y)
+      ..lineTo(at.dx, y - r * .8)
+      ..lineTo(at.dx + wd, y)
+      ..close();
+    c.drawPath(tier, _fill(const Color(0xFF2F5F48)));
+    c.save();
+    c.clipPath(tier);
+    c.drawRect(Rect.fromLTWH(at.dx - wd, y - r * .8, wd, r * .8),
+        _fill(const Color(0x333FA06A)));
+    c.drawOval(_oval(Offset(at.dx, y - r * .7), wd * 1.1, r * .5),
+        _fill(const Color(0xFFF7FAFC)));
+    c.restore();
+  }
+}
+
+/// Lava in a hollow of the rock, glowing.
+void _lavaPool(Canvas c, Offset at, double r, int seed) {
+  c.drawCircle(
+      at,
+      r * 1.9,
+      Paint()
+        ..shader = const RadialGradient(
+                colors: [Color(0x77FF6A1F), Color(0x00FF6A1F)])
+            .createShader(Rect.fromCircle(center: at, radius: r * 1.9)));
+  c.drawPath(_blob(at, r * 1.2, r * .78, seed), _fill(const Color(0xFF1C1412)));
+  c.drawPath(_blob(at, r, r * .62, seed), _fill(const Color(0xFFE5501C)));
+  c.drawPath(_blob(at + Offset(-r * .1, -r * .04), r * .7, r * .4, seed + 3),
+      _fill(const Color(0xFFFF9A2E)));
+  c.drawPath(_blob(at + Offset(-r * .2, -r * .08), r * .34, r * .18, seed + 5),
+      _fill(const Color(0xFFFFE08A)));
+}
+
+/// How big the volcano is, as a step of the path: smaller on a short
+/// board, where the squares above it lie close.
+double _cone(BoardLayout l) {
+  var room = double.infinity;
+  for (var i = 0; i < l.count - 4; i++) {
+    final d = l.stones[i] - l.stones.last;
+    if (d.dy < -l.step * .5 && d.dx.abs() < l.step * 1.6) {
+      room = math.min(room, d.distance);
+    }
+  }
+  return ((room - l.step * .35) / 1.7).clamp(l.step * .55, l.step);
+}
+
+Offset _crater(BoardLayout l) =>
+    l.stones.last - Offset(0, _cone(l) * 1.7 * .95);
+
+/// The volcano the journey ends on, behind the last square: rock lit
+/// from one side, with lava coming down it.
+void _volcano(Canvas c, BoardLayout l) {
+  final k = _cone(l), at = l.stones.last, top = _crater(l);
+  final w = k * 1.9, h = k * 1.7;
+  final foot = at.dy + k * .55;
+  final cone = Path()
+    ..moveTo(at.dx - w, foot)
+    ..quadraticBezierTo(at.dx - w * .42, at.dy - h * .25, top.dx - w * .2, top.dy)
+    ..lineTo(top.dx + w * .2, top.dy)
+    ..quadraticBezierTo(at.dx + w * .42, at.dy - h * .25, at.dx + w, foot)
+    ..close();
+  c.drawPath(
+      cone.shift(Offset(k * .1, k * .08)),
+      Paint()
+        ..color = const Color(0x66100808)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, k * .12));
+  final box = cone.getBounds();
+  c.drawPath(
+      cone,
+      Paint()
+        ..shader = const LinearGradient(colors: [
+          Color(0xFF8A6A5C),
+          Color(0xFF5A4038),
+          Color(0xFF2A1C1A)
+        ], stops: [
+          0,
+          .45,
+          1
+        ]).createShader(box));
+  c.save();
+  c.clipPath(cone);
+  // Ridges running down the rock.
+  for (var i = 0; i < 9; i++) {
+    final f = (i + .5) / 9 - .5;
+    c.drawPath(
+        Path()
+          ..moveTo(top.dx + f * w * .4, top.dy)
+          ..quadraticBezierTo(top.dx + f * w * 1.3, top.dy + h * .6,
+              top.dx + f * w * 2.1, foot),
+        _line(i.isEven ? const Color(0x44100808) : const Color(0x33C9A090),
+            k * .035));
+  }
+  // The lava: its glow, the stream, and the hot middle of it.
+  for (final (dx, len) in const [(-.1, .95), (.04, 1.35), (.15, .75)]) {
+    final stream = Path()
+      ..moveTo(top.dx + w * dx, top.dy)
+      ..quadraticBezierTo(top.dx + w * dx * 2.4, top.dy + h * len * .3,
+          top.dx + w * dx * 3.3, top.dy + h * len * .58);
+    c.drawPath(
+        stream,
+        _line(const Color(0x88FF5A1F), k * .26)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, k * .08));
+    c.drawPath(stream, _line(const Color(0xFFE5501C), k * .12));
+    c.drawPath(stream, _line(const Color(0xFFFFB03A), k * .06));
+    c.drawPath(stream, _line(const Color(0xFFFFE9A0), k * .02));
+  }
+  c.restore();
+  // The crater's rim, and the fire inside.
+  c.drawOval(_oval(top, w * .46, k * .22), _fill(const Color(0xFF2A1C1A)));
+  c.drawOval(_oval(top + Offset(0, k * .02), w * .36, k * .14),
+      _fill(const Color(0xFFFF8A2E)));
+  c.drawOval(_oval(top + Offset(0, k * .03), w * .22, k * .08),
+      _fill(const Color(0xFFFFE08A)));
+}
+
+/// What moves on the volcano: the glow, the smoke and a spark now and
+/// then.
+void _volcanoAlive(Canvas c, BoardLayout l, double clock) {
+  final k = _cone(l), top = _crater(l);
+  final beat = .5 + .5 * math.sin(clock * 2.2);
+  c.drawCircle(
+      top,
+      k * (.55 + beat * .12),
+      Paint()
+        ..shader = RadialGradient(colors: [
+          const Color(0xFFFFB02E).withAlpha((110 + 80 * beat).round()),
+          const Color(0x00FF7A2F)
+        ]).createShader(Rect.fromCircle(center: top, radius: k * .67)));
+  for (var i = 0; i < 6; i++) {
+    final f = (clock * .2 + i / 6) % 1.0;
+    final at = top +
+        Offset(math.sin(clock * .7 + i * 2.1) * k * .25 * f + k * .35 * f,
+            -k * 1.6 * f);
+    final r = k * (.16 + f * .34);
+    c.drawCircle(
+        at,
+        r,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            const Color(0xFF8A7E7A).withAlpha((170 * (1 - f)).round()),
+            const Color(0x004A4240)
+          ]).createShader(Rect.fromCircle(center: at, radius: r)));
+  }
+  final n = (clock / 2.6).floor();
+  final t = clock / 2.6 - n;
+  if (t < .5) {
+    final u = t / .5;
+    for (var i = 0; i < 3; i++) {
+      final vx = (_hash(n * 3 + i) - .5) * k * 2.2, up = k * (2 + _hash(n + i));
+      c.drawCircle(top + Offset(vx * u, -up * u + up * 1.2 * u * u), k * .06,
+          _fill(const Color(0xFFFFD45A).withAlpha((255 * (1 - u)).round())));
     }
   }
 }
@@ -346,7 +826,9 @@ void _mushroom(Canvas c, Offset at, double r) {
   }
 }
 
-void _rocks(Canvas c, Offset at, double r, int seed) {
+void _rocks(Canvas c, Offset at, double r, int seed,
+    [Color base = const Color(0xFF8D949A),
+    Color light = const Color(0xFFBCC3C6)]) {
   for (final (dx, dy, q) in const [
     (-.75, .1, .7),
     (.65, .2, .62),
@@ -355,24 +837,28 @@ void _rocks(Canvas c, Offset at, double r, int seed) {
     final o = at + Offset(dx, dy) * r;
     final p = _blob(o, r * q, r * q * .78, seed + (dx * 10).round());
     c.drawPath(p.shift(Offset(r * .1, r * .2)), _fill(const Color(0x55142B14)));
-    c.drawPath(p, _fill(const Color(0xFF8D949A)));
+    c.drawPath(p, _fill(base));
     c.save();
     c.clipPath(p);
     c.drawOval(_oval(o + Offset(-r * .2, -r * q * .5), r * q * 1.5, r * q),
-        _fill(const Color(0xFFBCC3C6)));
+        _fill(light));
     c.restore();
   }
 }
 
-void _tuft(Canvas c, Offset at, double r, int seed) {
+void _tuft(Canvas c, Offset at, double r, int seed,
+    [Color a = const Color(0xFFA9D069), Color b = Meadow.deep]) {
   for (var i = 0; i < 6; i++) {
-    final a = (i - 2.5) * .3;
+    final lean = (i - 2.5) * .3;
     c.drawPath(
         Path()
           ..moveTo(at.dx + i * r * .05, at.dy)
-          ..quadraticBezierTo(at.dx + math.sin(a) * r * .3, at.dy - r * .6,
-              at.dx + math.sin(a) * r, at.dy - r * (.7 + _hash(seed + i) * .3)),
-        _line(i.isEven ? const Color(0xFFA9D069) : Meadow.deep, r * .1));
+          ..quadraticBezierTo(
+              at.dx + math.sin(lean) * r * .3,
+              at.dy - r * .6,
+              at.dx + math.sin(lean) * r,
+              at.dy - r * (.7 + _hash(seed + i) * .3)),
+        _line(i.isEven ? a : b, r * .1));
   }
 }
 
@@ -396,9 +882,10 @@ Path _blob(Offset at, double rx, double ry, int seed) {
 }
 
 void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
-  final last = i == boardSquares - 1, first = i == 0;
+  final last = i == l.count - 1, first = i == 0;
   final at = l.stones[i];
   final kind = squareKind(i);
+  final land = _lands[sceneOf(i, l.count)];
   final r = l.step *
       (last
           ? .74
@@ -413,7 +900,9 @@ void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
           : kind == 2
               ? const Color(0xFFB5D3D6)
               : Color.lerp(
-                  Meadow.stone, const Color(0xFFD3C4A6), _hash(i + 70))!;
+                  land.stone,
+                  Color.lerp(land.stone, const Color(0xFFA99C86), .4),
+                  _hash(i + 70))!;
 
   c.drawPath(p.shift(Offset(r * .07, r * .17)), _fill(const Color(0x77142B14)));
   c.drawPath(
@@ -503,7 +992,7 @@ void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
   for (var k = 0; k < 2; k++) {
     final a = .5 + k * 1.7 + _hash(i + k * 9) * .6;
     _tuft(c, at + Offset(math.cos(a) * r * .98, math.sin(a) * r * .98 + r * .1),
-        r * .3, i + k);
+        r * .3, i + k, land.tuftA, land.tuftB);
   }
 }
 
