@@ -559,7 +559,7 @@ class SmashMini extends MiniGame {
           at: d.to,
           v: Offset(rnd.nextDouble() * 220 - 90, -40 - rnd.nextDouble() * 170),
           born: clock,
-          size: 1.6 + rnd.nextDouble() * 2.6
+          size: 1.1 + rnd.nextDouble() * 1.7
         ));
       }
       if (rnd.nextInt(3) == 0) {
@@ -567,7 +567,7 @@ class SmashMini extends MiniGame {
         _beads.add((
           at: d.to + Offset(math.cos(a), math.sin(a)) * far,
           born: clock,
-          size: 1.8 + rnd.nextDouble() * 3.2
+          size: 1.3 + rnd.nextDouble() * 2.2
         ));
         if (_beads.length > 90) _beads.removeAt(0);
       }
@@ -1023,10 +1023,10 @@ class SmashMini extends MiniGame {
           center: Offset.zero, width: size * 2, height: size * 2.2));
     } else {
       body
-        ..moveTo(-size * 3, 0)
-        ..cubicTo(-size * 1.5, -size * .25, -size * .9, -size, 0, -size)
+        ..moveTo(-size * 2.3, 0)
+        ..cubicTo(-size * 1.3, -size * .25, -size * .9, -size, 0, -size)
         ..arcToPoint(Offset(0, size), radius: Radius.circular(size))
-        ..cubicTo(-size * .9, size, -size * 1.5, size * .25, -size * 3, 0)
+        ..cubicTo(-size * .9, size, -size * 1.3, size * .25, -size * 2.3, 0)
         ..close();
     }
     c.save();
@@ -1717,7 +1717,7 @@ class SmashMini extends MiniGame {
       }
       c.drawPath(
           trail, _s(const Color(0xFFCDEBFA).withAlpha((80 * a).round()), 3));
-      _drop(c, way(run), const Offset(0, 1), 4.5, a);
+      _drop(c, way(run), const Offset(0, 1), 3.4, a);
     }
     for (final b in _beads) {
       final a = math.min(1.0, (5 - (clock - b.born)) / 1.5).clamp(0.0, 1.0);
@@ -1794,7 +1794,7 @@ class SmashMini extends MiniGame {
       }
       for (var i = 0; i < 2; i++) {
         final side = (r.nextDouble() - .5) * 22 * f;
-        final size = 3.2 + r.nextDouble() * 3.6;
+        final size = 1.8 + math.pow(r.nextDouble(), 2) * 3.2;
         final at =
             where(math.max(0, f - i * .06)) + Offset(-dir.dy, dir.dx) * side;
         _drop(c, at, dir, size, .95);
