@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joc_rally/minigames.dart';
 import 'package:joc_rally/painter.dart';
 
-/// Someone who plays well: jumps what must be jumped, ducks under birds.
+/// Someone who jumps at whatever comes, planks too, without looking where
+/// it will land.
 void play(JumpMini g) {
   const me = 150.0;
   final reach = g.speed * .28;
@@ -35,18 +37,23 @@ void play(JumpMini g) {
   }
 }
 
-/// How long the rider can keep out of trouble from [y] and [vy], [t]
-/// seconds from now, up to [until], if every jump is well chosen; and
-/// whether that takes a jump right now. Only what comes at 9: logs, planks
-/// and birds.
-(double, bool) ahead(JumpMini g, double y, double vy, double t, double until) {
+/// How long the rider can keep out of trouble from height [y] on something
+/// solid, [t] seconds from now and up to [until], if every move is well
+/// chosen; and the key that takes right now, if any. [duck] is how much
+/// longer it stays down.
+(double, String?) ahead(JumpMini g, double y, double duck, double t,
+    double until, Map<(int, int, int), (double, String?)> known) {
   const me = 150.0, dt = .02;
+  final here = ((t * 50).round(), y.round(), (duck * 50).round());
+  if (known[here] case final it?) return it;
   var best = -1.0;
-  var first = false;
-  for (final jump in [false, true]) {
-    var h = y, v = jump ? 560.0 : vy, at = t, end = until;
+  String? first;
+  for (final move in [null, if (g.ctx.older) 'down', ' ']) {
+    var h = y, v = move == ' ' ? 560.0 : 0.0, at = t, end = until;
+    var low = move == 'down' ? .6 : (move == ' ' ? 0.0 : duck);
     while (at < until) {
       at += dt;
+      low = math.max(0, low - dt);
       double left(JumpThing o) =>
           o.x - (g.speed + (o.kind == JumpKind.bird ? o.fly : 0)) * at;
       var support = 0.0;
@@ -65,35 +72,38 @@ void play(JumpMini g) {
         h = support;
         v = 0;
       }
-      final hit = g.things.any((o) =>
-          !o.hit &&
-          left(o) < me + 32 &&
-          left(o) + o.w > me - 32 &&
-          (o.kind == JumpKind.log && h < o.h - 7 ||
-              o.kind == JumpKind.bird &&
-                  h < o.up + o.h / 2 + 1 &&
-                  h + 73 > o.up));
+      final tall = low > 0 ? 41 : 73;
+      final hit = g.things.any((o) {
+        final x = left(o);
+        if (o.hit || x >= me + 32 || x + o.w <= me - 32) return false;
+        return switch (o.kind) {
+          JumpKind.log || JumpKind.stack => h < o.h - 7,
+          JumpKind.pond => h <= 0 && me > x + 12 && me < x + o.w - 12,
+          JumpKind.bird => h < o.up + o.h / 2 + 1 && h + tall > o.up,
+          _ => false,
+        };
+      });
       if (hit) {
         end = at;
         break;
       }
       if (v == 0 && at - t >= .1) {
-        end = ahead(g, h, v, at, until).$1; // down: it can choose again
+        end = ahead(g, h, low, at, until, known).$1; // it can choose again
         break;
       }
     }
-    if (end > best + .001) (best, first) = (end, jump);
+    if (end > best + .001) (best, first) = (end, move);
     if (best >= until) break;
   }
-  return (best, first);
+  return known[here] = (best, first);
 }
 
-/// Someone of 9 who plays well: looks at what is coming, and jumps when
-/// not jumping would end badly.
-void playYoung(JumpMini g) {
-  if (g.fall == JumpFall.none && g.grounded && ahead(g, g.y, 0, 0, 1.4).$2) {
-    g.key(' ');
-  }
+/// Someone who plays well: looks at what is coming, and jumps or ducks when
+/// not doing it would end badly.
+void playWell(JumpMini g) {
+  if (g.fall != JumpFall.none || !g.grounded) return;
+  final move = ahead(g, g.y, g.duck, 0, 1.4, {}).$2;
+  if (move != null) g.key(move);
 }
 
 void main() {
@@ -171,7 +181,7 @@ void main() {
         final g = JumpMini(seed, MiniCtx(age: age));
         var was = JumpFall.none;
         for (var i = 0; i < 50 * 90; i++) {
-          age == 13 ? play(g) : playYoung(g);
+          playWell(g);
           g.tick(.02);
           if (g.fall != JumpFall.none && was == JumpFall.none) falls++;
           was = g.fall;
@@ -182,7 +192,7 @@ void main() {
       }
       // ignore: avoid_print
       print('age $age: $falls falls, ${total ~/ 6} points');
-      expect(falls, lessThan(age == 13 ? 40 : 6));
+      expect(falls, lessThan(6));
     }
   });
 
