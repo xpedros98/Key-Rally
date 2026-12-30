@@ -72,6 +72,7 @@ void main() {
   test('a whole game: the opening, rounds on the board, a winner', () async {
     final (host, pupils) = await room(4);
     host
+      ..planned = false
       ..setMinutes(.5)
       ..next(); // teams
     void maths() => host.state.picked = List.filled(boardSquares, 'maths');
@@ -250,11 +251,17 @@ void main() {
       return host.state.played;
     }
 
-    final first = game().toSet();
-    expect(first.length, 10); // no repeats
+    // The rounds that teach come round again by design; the minigames
+    // for fun do not repeat, and a new game brings other ones.
+    final taught = lessons.expand((l) => l).toSet();
+    List<String> fun(List<String> played) =>
+        played.skip(1).where((g) => !taught.contains(g)).toList();
+    final first = fun(game());
+    expect(first.toSet().length, first.length); // no repeats
     host.newGame();
     // (but for the one that every game opens the board with)
-    expect(game().toSet().intersection(first)..remove(firstGame), isEmpty);
+    expect(fun(game()).toSet().intersection(first.toSet())..remove(firstGame),
+        isEmpty);
   });
 
   test('the older level asks harder sums', () {

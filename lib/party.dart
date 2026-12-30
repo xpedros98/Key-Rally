@@ -42,6 +42,15 @@ const sceneGames = <String, Set<String>>{
   'volcano': {'smash', 'stop', 'wall', 'bomb', 'tug', 'memory'},
 };
 
+/// The rounds that teach, by kind: the keyboard, the blanks to fill in and
+/// the words. A game goes one of these, then a minigame for fun, then the
+/// next kind, and so on: see [PartyHost.planFor].
+const lessons = <List<String>>[
+  ['rally', 'rain', 'race'],
+  ['labels', 'gap', 'labels'],
+  ['anagram', 'snake', 'quiz'],
+];
+
 /// Minigames that are still in the program but no longer come up on the
 /// board: the treasure thieves made way for the pictures to label.
 const retired = {
@@ -685,6 +694,7 @@ class PartyHost extends ChangeNotifier {
   /// What each square of the board holds: a minigame, in an order that is
   /// new in every game, with those of the last game towards the end.
   List<String> _pick() {
+    _plan = const [];
     final can = _playable();
     final all = [
       ...can.where((g) => !_lastPlayed.contains(g)).toList()..shuffle(_random),
@@ -717,6 +727,70 @@ class PartyHost extends ChangeNotifier {
       });
     board.setRange(fixed, board.length, [for (final i in order) rest[i]]);
     return board;
+  }
+
+  /// What is played in each round, decided before the game starts: the die
+  /// only looks as if it chose. After [firstGame], a round that teaches
+  /// (keyboard, blanks, words, in turn) and a minigame for fun, one after
+  /// the other. Nothing for fun comes up twice before all have come up.
+  List<String> planFor(int rounds) {
+    final can = _playable();
+    if (can.isEmpty) return const [];
+    final taught = lessons.expand((l) => l).toSet();
+    final fun = [
+      ...can.where((g) => !taught.contains(g) && !_lastPlayed.contains(g)).toList()
+        ..shuffle(_random),
+      ...can.where((g) => !taught.contains(g) && _lastPlayed.contains(g)).toList()
+        ..shuffle(_random),
+    ];
+    if (fun.remove(firstGame)) fun.insert(0, firstGame);
+    final kinds = [
+      for (final l in lessons) [...l.where(can.contains)]
+    ].where((l) => l.isNotEmpty).toList();
+    final plan = <String>[];
+    var f = 0, k = 0;
+    // Each kind starts wherever, so that two games do not open alike.
+    final turn = [for (final l in kinds) _random.nextInt(l.length)];
+    // Round 0 is the opening minigame; the first roll is round 1.
+    for (var r = 1; plan.length < rounds + 2; r++) {
+      final teach = r.isEven && kinds.isNotEmpty;
+      if (teach || fun.isEmpty) {
+        final kind = k++ % kinds.length;
+        plan.add(kinds[kind][turn[kind]++ % kinds[kind].length]);
+      } else {
+        plan.add(fun[f++ % fun.length]);
+      }
+    }
+    return plan;
+  }
+
+  List<String> _plan = const [];
+
+  /// With false the squares keep whatever they hold and the die is only
+  /// luck: for the tests that lay the board out by hand.
+  bool planned = true;
+
+  /// The die for team [t] now: it looks like luck, but it keeps the game
+  /// as long as its rounds. Each roll takes the team near where it should
+  /// be by this round, and nobody gets to the end before the last one.
+  int _dieFor(int t) {
+    final s = state, last = s.squares - 1;
+    final lastRound = s.round >= s.rounds - 1;
+    final ideal = last * (s.round + 1) / math.max(1, s.rounds);
+    final ok = [
+      for (var d = 1; d <= 6; d++)
+        if (lastRound || landing(s.pos[t], d, last) != last) d
+    ];
+    if (ok.isEmpty) return 1 + _random.nextInt(6);
+    ok.sort((a, b) => (landing(s.pos[t], a, last) - ideal)
+        .abs()
+        .compareTo((landing(s.pos[t], b, last) - ideal).abs()));
+    // In the last round, the end itself if it is within reach.
+    if (lastRound && landing(s.pos[t], ok.first, last) == last) {
+      return ok.first;
+    }
+    // One of the three that fit best, so that it never looks the same.
+    return ok[_random.nextInt(math.min(3, ok.length))];
   }
 
   /// A square whose minigame has been played gets another: one not played
@@ -877,8 +951,13 @@ class PartyHost extends ChangeNotifier {
     final s = state;
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
-    final die = 1 + _random.nextInt(6);
+    final die = planned ? _dieFor(t) : 1 + _random.nextInt(6);
     final at = landing(s.pos[t], die, s.squares - 1);
+    // Whatever square it is, it holds what this round was to be.
+    if (_plan.isEmpty) _plan = planFor(s.rounds);
+    if (planned && s.round - 1 >= 0 && s.round - 1 < _plan.length && at > 0) {
+      s.picked[at] = _plan[s.round - 1];
+    }
     s.members[s.rollers[t]]?.rolls++;
     s.over = -1;
     _home = s.pos[t];
