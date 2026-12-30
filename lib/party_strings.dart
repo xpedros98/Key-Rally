@@ -22,7 +22,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racenext': 'Després:',
     'm_course': 'Cursa d\'obstacles',
     'h_course':
-        'Corre cap al fons! ← → canvia de carril, ESPAI salta, ↓ ajup-te. Vigila els pèndols!',
+        'Corre cap al fons! ← → canvia de carril, ESPAI salta, ↓ ajup-te. Vigila els pèndols i trepitja els turbos!',
     'coursekeys': '← → carril · ESPAI salta · ↓ ajup-te',
     'rocketkey': 'ENTER = COET!',
     'mindyours': 'Tu a lo teu!',
@@ -146,7 +146,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racenext': 'Después:',
     'm_course': 'Carrera de obstáculos',
     'h_course':
-        '¡Corre hacia el fondo! ← → cambia de carril, ESPACIO salta, ↓ agáchate. ¡Cuidado con los péndulos!',
+        '¡Corre hacia el fondo! ← → cambia de carril, ESPACIO salta, ↓ agáchate. ¡Cuidado con los péndulos y pisa los turbos!',
     'coursekeys': '← → carril · ESPACIO salta · ↓ agáchate',
     'rocketkey': '¡ENTER = COHETE!',
     'mindyours': '¡Tú a lo tuyo!',
@@ -269,7 +269,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'racenext': 'Next:',
     'm_course': 'Obstacle course',
     'h_course':
-        'Run into the screen! ← → change lane, SPACE jumps, ↓ ducks. Mind the swinging balls!',
+        'Run into the screen! ← → change lane, SPACE jumps, ↓ ducks. Mind the swinging balls and drive over the turbos!',
     'coursekeys': '← → lane · SPACE jump · ↓ duck',
     'rocketkey': 'ENTER = ROCKET!',
     'mindyours': 'Mind your own game!',

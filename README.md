@@ -187,7 +187,7 @@ les seves jugades i les regles s'apliquen a la pàgina del mestre
 | Blocs en equip | Tot l'equip omple la mateixa caixa: cadascú hi mou la seva peça alhora i les files són de tots | 2 |
 | Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és. Cada torn comença dient si dibuixes o endevines, no es para entre dibuixos i al final surt una galeria amb tots | 4 |
 | Cursa de teclat | Tots al mateix circuit vist des de dalt, nou cada vegada, que envolta la paraula i les mans sobre el teclat: escriu paraules per fer voltes i mira on van els altres | 1 |
-| Cursa d'obstacles | Llisques cap al fons de la pantalla per una pista al cel amb una càpsula del teu color i la teva cara: ← → canvia de carril (la pista s'inclina), Espai salta, ↓ s'aixafa. Hi ha blocs, murs, barres, forats i pèndols, i els altres hi van com a fantasmes | 1 |
+| Cursa d'obstacles | Llisques cap al fons de la pantalla per una pista al cel amb una càpsula del teu color i la teva cara: ← → canvia de carril (la pista s'inclina), Espai salta, ↓ s'aixafa. Hi ha blocs, murs, barres, forats i pèndols, turbos a terra que et donen una empenta, i els altres hi van com a fantasmes | 1 |
 
 ### Pedagògics i d'oci
 

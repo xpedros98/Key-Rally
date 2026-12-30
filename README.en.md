@@ -187,7 +187,7 @@ number of players.
 | Team blocks | The whole team fills the same box: everyone moves a brick of their own at once and the rows are everybody's | 2 |
 | Draw it! | One player of each team draws with the mouse and the others type what it is. Each turn opens by saying whether you draw or guess, nothing stops between drawings and a gallery of them all comes at the end | 4 |
 | Typing race | Everyone on the same circuit seen from above, a new one each time, that goes round the word and the hands on the keyboard: type words to lap it and see where the others are | 1 |
-| Obstacle course | You glide into the screen along a track in the sky in a pod of your colour with your face on it: ← → change lane (the track tips), Space jumps, ↓ goes flat. There are blocks, walls, bars, holes and swinging balls, and the others go there as ghosts | 1 |
+| Obstacle course | You glide into the screen along a track in the sky in a pod of your colour with your face on it: ← → change lane (the track tips), Space jumps, ↓ goes flat. There are blocks, walls, bars, holes and swinging balls, turbos on the floor that give you a push, and the others go there as ghosts | 1 |
 
 ### Learning games and fun games
 

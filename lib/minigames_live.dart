@@ -349,6 +349,33 @@ class RaceRules extends ProgressRules {
 class CourseRules extends ProgressRules {
   CourseRules(int seed, PartyState party)
       : super(seed, party, most: 34, worth: 1.1);
+
+  /// How each runner was going when they last said so: when that was on
+  /// their own clock, metres run, pace, seconds left of a turbo (or, below
+  /// zero, of a stumble) and lane. The others' pages work out from it where
+  /// the runner must be now.
+  final going = <String, List<num>>{};
+
+  @override
+  void move(Member who, Map<String, dynamic> m) {
+    super.move(who, m);
+    final g = m['g'];
+    if (g is! List || g.length != 5) return;
+    if (g.any((e) => e is! num || !e.isFinite)) return;
+    final n = [for (final e in g) (e as num).toDouble()];
+    double tidy(double x) => (x * 100).round() / 100;
+    going[who.id] = [
+      tidy(n[0].clamp(0, 9999)),
+      tidy(n[1].clamp(0, where[who.id] ?? 0)),
+      tidy(n[2].clamp(0, 25)),
+      tidy(n[3].clamp(-2, 2)),
+      n[4].round().clamp(0, 2),
+    ];
+    dirty = true;
+  }
+
+  @override
+  Map<String, dynamic> view() => {...super.view(), 'g': going};
 }
 
 // ------------------------------------------------------------ shared pieces
@@ -998,10 +1025,136 @@ class Thing {
   bool done = false, taken = false;
 }
 
+/// A turbo on the floor of one lane: whoever glides over it shoots off.
+class Turbo {
+  Turbo(this.z, this.lane);
+  final double z; // metres from the start
+  final int lane;
+  bool done = false, taken = false;
+
+  static const long = 2.6;
+}
+
+/// Another runner on the course. Their page says now and then how they are
+/// going; in between, this one works out where they must be by now, and
+/// they get past the obstacles like anybody else.
+class _Runner {
+  // What they last said.
+  double t = -1, told = 0, pace = 0, effect = 0;
+  int lane = 1;
+
+  /// How much later than their clock the quickest of their messages came.
+  double late = 0;
+
+  // What is drawn.
+  double at = 0, v = 0; // metres run, and metres a second
+  double x = 0, y = 0, vy = 0, fold = 0, spring = CourseMini._tall;
+  bool turbo = false, hurt = false;
+
+  /// Longest guess without news of them: then they slow down and wait.
+  static const patience = 4.0;
+
+  void hear(List<num> g, double clock) {
+    final now = g[0].toDouble();
+    if (now == t) return;
+    final delay = clock - now;
+    // (An earlier time than before: their page was loaded again.)
+    late = t < 0 || now < t ? delay : math.min(delay, late + .05);
+    final first = t < 0;
+    t = now;
+    told = g[1].toDouble();
+    pace = g[2].toDouble();
+    effect = g[3].toDouble();
+    lane = g[4].toInt().clamp(0, 2);
+    if (first) x = CourseMini.lanes[lane];
+  }
+
+  /// Seconds since what they last said was true. Everyone's clock starts
+  /// with the game; if theirs clearly did not, it is worked out from how
+  /// late their messages come.
+  double age(double clock) {
+    final skew = late >= -.3 && late <= 1.6 ? 0.0 : late - .4;
+    return math.max(0, clock - t - skew);
+  }
+
+  void step(double dt, double clock, Iterable<Thing> things) {
+    final old = age(clock), a = math.min(old, patience);
+    final gain = effect > 0 ? CourseMini._push : CourseMini._trip - 1;
+    final under = a < effect.abs();
+    turbo = under && effect > 0;
+    hurt = under && effect < 0;
+    final want = told + pace * a + pace * gain * math.min(a, effect.abs());
+    final going = old > patience ? 0.0 : pace * (under ? 1 + gain : 1);
+    final off = want - at;
+    if (off.abs() > 40) {
+      // Too far out to make up on the way: it was out of sight, or nearly.
+      at = want;
+      v = going;
+    } else {
+      // A little faster or slower until it is where it should be: never a
+      // leap, never a dead stop.
+      final aim =
+          math.max(0.0, going + (off * 1.4).clamp(-.45 * pace, .6 * pace));
+      v += (aim - v) * math.min(1.0, dt * 5);
+      at += v * dt;
+    }
+
+    // What is in front of them, and what they do about it.
+    var to = lane;
+    var flat = false;
+    final fast = math.max(v, 4.0);
+    for (final t in things) {
+      final time = (t.z - at) / fast;
+      if (time > .8 || t.z - at < -1.2) continue;
+      switch (t.kind) {
+        case Hurdle.block:
+          if (t.lanes & (1 << to) != 0) {
+            for (final l in [1, 0, 2]) {
+              if (t.lanes & (1 << l) == 0) {
+                to = l;
+                break;
+              }
+            }
+          }
+        case Hurdle.wall:
+        case Hurdle.hole:
+          if (time > 0 && time < .22 && y == 0) vy = 6.6;
+        case Hurdle.bar:
+          if (time < .3) flat = true;
+        case Hurdle.swing:
+        case Hurdle.star:
+          break;
+      }
+    }
+    x += (CourseMini.lanes[to] - x) * math.min(1.0, dt * 9);
+    vy -= 18 * dt;
+    y = math.max(0, y + vy * dt);
+    if (y == 0) vy = 0;
+    fold += ((flat && y == 0 ? 1 : 0) - fold) * math.min(1.0, dt * 14);
+    final rest = CourseMini._tall * (1 - fold * .9);
+    final reach =
+        y == 0 || y < CourseMini._reach ? rest + y : CourseMini._tall * .55;
+    spring += (reach - spring) * math.min(1.0, dt * 26);
+  }
+}
+
 /// The obstacle course: you run into the screen along a track in the sky.
 /// Arrows change lane, space jumps, the down arrow ducks.
 class CourseMini extends GroupMini with _Others {
-  CourseMini(super.seed, super.ctx);
+  CourseMini(int seed, MiniCtx ctx)
+      : _luck = math.Random(seed ^ 0x7B0),
+        super(seed, ctx);
+
+  /// Where the turbos go: apart, but the same for everyone too.
+  final math.Random _luck;
+  final turbos = <Turbo>[];
+  double turbo = 0; // seconds left of the push
+
+  /// How long a turbo lasts, how much faster it goes, and how much is left
+  /// of the pace after a knock.
+  static const _turboLong = 1.2, _push = .45, _trip = .42;
+
+  final _runners = <String, _Runner>{};
 
   static const lanes = [-1.6, 0.0, 1.6];
   static const _holeLong = 3.0, _rope = 3.5, _pivot = 4.2;
@@ -1014,18 +1167,61 @@ class CourseMini extends GroupMini with _Others {
   int hits = 0, stars = 0;
   final things = <Thing>[];
   double _made = 26; // the course is laid as far as here
-  double _told = 0, _since = 0;
+  double _since = 0;
   double _landed = -9; // when it last came down from a jump
 
   @override
   double get mine => dist + bonus;
   @override
-  double get topSpeed => 30;
+  double get topSpeed => 34;
 
-  double get speed {
-    final top = ctx.older ? 22.0 : 18.0;
-    final v = math.min(top, (ctx.older ? 11.0 : 9.0) + dist * .006);
-    return stumble > 0 ? v * .42 : v;
+  /// The pace without knocks or turbos.
+  double get pace =>
+      math.min(ctx.older ? 22.0 : 18.0, (ctx.older ? 11.0 : 9.0) + dist * .006);
+
+  double get speed => stumble > 0
+      ? pace * _trip
+      : pace * (1 + _push * math.min(1.0, turbo / .25));
+
+  @override
+  void hear(Map<String, dynamic> view, PartyState s) {
+    super.hear(view, s);
+    _runners.removeWhere((id, _) => !seen.containsKey(id));
+    final g = view['g'];
+    if (g is! Map) return;
+    for (final id in seen.keys) {
+      final said = g[id];
+      if (said is! List || said.length != 5) continue;
+      if (said.any((e) => e is! num)) continue;
+      _runners.putIfAbsent(id, _Runner.new).hear(said.cast<num>(), clock);
+    }
+  }
+
+  @override
+  void follow(double dt) {
+    for (final e in _runners.entries) {
+      final r = e.value..step(dt, clock, things);
+      // In the ranking the stars count too, as in the points.
+      final o = seen[e.key];
+      if (o != null) o.shown = r.at + math.max(0, o.told - r.told);
+    }
+  }
+
+  /// Tells the others how this runner is going. Only the latest matters:
+  /// it takes the place of whatever has not gone out yet.
+  void _tell() {
+    double tidy(double x) => (x * 100).round() / 100;
+    out.clear();
+    send({
+      'x': tidy(mine),
+      'g': [
+        tidy(clock),
+        tidy(dist),
+        tidy(pace),
+        tidy(stumble > 0 ? -stumble : turbo),
+        lane
+      ],
+    });
   }
 
   /// Where the ball of a swing is across the track, now or [ahead]
@@ -1063,6 +1259,11 @@ class CourseMini extends GroupMini with _Others {
           things.add(Thing(_made + 3.5 + i * 1.6, Hurdle.star, lanes: 1 << l));
         }
       }
+      // Now and then a turbo, with a clear stretch behind it to enjoy it.
+      if (_luck.nextInt(4) == 0) {
+        turbos.add(Turbo(_made + 9, _luck.nextInt(3)));
+        _made += 26;
+      }
     }
   }
 
@@ -1077,6 +1278,7 @@ class CourseMini extends GroupMini with _Others {
   void _hit() {
     hits++;
     stumble = 1.0;
+    turbo = 0;
     vy = 0;
   }
 
@@ -1102,8 +1304,9 @@ class CourseMini extends GroupMini with _Others {
 
   @override
   void step(double dt) {
-    follow(dt);
     _lay();
+    follow(dt);
+    turbo = math.max(0, turbo - dt);
     stumble = math.max(0, stumble - dt);
     duck = math.max(0, duck - dt);
     _fold += ((duck > 0 && y == 0 ? 1 : 0) - _fold) * math.min(1.0, dt * 18);
@@ -1142,18 +1345,26 @@ class CourseMini extends GroupMini with _Others {
       }
     }
     things.removeWhere((t) => t.z < dist - 8);
+    for (final t in turbos) {
+      if (t.done || dist < t.z) continue;
+      if (dist > t.z + Turbo.long) {
+        t.done = true;
+      } else if (_myLane == t.lane && y < .25 && stumble <= 0) {
+        t.done = t.taken = true;
+        turbo = _turboLong;
+      }
+    }
+    turbos.removeWhere((t) => t.z < dist - 8);
+    // Always something fresh to go out with the next batch.
     _since += dt;
-    if (_since >= .5 && mine - _told >= 1) {
+    if (_since >= .1) {
       _since = 0;
-      _told = mine;
-      send({'x': mine});
+      _tell();
     }
   }
 
   @override
-  void finish() {
-    if (mine > _told) send({'x': mine});
-  }
+  void finish() => _tell();
 
   @override
   void key(String k) {
@@ -1400,6 +1611,69 @@ class CourseMini extends GroupMini with _Others {
     }
   }
 
+  /// A turbo: a lit panel on the floor with arrows running forwards.
+  void _pad(Canvas c, Turbo t) {
+    final z = t.z - dist;
+    if (z < -2.4 || z > 80) return;
+    final mid = lanes[t.lane];
+    Path flat(double x0, double x1, double z0, double z1) =>
+        _quad(_at(x0, 0, z0), _at(x1, 0, z0), _at(x1, 0, z1), _at(x0, 0, z1));
+    c.drawPath(flat(mid - .72, mid + .72, z, z + Turbo.long),
+        Paint()..color = const Color(0xFF201A44));
+    c.drawPath(
+        flat(mid - .64, mid + .64, z + .1, z + Turbo.long - .1),
+        Paint()
+          ..color =
+              t.taken ? const Color(0xFFFFE08A) : const Color(0xFFF2701D));
+    const thick = .38, tip = .42;
+    const room = Turbo.long - .2 - thick - tip;
+    for (var i = 0; i < 3; i++) {
+      final f = (i / 3 + clock * 1.3) % 1;
+      final a = z + .1 + f * room;
+      // They fade in at the back and out at the front.
+      final lit = math.sin(f * math.pi);
+      c.drawPath(
+          Path()
+            ..addPolygon([
+              _at(mid - .52, 0, a),
+              _at(mid, 0, a + tip),
+              _at(mid + .52, 0, a),
+              _at(mid + .52, 0, a + thick),
+              _at(mid, 0, a + thick + tip),
+              _at(mid - .52, 0, a + thick),
+            ], true),
+          Paint()
+            ..color = const Color(0xFFFFF3B0).withAlpha((255 * lit).round()));
+    }
+  }
+
+  /// The fire a turbo leaves behind a ball standing at [feet].
+  void _flames(Canvas c, Offset feet, double unit, double f) {
+    for (final side in [-1.0, 1.0]) {
+      final wave = 1 + .12 * math.sin(clock * 22 + side);
+      for (final (k, colour) in const [
+        (1.0, Color(0xFFE0483A)),
+        (.68, Color(0xFFF2901D)),
+        (.36, Color(0xFFFFF3B0)),
+      ]) {
+        final from = feet + Offset(side * unit * .3, -unit * .16);
+        final wide = unit * .17 * k, long = unit * .75 * k * f * wave;
+        final end = from + Offset(side * long * .55, long * .8);
+        c.drawPath(
+            Path()
+              ..moveTo(from.dx - wide, from.dy)
+              ..quadraticBezierTo(
+                  from.dx - wide, from.dy + long * .5, end.dx, end.dy)
+              ..quadraticBezierTo(
+                  from.dx + wide, from.dy + long * .5, from.dx + wide, from.dy)
+              ..arcToPoint(Offset(from.dx - wide, from.dy),
+                  radius: Radius.circular(wide), clockwise: false)
+              ..close(),
+            Paint()..color = colour.withAlpha((230 * math.min(1, f)).round()));
+      }
+    }
+  }
+
   /// The player on the track: a little round craft that glides, in their
   /// colour and with their face on it. Nothing on it spins or flickers.
   void _ball(Canvas c, Offset feet0, double unit, Look look,
@@ -1634,14 +1908,19 @@ class CourseMini extends GroupMini with _Others {
       }
     }
 
+    for (final t in turbos.reversed) {
+      _pad(c, t);
+    }
+
     // Everything on the track, the furthest first; the other runners
     // among it, as ghosts; then this runner; then what is already behind.
     final ahead = things.where((t) => t.z - dist > .3).toList()
       ..sort((a, b) => b.z.compareTo(a.z));
     final ghosts = [
-      for (final e in seen.entries)
-        if (e.value.shown - mine > -3 && e.value.shown - mine < 60)
-          (e.key, e.value.shown - mine)
+      // By metres run, without the stars: beside whatever they are beside.
+      for (final e in _runners.entries)
+        if (e.value.at - dist > -3 && e.value.at - dist < 60)
+          (e.key, e.value.at - dist)
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     var g = 0;
     void ghostsBefore(double z) {
@@ -1649,12 +1928,29 @@ class CourseMini extends GroupMini with _Others {
         final (id, gz) = ghosts[g++];
         final m = party?.members[id];
         if (m == null) continue;
-        final lx = lanes[id.codeUnits.fold<int>(3, (a, b) => a * 7 + b) % 3];
-        final feet = _at(lx * .9 + .35, 0, gz);
-        _ball(c, feet, _unit * _s(gz), lookOf(m.look, m.color, m.ride),
-            alpha: .55);
+        final o = _runners[id]!;
+        // A little to one side, always the same, so two in a lane show.
+        final aside = (id.codeUnits.fold<int>(3, (a, b) => a * 7 + b) % 3 - 1);
+        final gx = o.x + aside * .28, unit = _unit * _s(gz);
+        final top = o.y > 0 ? o.y + _tall : o.spring;
+        final feet = _at(gx, math.max(0, top - o.spring), gz);
+        // They fade in far away, and out as they fall behind.
+        final fade = math.min(
+            ((gz + 3) / 1.8).clamp(0.0, 1.0), ((60 - gz) / 12).clamp(0.0, 1.0));
+        c.drawOval(
+            Rect.fromCenter(
+                center: _at(gx, 0, gz), width: unit * .75, height: unit * .16),
+            Paint()
+              ..color = const Color(0xFF201A44).withAlpha((60 * fade).round()));
+        if (o.turbo) _flames(c, feet, unit, .8 * fade);
+        _ball(c, feet, unit, lookOf(m.look, m.color, m.ride),
+            fold: o.fold,
+            spring: math.min(o.spring, top),
+            hurt: o.hurt,
+            stretch: (o.vy * .012).clamp(-.12, .16),
+            alpha: .6 * fade);
         if (gz < 30) {
-          label(c, m.name, feet - Offset(0, 1.75 * _unit * _s(gz)),
+          label(c, m.name, feet - Offset(0, 1.75 * unit),
               math.max(10, 20 * _s(gz) + 6), Vint.teams[m.team.clamp(0, 1)],
               font: 'Rubik', weight: FontWeight.w800);
         }
@@ -1686,6 +1982,7 @@ class CourseMini extends GroupMini with _Others {
                   const Color(0xFFFFFFFF).withAlpha((170 * (1 - f)).round()));
       }
     }
+    if (turbo > 0) _flames(c, feet, _unit, math.min(1.0, turbo / .4));
     // The player glides along: up for a jump, flat to duck, red for a
     // moment after a knock.
     _ball(c, feet, _unit, ctx.look,
@@ -1733,6 +2030,10 @@ class CourseMini extends GroupMini with _Others {
         label(c, ctx.t('coursekeys'), tip.center, 17, Vint.ink,
             font: 'Rubik', weight: FontWeight.w800, maxWidth: tip.width - 16);
       }
+    }
+    if (turbo > 0) {
+      label(c, 'TURBO!', Offset(w / 2, 92), 40,
+          Vint.mustard.withAlpha((255 * math.min(1, turbo / .4)).round()));
     }
     if (stumble > .55) {
       c.drawRect(all, Paint()..color = const Color(0xFFE0483A).withAlpha(60));
