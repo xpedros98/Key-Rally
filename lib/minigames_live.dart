@@ -1116,6 +1116,18 @@ class CourseMini extends GroupMini with _Others {
       vy = 0;
       if (high) _landed = clock;
     }
+    // The accordion in a jump: it stretches from the track as the ball
+    // goes up, lets go and tucks itself in under the ball, reaches down
+    // for the track again, and is squashed and springs back on landing.
+    if (y > 0) {
+      final to = y < _reach ? _rest + y : _rest * .55;
+      _spring += (to - _spring) * math.min(1.0, dt * 26);
+    } else {
+      final since = clock - _landed;
+      final squash =
+          since < .7 ? .4 * math.exp(-since * 7) * math.cos(since * 24) : 0.0;
+      _spring = _rest * (1 - squash);
+    }
     for (final t in things) {
       if (t.done || t.z - dist > .25) continue;
       t.done = true;
@@ -1166,6 +1178,13 @@ class CourseMini extends GroupMini with _Others {
 
   /// How far the accordion under the ball is folded: 1 when ducking.
   double _fold = 0;
+
+  /// How long the accordion is right now, in the track's units, and how
+  /// long when it just stands there. It lets go of the track once the
+  /// ball is [_reach] up.
+  double _spring = _tall;
+  static const _tall = .62, _reach = .6;
+  double get _rest => _tall * (1 - _fold * .9);
 
   /// The colours of the track change every so often, and every other
   /// stretch runs through a tunnel.
@@ -1385,28 +1404,60 @@ class CourseMini extends GroupMini with _Others {
   /// colour and with their face on it. Nothing on it spins or flickers.
   void _ball(Canvas c, Offset feet0, double unit, Look look,
       {double fold = 0,
+      double? spring,
       bool hurt = false,
       double stretch = 0,
       double alpha = 1}) {
     var feet = feet0;
     final r = unit * .42;
-    // The accordion it rides on: tall when it stands, pressed flat to go
-    // under a bar, pulled long in a jump.
-    final tall = unit * (.62 * (1 - fold * .9) + stretch * .6);
+    // The accordion it rides on, all in one piece: tall when it stands,
+    // pressed flat to go under a bar, pulled long in a jump.
+    final tall = unit * (spring ?? _tall * (1 - fold * .9));
+    Color shade(Color x) => x.withAlpha((255 * alpha).round());
     const pleats = 5;
-    for (var i = 0; i < pleats; i++) {
-      final y0 = feet.dy - tall * i / pleats;
-      final wide = r * (i.isEven ? 1.5 : 1.05);
-      final ring = Rect.fromCenter(
-          center: Offset(feet.dx, y0 - tall / pleats / 2),
-          width: wide,
-          height: math.max(3, tall / pleats * 1.25));
+    final out = r * .78, inn = r * .5;
+    final sides = Path()..moveTo(feet.dx - inn, feet.dy);
+    for (var i = 1; i <= pleats * 2; i++) {
+      sides.lineTo(
+          feet.dx - (i.isOdd ? out : inn), feet.dy - tall * i / (pleats * 2));
+    }
+    for (var i = pleats * 2; i >= 0; i--) {
+      sides.lineTo(
+          feet.dx + (i.isOdd ? out : inn), feet.dy - tall * i / (pleats * 2));
+    }
+    sides.close();
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    c.drawPath(sides, Paint()..color = shade(const Color(0xFF4A515C)));
+    // The folds: a bright ridge where it sticks out, a dark crease where
+    // it goes in.
+    for (var i = 1; i < pleats * 2; i++) {
+      final y0 = feet.dy - tall * i / (pleats * 2);
+      final half = i.isOdd ? out : inn;
+      c.drawLine(
+          Offset(feet.dx - half, y0),
+          Offset(feet.dx + half, y0),
+          line
+            ..color = shade(
+                i.isOdd ? const Color(0xFFA9B4BE) : const Color(0xFF262A31))
+            ..strokeWidth = math.max(1.2, unit * (i.isOdd ? .035 : .025)));
+    }
+    c.drawPath(
+        sides,
+        line
+          ..color = shade(Vint.ink)
+          ..strokeWidth = math.max(1.5, r * .07));
+    // A plate at each end.
+    for (final y0 in [feet.dy, feet.dy - tall]) {
+      final plate = Rect.fromCenter(
+          center: Offset(feet.dx, y0),
+          width: r * 1.7,
+          height: math.max(3, unit * .07));
       c.drawRRect(
-          RRect.fromRectAndRadius(ring, Radius.circular(ring.height / 2)),
-          Paint()
-            ..color =
-                (i.isEven ? const Color(0xFF3A3F47) : const Color(0xFF8E99A3))
-                    .withAlpha((255 * alpha).round()));
+          RRect.fromRectAndRadius(plate, Radius.circular(plate.height / 2)),
+          Paint()..color = shade(const Color(0xFF8E99A3)));
     }
     feet = feet - Offset(0, tall);
     final colour = look.scooter;
@@ -1615,7 +1666,9 @@ class CourseMini extends GroupMini with _Others {
       _thing(c, t);
     }
     ghostsBefore(.3);
-    final feet = _at(x, y, 0);
+    // The ball flies; the accordion hangs on to the track while it can.
+    final top = y > 0 ? y + _rest : _spring;
+    final feet = _at(x, math.max(0, top - _spring), 0);
     c.drawOval(
         Rect.fromCenter(
             center: _at(x, 0, 0), width: 74 - y * 22, height: 16 - y * 4),
@@ -1637,6 +1690,7 @@ class CourseMini extends GroupMini with _Others {
     // moment after a knock.
     _ball(c, feet, _unit, ctx.look,
         fold: _fold,
+        spring: math.min(_spring, top),
         hurt: stumble > .45,
         stretch: (vy * .012).clamp(-.12, .16));
     // Not what is right at the eye: it would fill the screen.
