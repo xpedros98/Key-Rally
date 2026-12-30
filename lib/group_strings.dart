@@ -11,6 +11,8 @@ const Map<String, Map<String, String>> groupStrings = {
         'Qui guanya el minijoc es queda la casella. Si perd qui ha tirat, torna enrere!',
     'w4':
         'Guanya el primer equip que arriba a la META amb el número exacte i hi guanya el minijoc.',
+    'w5':
+        "Al taulell, clica una casella per veure què s'hi juga. Roda del ratolí: apropa; arrossega: mou.",
     'pressenter': 'Prem ENTER per començar!',
     'youready': 'Ja estàs a punt!',
     'readycount': 'A punt: {} de {}',
@@ -93,6 +95,8 @@ const Map<String, Map<String, String>> groupStrings = {
         'Quien gana el minijuego se queda la casilla. Si pierde quien ha tirado, ¡vuelve atrás!',
     'w4':
         'Gana el primer equipo que llega a la META con el número exacto y gana allí el minijuego.',
+    'w5':
+        'En el tablero, haz clic en una casilla para ver qué se juega. Rueda del ratón: acerca; arrastra: mueve.',
     'pressenter': '¡Pulsa ENTER para empezar!',
     'youready': '¡Listo! Ya está',
     'readycount': 'Listos: {} de {}',
@@ -175,6 +179,8 @@ const Map<String, Map<String, String>> groupStrings = {
         'Whoever wins the minigame keeps the square. If the team that rolled loses, back it goes!',
     'w4':
         'The first team to reach the END with the exact number, and win its minigame, wins.',
+    'w5':
+        'On the board, click a square to see what is played there. Mouse wheel: closer; drag: move around.',
     'pressenter': 'Press ENTER to begin!',
     'youready': 'You are ready!',
     'readycount': 'Ready: {} of {}',

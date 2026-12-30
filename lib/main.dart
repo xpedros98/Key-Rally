@@ -443,7 +443,7 @@ class StageView extends StatelessWidget {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (var i = 1; i <= 4; i++)
+                          for (var i = 1; i <= 5; i++)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 5),
                               child: Row(
