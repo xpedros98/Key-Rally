@@ -74,7 +74,7 @@ const resultsSeconds = 9.0, boardSeconds = 4.0;
 /// A minigame to show off: it is the first one played on the board,
 /// whatever the first roll is, when there are enough players for it.
 /// '' for none.
-const firstGame = 'sea';
+const firstGame = '';
 
 /// Minigames that last less than the others, in seconds at most.
 const shortGames = {'quiz': 60.0, 'stop': 46.0};
