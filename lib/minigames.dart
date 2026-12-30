@@ -1783,7 +1783,8 @@ class MemoryMini extends MiniGame {
   }
 }
 
-/// 6. Catch the stars and keep away from the ink blots.
+/// 6. Balls of fire come down the lanes: keep out of their way, pick up
+/// the water, and put them out with the water pistol.
 class DodgeMini extends MiniGame {
   DodgeMini(super.seed, super.ctx);
 
@@ -1793,14 +1794,14 @@ class DodgeMini extends MiniGame {
   final things = <({int lane, double y, bool star})>[];
   double _wait = .6, hurt = 0, _points = 0;
 
-  /// Arrows flying up their lane, and the stones they have blown up.
+  /// Jets of water flying up their lane, and the fires they have put out.
   final arrows = <({int lane, double y})>[];
   final booms = <({int lane, double y, double t})>[];
   double _reload = 0;
   static const _arrowSpeed = 760.0;
 
-  /// Arrows in hand: three to start with, and one more for every sun
-  /// caught, up to five. So the suns still have to be gone for.
+  /// Shots of water in the pistol: three to start with, and one more for
+  /// every refill picked up, up to five. So the water has to be gone for.
   int quiver = 3;
   double _got = -9; // when the last one came
 
@@ -1813,8 +1814,8 @@ class DodgeMini extends MiniGame {
     for (var i = arrows.length - 1; i >= 0; i--) {
       final a = arrows[i];
       final y = a.y - _arrowSpeed * dt;
-      // The first stone in its lane that it reaches goes up in pieces;
-      // suns let it through.
+      // The first fire in its lane that it reaches goes out in steam;
+      // refills let it through.
       final hit = things.indexWhere(
           (t) => !t.star && t.lane == a.lane && t.y > y - 24 && t.y < a.y + 24);
       if (hit >= 0) {
@@ -1882,16 +1883,16 @@ class DodgeMini extends MiniGame {
     wovenLanes(c, x0, lw, lanes, clock * 60);
     for (final t in things) {
       final at = Offset(mid(t.lane), t.y);
-      t.star ? sunCoin(c, at, clock) : thornStone(c, at);
+      t.star ? _refill(c, at, 1) : _fire(c, at, t.lane * 1.7);
     }
-    // Where an arrow from here would go: a dotted line up the lane, as far
-    // as the first stone, which wears a target when there is an arrow.
+    // Where a shot from here would go: a dotted line up the lane, as far
+    // as the first fire, which wears a target when there is water.
     final ahead = things
         .where((t) => !t.star && t.lane == lane && t.y < _meY - 40)
         .fold<double?>(null, (y, t) => y == null || t.y > y ? t.y : y);
     if (quiver > 0) {
       final aim = Paint()
-        ..color = const Color(0xFFD12F2F).withAlpha(150)
+        ..color = const Color(0xFF2F8FD8).withAlpha(170)
         ..strokeWidth = 4
         ..strokeCap = StrokeCap.round;
       final x = mid(_x);
@@ -1903,42 +1904,55 @@ class DodgeMini extends MiniGame {
       if (ahead != null) {
         final at = Offset(mid(lane), ahead);
         final ring = Paint()
-          ..color = const Color(0xFFD12F2F)
+          ..color = const Color(0xFF2F8FD8)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4;
-        c.drawCircle(at, 34 + math.sin(clock * 8) * 3, ring);
+        c.drawCircle(at, 36 + math.sin(clock * 8) * 3, ring);
         for (final d in const [
           Offset(0, -1),
           Offset(0, 1),
           Offset(-1, 0),
           Offset(1, 0)
         ]) {
-          c.drawLine(at + d * 26, at + d * 44, ring);
+          c.drawLine(at + d * 28, at + d * 46, ring);
         }
       }
     }
+    // The jets: a long drop of water going up, with its light.
     for (final a in arrows) {
-      _arrow(c, mid(a.lane), a.y, 1);
+      final at = Offset(mid(a.lane), a.y);
+      c.drawLine(
+          at + const Offset(0, 46),
+          at,
+          Paint()
+            ..color = const Color(0xCC3D9BE9)
+            ..strokeWidth = 12
+            ..strokeCap = StrokeCap.round);
+      c.drawLine(
+          at + const Offset(-2, 36),
+          at + const Offset(-2, 6),
+          Paint()
+            ..color = const Color(0xCCE8F7FF)
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round);
+      c.drawCircle(at, 8, Paint()..color = const Color(0xFF3D9BE9));
     }
-    // A stone blown up: a flash, a ring and pieces flying out.
+    // A fire put out: a hiss of steam going up, and drops flying.
     for (final b in booms) {
       final f = ((clock - b.t) / .6).clamp(0.0, 1.0);
       final at = Offset(mid(b.lane), b.y);
       final fade = ((1 - f) * 255).round();
-      c.drawCircle(at, 14 + f * 30,
-          Paint()..color = const Color(0xFFFFD45A).withAlpha(fade * 2 ~/ 3));
-      c.drawCircle(
-          at,
-          18 + f * 46,
-          Paint()
-            ..color = const Color(0xFFFF8F3F).withAlpha(fade)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 5 * (1 - f) + 1);
+      for (var k = 0; k < 5; k++) {
+        c.drawCircle(
+            at + Offset((k - 2) * 12.0 * (1 + f), -f * 50 - k % 2 * 10),
+            12 + f * 16,
+            Paint()..color = Colors.white.withAlpha(fade * 2 ~/ 3));
+      }
       for (var k = 0; k < 8; k++) {
         final ang = k * math.pi / 4 + b.lane;
         final p = at + Offset(math.cos(ang), math.sin(ang)) * (10 + f * 58);
-        c.drawCircle(p, 5 * (1 - f) + 1,
-            Paint()..color = const Color(0xFF4A4038).withAlpha(fade));
+        c.drawCircle(p, 4 * (1 - f) + 1,
+            Paint()..color = const Color(0xFF3D9BE9).withAlpha(fade));
       }
     }
     c.save();
@@ -1948,20 +1962,70 @@ class DodgeMini extends MiniGame {
         hurt > 0 ? RideMood.skid : RideMood.normal,
         style: CharStyle.inca);
     c.restore();
-    _quiver(c, w);
+    _quiver(c, w, x0);
   }
 
-  /// The arrows in hand, big and in a corner: five places, the full ones
-  /// in colour, and the key that shoots them. With none left it says how
-  /// to get more: catch a sun.
-  void _quiver(Canvas c, double w) {
-    const wide = 236.0, tall = 92.0;
-    final box = Rect.fromLTWH(14, MiniGame.high - tall - 12, wide, tall);
+  /// A ball of fire coming down: flames that lick upwards behind it.
+  void _fire(Canvas c, Offset at, double phase) {
+    c.drawCircle(
+        at,
+        44,
+        Paint()
+          ..shader = const RadialGradient(
+                  colors: [Color(0x88FF8F3F), Color(0x00FF8F3F)])
+              .createShader(Rect.fromCircle(center: at, radius: 44)));
+    for (final (colour, k) in const [
+      (Color(0xFFD9412F), 1.0),
+      (Color(0xFFFF8F3F), .72),
+      (Color(0xFFFFE27A), .42),
+    ]) {
+      final r = 24 * k;
+      final lick = math.sin(clock * 13 + phase) * 6 * k;
+      c.drawPath(
+          Path()
+            ..moveTo(at.dx - r, at.dy)
+            ..quadraticBezierTo(
+                at.dx - r, at.dy - r * 1.5, at.dx + lick, at.dy - r * 2.5)
+            ..quadraticBezierTo(at.dx + r, at.dy - r * 1.5, at.dx + r, at.dy)
+            ..arcToPoint(Offset(at.dx - r, at.dy),
+                radius: Radius.circular(r), clockwise: true)
+            ..close(),
+          Paint()..color = colour);
+    }
+  }
+
+  /// A refill of water: a big drop with its light.
+  void _refill(Canvas c, Offset at, double k, {bool faint = false}) {
+    final r = 20 * k;
+    final drop = Path()
+      ..moveTo(at.dx, at.dy - r * 1.5)
+      ..quadraticBezierTo(at.dx + r * 1.3, at.dy + r * .2, at.dx, at.dy + r)
+      ..quadraticBezierTo(
+          at.dx - r * 1.3, at.dy + r * .2, at.dx, at.dy - r * 1.5);
+    if (faint) {
+      c.drawPath(drop, Paint()..color = const Color(0x33503C28));
+      return;
+    }
+    c.drawPath(drop.shift(Offset(0, 2 * k)),
+        Paint()..color = const Color(0xFF1F5F9E));
+    c.drawPath(drop, Paint()..color = const Color(0xFF3D9BE9));
+    c.drawCircle(at + Offset(-r * .3, r * .1), r * .22,
+        Paint()..color = const Color(0xCCFFFFFF));
+  }
+
+  /// The water in the pistol, big, half way up the left edge: five
+  /// places, the full ones in blue, and the key that shoots. With none
+  /// left it says how to get more: pick up a drop.
+  void _quiver(Canvas c, double w, double room) {
+    final wide = (room - 12).clamp(64.0, 104.0);
+    const tall = 300.0;
+    final box = Rect.fromLTWH(6, (MiniGame.high - tall) / 2, wide, tall);
+    final k = wide / 104;
     final empty = quiver == 0;
-    c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(14)),
-        Paint()..color = const Color(0xE6FFF6E0));
+    c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(16)),
+        Paint()..color = const Color(0xF2FFF6E0));
     c.drawRRect(
-        RRect.fromRectAndRadius(box, const Radius.circular(14)),
+        RRect.fromRectAndRadius(box, const Radius.circular(16)),
         Paint()
           ..color = empty && clock % .8 < .4
               ? const Color(0xFFD12F2F)
@@ -1969,67 +2033,32 @@ class DodgeMini extends MiniGame {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4);
     for (var i = 0; i < 5; i++) {
-      final x = box.left + 26 + i * 30;
-      if (i < quiver) {
-        // The one that came last gives a little hop.
-        final hop = i == quiver - 1 ? math.max(0.0, 1 - (clock - _got) * 3) : 0;
-        _arrow(c, x, box.top + 22 - hop * 10, .82);
-      } else {
-        _arrow(c, x, box.top + 22, .82, faint: true);
-      }
+      // Filled from the bottom up, like a tank.
+      final at = Offset(box.center.dx, box.bottom - 86 - i * 40.0);
+      final hop =
+          i == quiver - 1 ? math.max(0.0, 1 - (clock - _got) * 3) : 0.0;
+      _refill(c, at - Offset(0, hop * 10), .82 * k, faint: i >= quiver);
     }
-    // The key, or the sun that gives one more.
-    final key = Rect.fromLTWH(box.left + 166, box.top + 14, 58, 34);
+    // The key, or what gives one more.
+    final key = Rect.fromCenter(
+        center: Offset(box.center.dx, box.bottom - 34),
+        width: wide - 18,
+        height: 40);
     if (empty) {
-      sunCoin(c, key.center + const Offset(-8, 14), clock);
-      label(c, '+1', key.center + const Offset(20, 14), 24,
+      _refill(c, key.center - Offset(14 * k, -4), .6 * k);
+      label(c, '+1', key.center + Offset(18 * k, 0), 26 * k,
           const Color(0xFFD12F2F));
     } else {
-      c.drawRRect(RRect.fromRectAndRadius(key, const Radius.circular(8)),
+      c.drawRRect(RRect.fromRectAndRadius(key, const Radius.circular(9)),
           Paint()..color = const Color(0xFF3A2A1A));
       c.drawRRect(
           RRect.fromRectAndRadius(
-              key.translate(0, -3).deflate(2), const Radius.circular(7)),
+              key.translate(0, -4).deflate(2), const Radius.circular(8)),
           Paint()..color = const Color(0xFFFFFAEE));
-      label(c, ctx.t('space'), key.center - const Offset(0, 3), 13,
-          const Color(0xFF3A2A1A));
-      label(c, '$quiver', key.center + const Offset(0, 36), 30,
-          const Color(0xFFD12F2F));
+      label(c, ctx.t('space'), key.center - const Offset(0, 4), 16 * k,
+          const Color(0xFF3A2A1A),
+          maxWidth: key.width - 8);
     }
-  }
-
-  /// An arrow pointing up with its head at ([x], [y]): a shaft, a stone
-  /// head and feathers.
-  void _arrow(Canvas c, double x, double y, double k, {bool faint = false}) {
-    Color tone(int v) => faint ? const Color(0x33503C28) : Color(v);
-    c.save();
-    c.translate(x, y);
-    c.scale(k);
-    c.drawLine(
-        Offset.zero,
-        const Offset(0, 54),
-        Paint()
-          ..color = tone(0xFF7A4A22)
-          ..strokeWidth = 6
-          ..strokeCap = StrokeCap.round);
-    c.drawPath(
-        Path()
-          ..moveTo(0, -18)
-          ..lineTo(-11, 4)
-          ..lineTo(11, 4)
-          ..close(),
-        Paint()..color = tone(0xFF3A3A44));
-    for (final s in [-1.0, 1.0]) {
-      c.drawPath(
-          Path()
-            ..moveTo(0, 36)
-            ..lineTo(s * 11, 48)
-            ..lineTo(s * 11, 62)
-            ..lineTo(0, 52)
-            ..close(),
-          Paint()..color = tone(0xFFD12F2F));
-    }
-    c.restore();
   }
 }
 

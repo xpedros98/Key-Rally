@@ -872,17 +872,15 @@ class MazeMini extends StyledMini {
   /// deep walls, and every other maze the other way round, a dark floor
   /// with walls that glow.
   double hue = 40;
-  bool dark = false;
-  double get _across => (hue + 180) % 360;
-  Color get _floorColour => dark
-      ? HSLColor.fromAHSL(1, _across, .75, .14).toColor()
-      : HSLColor.fromAHSL(1, hue, .9, .66).toColor();
-  Color get _wallDark => dark
-      ? HSLColor.fromAHSL(1, hue, 1, .35).toColor()
-      : HSLColor.fromAHSL(1, _across, .9, .16).toColor();
-  Color get _wallLight => dark
-      ? HSLColor.fromAHSL(1, hue, 1, .62).toColor()
-      : HSLColor.fromAHSL(1, _across, 1, .42).toColor();
+  Color get _floorColour => HSLColor.fromAHSL(1, hue, .6, .84).toColor();
+  Color get _wallDark =>
+      HSLColor.fromAHSL(1, (hue + 180) % 360, .65, .22).toColor();
+  Color get _wallLight =>
+      HSLColor.fromAHSL(1, (hue + 180) % 360, .7, .45).toColor();
+
+  // The wall of stones behind it in its own colours, not toned down.
+  @override
+  bool get calm => false;
   int best = 0;
   int _given = 0;
   int get _worth => cols * rows * (big ? 3 : 4);
@@ -930,7 +928,6 @@ class MazeMini extends StyledMini {
     // A new maze, new colours: a floor and walls that are each other's
     // opposite, so the change is plain to see.
     hue = (hue + 80 + rnd.nextInt(200)) % 360;
-    dark = !dark;
     best = _given = 0;
     at = 0;
     _x = _y = win = 0;

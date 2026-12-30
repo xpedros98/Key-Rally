@@ -376,6 +376,20 @@ class CansMini extends MiniGame {
   void draw(Canvas c, double w) {
     _w = w;
     const h = MiniGame.high;
+    // Slow motion looks like an old film: everything in sepia.
+    final old = slow > 0;
+    if (old) {
+      final k = math.min(1.0, slow / .6);
+      c.saveLayer(
+          Rect.fromLTWH(0, 0, w, h),
+          Paint()
+            ..colorFilter = ColorFilter.matrix(<double>[
+              1 - .607 * k, .769 * k, .189 * k, 0, 0, //
+              .349 * k, 1 - .314 * k, .168 * k, 0, 0, //
+              .272 * k, .534 * k, 1 - .869 * k, 0, 0, //
+              0, 0, 0, 1, 0,
+            ]));
+    }
     // A stall at the fair: sky, a striped awning and a wooden counter.
     c.drawRect(
         Rect.fromLTWH(0, 0, w, h),
@@ -504,6 +518,19 @@ class CansMini extends MiniGame {
     }
     if (streak > 2) {
       label(c, '×$streak', Offset(58, 70), 34, Vint.mustard);
+    }
+    if (old) {
+      // The edges darker, as through an old lens.
+      final all = Rect.fromLTWH(0, 0, w, h);
+      c.drawRect(
+          all,
+          Paint()
+            ..shader = const RadialGradient(
+                    radius: .85,
+                    colors: [Color(0x00000000), Color(0x66201008)],
+                    stops: [.6, 1])
+                .createShader(all));
+      c.restore();
     }
     if (ammo > 0) {
       // The machine gun and what is left in it: hold the button down.

@@ -46,7 +46,7 @@ const sceneGames = <String, Set<String>>{
 /// the words. A game goes one of these, then a minigame for fun, then the
 /// next kind, and so on: see [PartyHost.planFor].
 const lessons = <List<String>>[
-  ['rally', 'rain', 'race'],
+  ['rally', 'rain'],
   ['labels', 'gap', 'labels'],
   ['anagram', 'snake', 'quiz'],
 ];
@@ -56,6 +56,9 @@ const lessons = <List<String>>[
 const retired = {
   'thieves', 'dance', 'memory', 'bomb', //
   'tug', 'alike', 'blocks',
+  // The finger circuit and the keyboard race were two of the same: the
+  // race, with its circuit round the edge, is the one that stays.
+  'race',
 };
 
 /// With anyone this old or younger in the room, every minigame is played
