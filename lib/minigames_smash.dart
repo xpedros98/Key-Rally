@@ -278,12 +278,17 @@ class SmashMini extends MiniGame {
             stops: [.4, .7, 1])
         .createShader(Rect.fromCircle(center: Offset.zero, radius: 1));
 
-  /// What fire leaves at [m]: a browned edge, a cloud of black with no
-  /// clean outline, flecks of char and, where it [rises], streaks of soot
-  /// going up. [flat] squashes it on what lies down.
-  void _char(Canvas c, _Mark m, double flat, {bool rises = false}) {
+  /// What fire leaves at [m] on [part] (the wall if none): a browned
+  /// edge and a cloud of black with no clean outline and, on top, what
+  /// burning does to each thing. Wood cracks into scales with ash round
+  /// them, paint blisters and peels off the plaster, plastic bubbles and
+  /// runs, glass crazes. The cracks glow for a few seconds and go out.
+  /// [flat] squashes it on what lies down.
+  void _char(Canvas c, _Mark m, double flat, String? part) {
     final r = math.Random(m.seed);
     final k = m.size;
+    Offset round(double a, double d) =>
+        m.at + Offset(math.cos(a), math.sin(a) * flat) * d;
     void puff(Offset at, double rx, double ry, Paint p) {
       c.save();
       c.translate(at.dx, at.dy);
@@ -292,16 +297,16 @@ class SmashMini extends MiniGame {
       c.restore();
     }
 
+    final glass = part == 'frame' && _sheet.contains(m.at);
     puff(m.at, k * 1.45, k * 1.45 * flat, _singed);
     puff(m.at, k * .78, k * .78 * flat, _coal);
     for (var i = 0; i < 5; i++) {
-      final a = r.nextDouble() * math.pi * 2;
-      final d = k * (.3 + r.nextDouble() * .4);
       final wide = k * (.32 + r.nextDouble() * .3);
-      puff(m.at + Offset(math.cos(a), math.sin(a) * flat) * d, wide,
-          wide * flat, _coal);
+      puff(round(r.nextDouble() * math.pi * 2, k * (.3 + r.nextDouble() * .4)),
+          wide, wide * flat, _coal);
     }
-    if (rises) {
+    if (part == null || part == 'frame') {
+      // Soot goes up.
       for (var i = 0; i < 3; i++) {
         final dx = (r.nextDouble() - .5) * k * 1.1;
         final tall = k * (.8 + r.nextDouble() * .9);
@@ -309,11 +314,140 @@ class SmashMini extends MiniGame {
             tall, _coal);
       }
     }
-    for (var i = 0; i < 7; i++) {
-      final a = r.nextDouble() * math.pi * 2;
-      final d = k * (.15 + r.nextDouble() * .95);
-      c.drawCircle(m.at + Offset(math.cos(a), math.sin(a) * flat) * d,
-          .7 + r.nextDouble() * 1.5, _p(const Color(0x8C0E0B09)));
+    // The fine work goes on one mark in two: they overlap, and all of it
+    // on every one would be a scribble.
+    if (m.seed.isOdd) return;
+    final glow = (1 - (clock - m.born) / 5).clamp(0.0, 1.0);
+
+    // Cracks from the middle, each with kinks and now and then a branch.
+    final cracks = Path();
+    final n = part == 'desk' ? 6 : 4;
+    for (var i = 0; i < n; i++) {
+      var a = i * math.pi * 2 / n + r.nextDouble() * .9;
+      var d = k * .08;
+      var at = round(a, d);
+      cracks.moveTo(at.dx, at.dy);
+      for (var j = 0; j < 3; j++) {
+        a += r.nextDouble() * .9 - .45;
+        d += k * (.16 + r.nextDouble() * .14);
+        at = round(a, d);
+        cracks.lineTo(at.dx, at.dy);
+        if (j == 1 && r.nextBool()) {
+          final twig = round(a + .8, d + k * .16);
+          cracks
+            ..lineTo(twig.dx, twig.dy)
+            ..moveTo(at.dx, at.dy);
+        }
+      }
+    }
+    if (part == 'desk') {
+      // Along the grain it burns deeper.
+      for (var i = 0; i < 3; i++) {
+        final y = m.at.dy + (r.nextDouble() - .5) * k * flat * 1.1;
+        final x = m.at.dx + (r.nextDouble() - .5) * k * .6;
+        final long = k * (.5 + r.nextDouble() * .5);
+        c.drawLine(Offset(x - long, y), Offset(x + long, y + 1.5),
+            _s(const Color(0x70120C07), 1.6));
+      }
+    }
+    if (glow > 0) {
+      c.drawPath(
+          cracks,
+          _s(
+              const Color(0xFFFF8A2A).withAlpha(
+                  (230 * glow * (.7 + .3 * math.sin(clock * 9 + m.seed)))
+                      .round()),
+              3)
+            ..blendMode = BlendMode.plus);
+    }
+    if (glass) {
+      // Glass crazes with the heat: fine pale lines, no char.
+      c.drawPath(
+          cracks.shift(const Offset(.8, .8)), _s(const Color(0x88FFFFFF), 1));
+      c.drawPath(cracks, _s(const Color(0xB014181C), .9));
+      return;
+    }
+    c.drawPath(cracks, _s(const Color(0xE60A0806), 1.2));
+
+    void bubble(Offset at, double size) {
+      final box = Rect.fromCircle(center: at, radius: size);
+      c.drawCircle(at, size, _p(const Color(0x30FFFFFF)));
+      c.drawArc(box, -.4, 2.4, false, _s(const Color(0xA60E0A07), 1.2));
+      c.drawArc(box, 2.8, 1.6, false, _s(const Color(0x8CFFFFFF), 1));
+    }
+
+    switch (part) {
+      case null:
+        // Paint blisters, and flakes of it peel off the plaster.
+        for (var i = 0; i < 4; i++) {
+          bubble(
+              round(r.nextDouble() * math.pi * 2,
+                  k * (.35 + r.nextDouble() * .7)),
+              1.8 + r.nextDouble() * 3.2);
+        }
+        for (var i = 0; i < 2; i++) {
+          final at = round(
+              r.nextDouble() * math.pi * 2, k * (.3 + r.nextDouble() * .5));
+          final size = k * (.1 + r.nextDouble() * .1);
+          final turn = r.nextDouble() * 3;
+          final flake = Path()
+            ..addPolygon([
+              for (var j = 0; j < 5; j++)
+                at +
+                    Offset.fromDirection(turn + j * math.pi * .4,
+                        size * (.6 + r.nextDouble() * .6)),
+            ], true);
+          c.drawPath(flake, _p(const Color(0xFFD9D0C2)));
+          c.drawPath(flake, _s(const Color(0x99120C07), 1));
+          // The curl of paint still hanging from it.
+          c.drawArc(
+              Rect.fromCircle(center: at + Offset(0, size), radius: size * .7),
+              .3,
+              2.4,
+              false,
+              _s(const Color(0xFF5E7785), 1.6));
+        }
+      case 'desk' || 'keys':
+        // Ash, pale, where it burnt out.
+        for (var i = 0; i < 7; i++) {
+          final at = round(
+              r.nextDouble() * math.pi * 2, k * (.55 + r.nextDouble() * .7));
+          c.drawOval(
+              Rect.fromCenter(
+                  center: at,
+                  width: 2.5 + r.nextDouble() * 3.5,
+                  height: 1.2 + r.nextDouble() * 1.4),
+              _p(const Color(0xB8C4BDB0)));
+        }
+      default:
+        // Plastic bubbles, and runs.
+        for (var i = 0; i < 3; i++) {
+          bubble(
+              round(
+                  r.nextDouble() * math.pi * 2, k * (.3 + r.nextDouble() * .6)),
+              1.6 + r.nextDouble() * 2.6);
+        }
+        for (var i = 0; i < 2; i++) {
+          final from = m.at + Offset((r.nextDouble() - .5) * k, k * .2);
+          final to = from + Offset(0, k * (.5 + r.nextDouble() * .7));
+          c.drawLine(from, to, _s(const Color(0xF216181C), 4.5));
+          c.drawCircle(to, 3.6, _p(const Color(0xF216181C)));
+          c.drawLine(from + const Offset(-1.2, 2), to + const Offset(-1.2, -1),
+              _s(const Color(0x59FFFFFF), 1));
+        }
+    }
+    // Sparks still alight, for a moment.
+    if (glow > 0) {
+      for (var i = 0; i < 4; i++) {
+        final at =
+            round(r.nextDouble() * math.pi * 2, k * (.2 + r.nextDouble() * .7));
+        final lit = glow * (.5 + .5 * math.sin(clock * 13 + i * 2.1 + m.seed));
+        c.drawCircle(
+            at,
+            1.2 + lit,
+            _p(const Color(0xFFFFB03A).withAlpha((255 * lit).round()))
+              ..blendMode = BlendMode.plus);
+      }
     }
   }
 
@@ -326,7 +460,7 @@ class SmashMini extends MiniGame {
     c.saveLayer(clip.outerRect, _p(Color.fromARGB(most, 0, 0, 0)));
     for (final m in _marks) {
       if (m.kind == 1 && _part(m.at) == part) {
-        _char(c, m, flat, rises: part == null || part == 'frame');
+        _char(c, m, flat, part);
       }
     }
     c.restore();
@@ -1791,8 +1925,8 @@ class SmashMini extends MiniGame {
     }
     c.drawRRect(RRect.fromRectAndRadius(keys, const Radius.circular(6)),
         _soot('keys', .35));
-    _chars(c, 'keys',
-        RRect.fromRectAndRadius(keys, const Radius.circular(6)), .6, 0xB4);
+    _chars(c, 'keys', RRect.fromRectAndRadius(keys, const Radius.circular(6)),
+        .6, 0xB4);
     for (final t in _things.where((t) => !t.wall && !t.gone)) {
       _paintThing(c, t);
     }
@@ -1978,12 +2112,12 @@ class SmashMini extends MiniGame {
         c.drawCircle(
             at,
             r,
-            _p(Color.lerp(const Color(0xFFFFF3B0), const Color(0xFFE0483A),
-                    f * .9)!
+            _p(Color.lerp(
+                    const Color(0xFFFFF3B0), const Color(0xFFE0483A), f * .9)!
                 .withAlpha((200 - f * 110).round()))
               ..blendMode = BlendMode.plus);
-        c.drawCircle(
-            at, r * .45, _p(const Color(0x99FFFFFF))..blendMode = BlendMode.plus);
+        c.drawCircle(at, r * .45,
+            _p(const Color(0x99FFFFFF))..blendMode = BlendMode.plus);
       }
     }
     if (_down && tool == 5 && _at.dy < h - 68) {
@@ -2135,19 +2269,20 @@ class SmashMini extends MiniGame {
       final tank = m + u * 22 - p * 12;
       c.drawLine(tank, tank + p * 8, _s(ink, 7));
       c.drawCircle(tank, 10.5, _p(ink));
-      c.drawCircle(tank, 8.5,
-          _p(tool == 2 ? _load : const Color(0xFF8CCBEE)));
-      c.drawCircle(tank - const Offset(2.5, 3), 2.5, _p(const Color(0x99FFFFFF)));
+      c.drawCircle(tank, 8.5, _p(tool == 2 ? _load : const Color(0xFF8CCBEE)));
+      c.drawCircle(
+          tank - const Offset(2.5, 3), 2.5, _p(const Color(0x99FFFFFF)));
     }
     rod(m + u * 4, back, 9, body);
-    c.drawLine(m + u * 12, back - u * 4 - p * 0, _s(const Color(0x33FFFFFF), 2.5));
+    c.drawLine(
+        m + u * 12, back - u * 4 - p * 0, _s(const Color(0x33FFFFFF), 2.5));
     // The nozzle.
     rod(m, m + u * 6, fire ? 7 : 5, trim);
     if (fire) {
       // The pilot light, always burning.
       final lick = math.sin(clock * 27) * 1.5;
-      c.drawCircle(m - u * 4 - Offset(0, 2 + lick), 4,
-          _p(const Color(0xFFFFB03A)));
+      c.drawCircle(
+          m - u * 4 - Offset(0, 2 + lick), 4, _p(const Color(0xFFFFB03A)));
       c.drawCircle(m - u * 3 - Offset(0, 1), 2, _p(const Color(0xFFFFF3B0)));
     }
   }
@@ -2265,7 +2400,7 @@ class SmashMini extends MiniGame {
         c.drawCircle(m.at, m.size * .1, _p(const Color(0xCCE8F0F4)));
         c.drawCircle(m.at, m.size * .05, _p(const Color(0xFF14181C)));
       case 1:
-        _char(c, m, 1);
+        _char(c, m, 1, null);
       case 2:
         c.drawCircle(m.at, m.size * .6, _p(m.colour));
         for (var i = 0; i < 9; i++) {
