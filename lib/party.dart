@@ -510,6 +510,8 @@ class PartyHost extends ChangeNotifier {
           for (final m in state.members.values) {
             m.on = false;
           }
+        } else {
+          state.rounds = s.rounds; // as the teacher left it
         }
       } catch (_) {
         // Unreadable: a new game.
@@ -711,6 +713,8 @@ class PartyHost extends ChangeNotifier {
   /// new in every game, with those of the last game towards the end.
   List<String> _pick() {
     _plan = const [];
+    _loaded = _loadedAt = -1;
+    _due = '';
     final can = _playable();
     final all = _freshFirst(can);
     // Every minigame comes up before any comes up twice, as fresh as can
@@ -991,6 +995,24 @@ class PartyHost extends ChangeNotifier {
     s.rollers[s.rollTeam] = who;
     s.left = rollSeconds;
     _away = 0;
+    _load();
+  }
+
+  /// What the die will say in this turn, the square that takes the team to
+  /// and the minigame due there. Settled when the turn opens and not when
+  /// the die is rolled, so that the square already shows what is going to
+  /// be played on it. -1 and '' when nothing is settled.
+  int _loaded = -1, _loadedAt = -1;
+  String _due = '';
+
+  void _load() {
+    if (!planned) return;
+    final s = state;
+    _loaded = _dieFor(s.first);
+    _loadedAt = landing(s.pos[s.first], _loaded, s.squares - 1);
+    if (_loadedAt <= 0) return;
+    if (!_playable().contains(_due)) _due = _nextPlanned();
+    s.picked[_loadedAt] = _due;
   }
 
   /// Rolls the die for the player whose turn it is. Their team walks to
@@ -999,10 +1021,18 @@ class PartyHost extends ChangeNotifier {
     final s = state;
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
-    final die = planned ? _dieFor(t) : 1 + _random.nextInt(6);
+    // Settled again if this page was reloaded, or somebody has left and
+    // what was due can no longer be played.
+    if (planned &&
+        (_loaded < 0 ||
+            _loadedAt != landing(s.pos[t], _loaded, s.squares - 1) ||
+            !_playable().contains(_due))) {
+      _load();
+    }
+    final die = planned ? _loaded : 1 + _random.nextInt(6);
     final at = landing(s.pos[t], die, s.squares - 1);
-    // Whatever square it is, it holds what this round was to be.
-    if (planned && at > 0) s.picked[at] = _nextPlanned();
+    _loaded = _loadedAt = -1;
+    _due = '';
     s.members[s.rollers[t]]?.rolls++;
     s.over = -1;
     _home = s.pos[t];

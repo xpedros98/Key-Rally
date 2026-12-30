@@ -8,8 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'board.dart';
+import 'board_scene.dart' show BoardCamera;
 import 'board_space.dart';
+import 'board_view.dart';
 import 'group_strings.dart';
+import 'mini_icons.dart';
 import 'key_caps.dart';
 import 'minigames.dart';
 import 'minigames_air.dart';
@@ -544,6 +547,8 @@ class StageView extends StatelessWidget {
               !s.lastRoundDone &&
               s.game.isNotEmpty) ...[
             const SizedBox(width: 18),
+            MiniIcon(s.game, 36),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(
                   '${s.mover < 0 ? '' : '${_fill('square', [
@@ -561,26 +566,29 @@ class StageView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: ValueListenableBuilder(
             valueListenable: frame,
-            builder: (_, __, ___) => LayoutBuilder(
+            // No name for what is next until the pawn stops: see above.
+            builder: (_, __, ___) => BoardView(
+              s: s,
+              t: t,
+              walking: !walk.still,
+              // Whose piece the button looks for: mine, or whoever plays.
+              team: s.members[myId]?.team ?? _rollTeam,
               // A click on the astronaut gets an answer.
-              builder: (context, box) => GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTapDown: (e) {
-                  final (at, r) = astronautAt(box.biggest, frame.value / 60);
-                  if ((e.localPosition - at).distance < r * 1.6) {
-                    astronautPoked = frame.value / 60;
-                  }
-                },
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: BoardPainter(s, walk.t, frame.value / 60,
-                      start: t('boardstart'),
-                      end: t('boardend'),
-                      die: s.win < 0 ? null : _dieNow(),
-                      marks: _waiting ? _reach : const {},
-                      tease: t('mindyours')),
-                ),
-              ),
+              onMiss: (at, size) {
+                final (spot, r) = astronautAt(size, frame.value / 60);
+                if ((at - spot).distance < r * 1.6) {
+                  astronautPoked = frame.value / 60;
+                }
+              },
+              painter: (BoardCamera camera, int lit) => BoardPainter(
+                  s, walk.t, frame.value / 60,
+                  start: t('boardstart'),
+                  end: t('boardend'),
+                  die: s.win < 0 ? null : _dieNow(),
+                  marks: _waiting ? _reach : const {},
+                  tease: t('mindyours'),
+                  camera: camera,
+                  lit: lit),
             ),
           ),
         ),
@@ -612,6 +620,10 @@ class StageView extends StatelessWidget {
           landing(s.pos[s.first], n, s.squares - 1): n
       };
 
+  /// The minigame [n] squares on. Past the end the team comes back from it.
+  String _gameAt(int n) =>
+      s.picked.elementAtOrNull(landing(s.pos[s.first], n, s.squares - 1)) ?? '';
+
   /// What each face of the die would bring: six little cards.
   Widget _faces() => Row(mainAxisSize: MainAxisSize.min, children: [
         for (var n = 1; n <= 6; n++)
@@ -635,10 +647,9 @@ class StageView extends StatelessWidget {
                         _title.copyWith(fontSize: 16, color: Vint.paperLight)),
               ),
               const SizedBox(width: 6),
-              // Past the end the team comes back from it.
-              Text(
-                  t('m_${s.picked.elementAtOrNull(landing(s.pos[s.first], n, s.squares - 1)) ?? ''}'),
-                  style: _body.copyWith(fontSize: 14)),
+              MiniIcon(_gameAt(n), 26),
+              const SizedBox(width: 5),
+              Text(t('m_${_gameAt(n)}'), style: _body.copyWith(fontSize: 14)),
             ]),
           ),
       ]);
@@ -668,8 +679,12 @@ class StageView extends StatelessWidget {
               style: _starTitle.copyWith(fontSize: 26, color: Space.pink)),
       ]);
     } else if (s.claim >= 0) {
-      turn = Text(t('m_${s.game}'),
-          style: _starTitle.copyWith(fontSize: 30, color: Space.gold));
+      turn = Row(mainAxisSize: MainAxisSize.min, children: [
+        MiniIcon(s.game, 54),
+        const SizedBox(width: 12),
+        Text(t('m_${s.game}'),
+            style: _starTitle.copyWith(fontSize: 30, color: Space.gold)),
+      ]);
     } else {
       turn = Text(
           s.round <= 1
@@ -711,7 +726,9 @@ class StageView extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(_roundText,
                 style: _starBody.copyWith(fontSize: 22, color: Space.moon)),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
+            MiniIcon(s.game, 120),
+            const SizedBox(height: 8),
             Text(t('m_${s.game}'),
                 textAlign: TextAlign.center,
                 style: _starTitle.copyWith(fontSize: 64, color: Space.gold)),
@@ -1234,6 +1251,12 @@ class _PlayerScreenState extends State<PlayerScreen>
         vButton('+', more, color: Vint.inkSoft, size: 18),
       ]);
 
+  /// About how many minutes a game of [rounds] takes: the minigames, and
+  /// the die, the instructions and the results of each.
+  static int _minutes(int rounds, double each) =>
+      (rounds * (each + introSeconds + resultsSeconds + boardSeconds + 12) / 60)
+          .round();
+
   Widget _lobby(PartyHost h) {
     final s = h.state;
     final all = s.ranking();
@@ -1285,11 +1308,38 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
       Padding(
         padding: const EdgeInsets.all(8),
-        // The one thing to set: the level of the games played together.
-        child: KeyedSubtree(
-          key: const Key('agelevel'),
-          child: _stepper(t('agelevel'), s.age >= 13 ? '13' : '9',
-              () => h.setAge(9), () => h.setAge(13)),
+        // What there is to set: how long the game is, and its level.
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 44,
+          runSpacing: 8,
+          children: [
+            KeyedSubtree(
+              key: const Key('rounds'),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _stepper(
+                    t('rounds'),
+                    '${s.rounds}',
+                    // One at a time in the short games, then by fives.
+                    () => h.setRounds(s.rounds <= 10
+                        ? s.rounds - 1
+                        : (s.rounds - 1) ~/ 5 * 5),
+                    () => h.setRounds(
+                        s.rounds < 10 ? s.rounds + 1 : (s.rounds ~/ 5 + 1) * 5)),
+                const SizedBox(width: 12),
+                Text(
+                    t('roundstime').replaceFirst(
+                        '{}', '${_minutes(s.rounds, s.dur)}'),
+                    style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
+              ]),
+            ),
+            KeyedSubtree(
+              key: const Key('agelevel'),
+              child: _stepper(t('agelevel'), s.age >= 13 ? '13' : '9',
+                  () => h.setAge(9), () => h.setAge(13)),
+            ),
+          ],
         ),
       ),
     ]);
@@ -1998,8 +2048,12 @@ class _TryScreenState extends State<TryScreen>
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: Vint.ink, width: 2),
                     ),
-                    child: Text(t('m_${games[i]}'),
-                        style: _body.copyWith(fontSize: 14)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      MiniIcon(games[i], 22),
+                      const SizedBox(width: 6),
+                      Text(t('m_${games[i]}'),
+                          style: _body.copyWith(fontSize: 14)),
+                    ]),
                   ),
                 ),
               ),

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'mini_icons.dart';
 import 'minigames.dart' show label, starPath;
 import 'party.dart';
 
@@ -121,32 +122,115 @@ class BoardLayout {
   }
 }
 
-/// The whole meadow. What does not move is painted once and kept as an
-/// image; only the wheels and the butterflies are drawn on every frame.
-BoardLayout paintMeadow(Canvas c, Size size, double clock, String start,
-    String end,
-    [int count = boardSquares]) {
+/// What part of the board is in sight: how many times bigger than whole it
+/// is, and where its top left corner falls on the screen.
+class BoardCamera {
+  static const most = 4.0;
+
+  double zoom = 1;
+  Offset shift = Offset.zero;
+
+  /// Where the board was last painted, and the pawn that is walking.
+  BoardLayout? layout;
+  Offset? pawn;
+
+  bool get whole => zoom < 1.01;
+
+  /// From the screen to the board, and back.
+  Offset toBoard(Offset p) => (p - shift) / zoom;
+  Offset toScreen(Offset p) => p * zoom + shift;
+
+  /// Nothing past the edges of the board is ever shown.
+  void _hold(Size size) {
+    zoom = zoom.clamp(1.0, most);
+    shift = Offset(shift.dx.clamp(size.width * (1 - zoom), 0.0),
+        shift.dy.clamp(size.height * (1 - zoom), 0.0));
+  }
+
+  void pan(Offset by, Size size) {
+    shift += by;
+    _hold(size);
+  }
+
+  /// Nearer or further, with what is under [focal] staying under it.
+  void zoomTo(double next, Offset focal, Size size) {
+    final at = toBoard(focal);
+    zoom = next.clamp(1.0, most);
+    shift = focal - at * zoom;
+    _hold(size);
+  }
+
+  /// A step of [f] (0 to 1) of the way to having [at] in the middle, [to]
+  /// times bigger. Whether it is there already.
+  bool glide(Offset at, double to, double f, Size size) {
+    final was = (zoom, shift);
+    // The point in the middle moves in a straight line and the zoom goes
+    // after it, so that nothing swings about.
+    final mid = Offset.lerp(toBoard(size.center(Offset.zero)), at, f)!;
+    zoom = zoom + (to - zoom) * f;
+    shift = size.center(Offset.zero) - mid * zoom;
+    _hold(size);
+    final done =
+        (zoom - was.$1).abs() < .002 && (shift - was.$2).distance < .2;
+    return done;
+  }
+}
+
+/// The whole meadow, with the icon of the minigame of each square, [games],
+/// on its stone. What does not move is painted once and kept as an image;
+/// only the wheels and the butterflies are drawn on every frame. Seen from
+/// near, by [camera], a sharp image of the part in sight is made as soon as
+/// it stays still. The canvas is already moved to where the camera looks.
+BoardLayout paintMeadow(
+    Canvas c, Size size, double clock, String start, String end,
+    {int count = boardSquares,
+    List<String> games = const [],
+    BoardCamera? camera}) {
   final ratio =
       ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
-  final key = (size, ratio, start, end, count);
+  final key = (size, ratio, start, end, count, games.join(' '));
   if (_kept == null || _keptFor != key) {
     _kept?.dispose();
     _layout = BoardLayout(size, count);
     final rec = ui.PictureRecorder();
     final still = Canvas(rec)..scale(ratio);
-    _paintStill(still, _layout!, start, end);
+    _paintStill(still, _layout!, start, end, games);
     final picture = rec.endRecording();
     _kept = picture.toImageSync(
         (size.width * ratio).ceil(), (size.height * ratio).ceil());
-    picture.dispose();
+    _picture?.dispose();
+    _picture = picture;
     _keptFor = key;
   }
   final l = _layout!;
-  c.drawImageRect(
-      _kept!,
-      Rect.fromLTWH(0, 0, size.width * ratio, size.height * ratio),
-      Offset.zero & size,
-      Paint()..filterQuality = FilterQuality.medium);
+  final all = Rect.fromLTWH(0, 0, size.width * ratio, size.height * ratio);
+  final near = camera != null && !camera.whole;
+  final view = near ? (key, camera.zoom, camera.shift) : null;
+  if (near && _nearFor != view && _asked == view) {
+    // The same view twice running: it has stopped.
+    final rec = ui.PictureRecorder();
+    Canvas(rec)
+      ..translate(camera.shift.dx * ratio, camera.shift.dy * ratio)
+      ..scale(camera.zoom)
+      ..drawPicture(_picture!);
+    final picture = rec.endRecording();
+    _near?.dispose();
+    _near = picture.toImageSync(all.width.ceil(), all.height.ceil());
+    picture.dispose();
+    _nearFor = view;
+  }
+  _asked = view;
+  final smooth = Paint()..filterQuality = FilterQuality.medium;
+  if (near && _nearFor == view) {
+    c.drawImageRect(
+        _near!,
+        all,
+        Rect.fromPoints(camera.toBoard(Offset.zero),
+            camera.toBoard(size.bottomRight(Offset.zero))),
+        smooth);
+  } else {
+    c.drawImageRect(_kept!, all, Offset.zero & size, smooth);
+  }
   if (l.wheel > 24) _paintWheels(c, l, clock);
   _volcanoAlive(c, l, clock);
   for (var i = 0; i < 3; i++) {
@@ -155,8 +239,9 @@ BoardLayout paintMeadow(Canvas c, Size size, double clock, String start,
   return l;
 }
 
-ui.Image? _kept;
-Object? _keptFor;
+ui.Image? _kept, _near;
+ui.Picture? _picture;
+Object? _keptFor, _nearFor, _asked;
 BoardLayout? _layout;
 
 // ------------------------------------------------------------- what is still
@@ -208,7 +293,8 @@ int _landAt(BoardLayout l, Offset at) {
   return sceneOf(near, l.count);
 }
 
-void _paintStill(Canvas c, BoardLayout l, String start, String end) {
+void _paintStill(
+    Canvas c, BoardLayout l, String start, String end, List<String> games) {
   final size = l.size, step = l.step;
   final all = Offset.zero & size;
   final sheet = RRect.fromRectAndRadius(
@@ -260,7 +346,7 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
   _volcano(c, l);
   _scatter(c, l);
   for (var i = 0; i < l.count; i++) {
-    _stone(c, l, i, start, end);
+    _stone(c, l, i, start, end, i < games.length ? games[i] : '');
   }
   c.restore();
   // The board's edge: dark wood with a light thread.
@@ -885,7 +971,8 @@ Path _blob(Offset at, double rx, double ry, int seed) {
   return p..close();
 }
 
-void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
+void _stone(
+    Canvas c, BoardLayout l, int i, String start, String end, String game) {
   final last = i == l.count - 1, first = i == 0;
   final at = l.stones[i];
   final kind = squareKind(i);
@@ -895,8 +982,8 @@ void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
           ? .74
           : first
               ? .56
-              // No two alike: big flat stones and small ones.
-              : .38 + _hash(i * 7 + 23) * .14);
+              // No two alike, but all with room for their icon.
+              : .45 + _hash(i * 7 + 23) * .07);
   final p = _blob(at, r, r * .93, i + 1);
   final base = last
       ? Meadow.gold
@@ -986,11 +1073,11 @@ void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
         _fill(const Color(0xCCFFFFFF)));
   } else {
     c.save();
-    c.translate(at.dx, at.dy - r * .14);
-    c.scale(r * .5);
-    _motif(c, i % 7);
+    c.translate(at.dx, at.dy - r * .13);
+    c.scale(r * (game.isEmpty ? .5 : .57));
+    game.isEmpty ? _motif(c, i % 7) : drawMiniIcon(c, game);
     c.restore();
-    label(c, '$i', at + Offset(0, r * .62), r * .36, const Color(0xCC4A3626));
+    label(c, '$i', at + Offset(0, r * .69), r * .32, const Color(0xCC4A3626));
   }
 
   // Grass that grows over its edge.

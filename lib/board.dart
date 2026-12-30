@@ -33,7 +33,15 @@ class BoardPainter extends CustomPainter {
       this.end = '',
       this.die,
       this.marks = const {},
-      this.tease = ''});
+      this.tease = '',
+      this.camera,
+      this.lit = -1});
+
+  /// What part of the board is in sight; null for all of it.
+  final BoardCamera? camera;
+
+  /// The square pointed at, with a ring round it; -1 for none.
+  final int lit;
 
   /// What the astronaut says when someone clicks on it.
   final String tease;
@@ -55,13 +63,44 @@ class BoardPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
+    final camera = this.camera;
+    c.save();
+    if (camera != null) {
+      // With the same round corners as the board.
+      c.clipRRect(RRect.fromRectAndRadius(
+          Offset.zero & size, const Radius.circular(18)));
+      c.translate(camera.shift.dx, camera.shift.dy);
+      c.scale(camera.zoom);
+    }
+    _paintAll(c, size);
+    c.restore();
+  }
+
+  void _paintAll(Canvas c, Size size) {
     final board = worldBoard
-        ? paintMeadow(c, size, clock, start, end, state.squares)
+        ? paintMeadow(c, size, clock, start, end,
+            count: state.squares, games: state.picked, camera: camera)
         : spaceBoard
             ? paintSpaceBoard(c, size, clock, start, end, tease: tease)
             : paintMeadow(c, size, clock, start, end);
     final lastSquare = board.stones.length - 1;
     final side = board.step;
+    camera?.layout = board;
+    if (lit >= 0 && lit <= lastSquare) {
+      final beat = 1 + .05 * math.sin(clock * 6);
+      for (final (colour, w) in const [
+        (Vint.ink, .12),
+        (Color(0xFFFFE27A), .07)
+      ]) {
+        c.drawCircle(
+            board.stones[lit],
+            side * (lit == lastSquare ? .76 : .54) * beat,
+            Paint()
+              ..color = colour
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = side * w);
+      }
+    }
     Offset centre(int i) => board.stones[i];
     if (die != null) {
       // On a narrow board there are no wheels: only the die.
@@ -105,6 +144,10 @@ class BoardPainter extends CustomPainter {
             Offset((team == 0 ? -1 : 1) * side * .25, 0);
       }
 
+      if (state.mover == team) {
+        camera?.pawn =
+            placeAt(walkAt(Curves.easeInOut.transform(move.clamp(0.0, 1.0))));
+      }
       final here = state.team(team).where((m) => m.on).toList();
       final all = here.isEmpty ? state.team(team) : here;
       if (all.isEmpty) {
