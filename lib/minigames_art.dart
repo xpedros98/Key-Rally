@@ -102,6 +102,126 @@ void calmLayer(Canvas c, double w, void Function() paint) {
   c.restore();
 }
 
+/// The land a minigame belongs to on the board, far away on the horizon
+/// at [ground]: 0 the coast, 1 the desert, 2 the pagodas, 3 the mountains,
+/// 4 the volcano. Faint, so that it stays behind the game, and laid out
+/// by [seed], so that two games of the same land do not look alike.
+void sceneHorizon(Canvas c, double w, int scene, double ground, int seed,
+    {int alpha = 120}) {
+  double h(int i) {
+    final x = math.sin((seed * 31 + i) * 12.9898) * 43758.5453;
+    return x - x.floorToDouble();
+  }
+
+  Paint f(int rgb, [double k = 1]) =>
+      Paint()..color = Color(0xFF000000 | rgb).withAlpha((alpha * k).round());
+  void peak(double x, double wide, double tall, int rgb, {int? cap}) {
+    c.drawPath(
+        Path()
+          ..moveTo(x - wide, ground)
+          ..lineTo(x, ground - tall)
+          ..lineTo(x + wide, ground)
+          ..close(),
+        f(rgb));
+    if (cap != null) {
+      c.drawPath(
+          Path()
+            ..moveTo(x, ground - tall)
+            ..lineTo(x + wide * .3, ground - tall * .7)
+            ..lineTo(x + wide * .1, ground - tall * .78)
+            ..lineTo(x - wide * .08, ground - tall * .66)
+            ..lineTo(x - wide * .3, ground - tall * .7)
+            ..close(),
+          f(cap));
+    }
+  }
+
+  c.save();
+  c.clipRect(Rect.fromLTWH(0, 0, w, ground));
+  switch (scene) {
+    case 0: // green hills, a lighthouse and the sea's line
+      for (var i = 0; i < 4; i++) {
+        final x = w * (h(i) * .9 + i * .1);
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(x, ground),
+                width: 260 + h(i + 9) * 200,
+                height: 90 + h(i + 5) * 70),
+            f(i.isEven ? 0x6FAE62 : 0x8CC27A));
+      }
+      final x = w * (.15 + h(20) * .7);
+      c.drawRect(Rect.fromLTWH(x - 7, ground - 96, 14, 96), f(0xF4EEDD));
+      c.drawRect(Rect.fromLTWH(x - 7, ground - 70, 14, 16), f(0xC7452F));
+      c.drawRect(Rect.fromLTWH(x - 10, ground - 108, 20, 12), f(0xE9B949));
+    case 1: // dunes, pyramids and a low sun
+      c.drawCircle(Offset(w * (.2 + h(1) * .6), ground - 120), 40, f(0xF0B45A, .8));
+      for (var i = 0; i < 3; i++) {
+        peak(w * (.12 + i * .33 + h(i + 3) * .14), 70 + h(i + 6) * 60,
+            70 + h(i + 8) * 60, i.isEven ? 0xCFA050 : 0xBD8C40);
+      }
+      for (var i = 0; i < 4; i++) {
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(w * (h(i + 12) + i * .2 - .1), ground + 6),
+                width: 300 + h(i + 14) * 160,
+                height: 56),
+            f(0xE3C27E));
+      }
+    case 2: // misty hills and a pagoda
+      for (var i = 0; i < 3; i++) {
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(w * (h(i) + i * .25), ground),
+                width: 380,
+                height: 130 + h(i + 4) * 60),
+            f(0x9FB0B4, .8));
+      }
+      final x = w * (.2 + h(7) * .6);
+      for (var i = 0; i < 4; i++) {
+        final y = ground - 20 - i * 24.0, wd = 60 - i * 9.0;
+        c.drawRect(Rect.fromLTWH(x - wd * .32, y, wd * .64, 20), f(0xC4503C));
+        c.drawPath(
+            Path()
+              ..moveTo(x - wd * .62, y + 2)
+              ..quadraticBezierTo(x, y - 14, x + wd * .62, y + 2)
+              ..close(),
+            f(0x34446A));
+      }
+    case 3: // snowy peaks and a stepped temple
+      for (var i = 0; i < 5; i++) {
+        peak(w * (i * .24 + h(i) * .14 - .04), 90 + h(i + 5) * 70,
+            100 + h(i + 9) * 90, i.isEven ? 0x7F8FA0 : 0x94A3B1, cap: 0xFFFFFF);
+      }
+      final x = w * (.18 + h(17) * .64);
+      for (var i = 0; i < 4; i++) {
+        final wd = 120 - i * 26.0;
+        c.drawRect(Rect.fromLTWH(x - wd / 2, ground - (i + 1) * 16.0, wd, 16),
+            f(i.isEven ? 0xB99866 : 0xA58250));
+      }
+    default: // dark cones, one of them glowing, and smoke
+      for (var i = 0; i < 4; i++) {
+        peak(w * (i * .3 + h(i) * .16 - .02), 110 + h(i + 5) * 70,
+            90 + h(i + 9) * 70, i.isEven ? 0x4A3836 : 0x5C4844);
+      }
+      final x = w * (.25 + h(21) * .5);
+      peak(x, 150, 170, 0x3A2A28);
+      c.drawPath(
+          Path()
+            ..moveTo(x - 22, ground - 146)
+            ..lineTo(x, ground - 170)
+            ..lineTo(x + 22, ground - 146)
+            ..lineTo(x + 8, ground - 100)
+            ..lineTo(x - 4, ground - 124)
+            ..close(),
+          f(0xFF7A2F));
+      for (var i = 0; i < 4; i++) {
+        c.drawCircle(Offset(x + 12 + i * 16, ground - 186 - i * 20), 16 + i * 6.0,
+            f(0x6E625E, .5));
+      }
+  }
+  c.restore();
+}
+
 void _wash(Canvas c, double w, List<Color> colors) {
   final r = Rect.fromLTWH(0, 0, w, MiniGame.high);
   c.drawRect(

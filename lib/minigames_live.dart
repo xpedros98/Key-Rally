@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'group.dart';
 import 'hands.dart';
 import 'minigames.dart';
-import 'minigames_extra.dart' show TowerMini;
+import 'minigames_extra.dart' show TowerMini, calmLayer;
 import 'minigames_group.dart';
 import 'minigames_wall.dart';
 import 'painter.dart';
@@ -718,7 +718,7 @@ class RaceMini extends GroupMini with _Others {
   @override
   void backdrop(Canvas c, double w) {
     _lay(w);
-    c.drawPicture(_track!);
+    calmLayer(c, w, () => c.drawPicture(_track!));
   }
 
   @override
@@ -1331,7 +1331,7 @@ class CourseMini extends GroupMini with _Others {
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF3D8FE0), Color(0xFFA9DDF7), Color(0xFFFFF3D6)],
+            colors: [Color(0xFF4E84B4), Color(0xFFA2C3D2), Color(0xFFE8DEC8)],
             stops: [0, .34, .62],
           ).createShader(all));
     c.drawCircle(

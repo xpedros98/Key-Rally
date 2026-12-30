@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'minigames.dart';
+import 'minigames_extra.dart' show sceneHorizon;
 
 const densityStrings = <String, Map<String, String>>{
   'ca': {
@@ -277,6 +278,8 @@ class DensityMini extends MiniGame {
   void draw(Canvas c, double w) {
     const h = MiniGame.high;
     c.drawRect(Rect.fromLTWH(0, 0, w, h), _p(const Color(0xFFEFE6D2)));
+    // The mountains this game belongs to, far behind the balance.
+    sceneHorizon(c, w, 3, 404, 5, alpha: 70);
     c.drawRect(Rect.fromLTWH(0, 404, w, h - 404), _p(const Color(0xFFB98E5E)));
     c.drawRect(Rect.fromLTWH(0, 404, w, 6), _p(const Color(0xFF8F6A40)));
 

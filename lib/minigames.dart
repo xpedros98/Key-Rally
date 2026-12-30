@@ -1721,6 +1721,7 @@ class DodgeMini extends MiniGame {
   /// Arrows in hand: three to start with, and one more for every sun
   /// caught, up to five. So the suns still have to be gone for.
   int quiver = 3;
+  double _got = -9; // when the last one came
 
   @override
   void update(double dt) {
@@ -1761,6 +1762,7 @@ class DodgeMini extends MiniGame {
       if (t.lane == lane && y > _meY - 62 && y < _meY + 6) {
         things.removeAt(i);
         if (t.star) {
+          if (quiver < 5) _got = clock;
           quiver = math.min(5, quiver + 1);
           _points += 15;
           add(15);
@@ -1801,38 +1803,41 @@ class DodgeMini extends MiniGame {
       final at = Offset(mid(t.lane), t.y);
       t.star ? sunCoin(c, at, clock) : thornStone(c, at);
     }
-    // The arrows in hand, as dots beside the player.
-    for (var i = 0; i < quiver; i++) {
-      c.drawCircle(Offset(mid(_x) - 24 + i * 12, _meY + 46), 4,
-          Paint()..color = const Color(0xFFD12F2F));
-    }
-    // The arrows: a shaft, a stone head and feathers.
-    for (final a in arrows) {
-      final x = mid(a.lane), y = a.y;
-      c.drawLine(
-          Offset(x, y),
-          Offset(x, y + 44),
-          Paint()
-            ..color = const Color(0xFF7A4A22)
-            ..strokeWidth = 4
-            ..strokeCap = StrokeCap.round);
-      c.drawPath(
-          Path()
-            ..moveTo(x, y - 14)
-            ..lineTo(x - 8, y + 2)
-            ..lineTo(x + 8, y + 2)
-            ..close(),
-          Paint()..color = const Color(0xFF3A3A44));
-      for (final s in [-1.0, 1.0]) {
-        c.drawPath(
-            Path()
-              ..moveTo(x, y + 30)
-              ..lineTo(x + s * 8, y + 40)
-              ..lineTo(x + s * 8, y + 50)
-              ..lineTo(x, y + 42)
-              ..close(),
-            Paint()..color = const Color(0xFFD12F2F));
+    // Where an arrow from here would go: a dotted line up the lane, as far
+    // as the first stone, which wears a target when there is an arrow.
+    final ahead = things
+        .where((t) => !t.star && t.lane == lane && t.y < _meY - 40)
+        .fold<double?>(null, (y, t) => y == null || t.y > y ? t.y : y);
+    if (quiver > 0) {
+      final aim = Paint()
+        ..color = const Color(0xFFD12F2F).withAlpha(150)
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round;
+      final x = mid(_x);
+      for (var y = _meY - 50 - (clock * 90) % 26;
+          y > (ahead ?? 0) + 30;
+          y -= 26) {
+        c.drawLine(Offset(x, y), Offset(x, y - 10), aim);
       }
+      if (ahead != null) {
+        final at = Offset(mid(lane), ahead);
+        final ring = Paint()
+          ..color = const Color(0xFFD12F2F)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4;
+        c.drawCircle(at, 34 + math.sin(clock * 8) * 3, ring);
+        for (final d in const [
+          Offset(0, -1),
+          Offset(0, 1),
+          Offset(-1, 0),
+          Offset(1, 0)
+        ]) {
+          c.drawLine(at + d * 26, at + d * 44, ring);
+        }
+      }
+    }
+    for (final a in arrows) {
+      _arrow(c, mid(a.lane), a.y, 1);
     }
     // A stone blown up: a flash, a ring and pieces flying out.
     for (final b in booms) {
@@ -1861,6 +1866,88 @@ class DodgeMini extends MiniGame {
     drawRider(c, ctx.look, 0, 0, .52, clock * 6, clock,
         hurt > 0 ? RideMood.skid : RideMood.normal,
         style: CharStyle.inca);
+    c.restore();
+    _quiver(c, w);
+  }
+
+  /// The arrows in hand, big and in a corner: five places, the full ones
+  /// in colour, and the key that shoots them. With none left it says how
+  /// to get more: catch a sun.
+  void _quiver(Canvas c, double w) {
+    const wide = 236.0, tall = 92.0;
+    final box = Rect.fromLTWH(14, MiniGame.high - tall - 12, wide, tall);
+    final empty = quiver == 0;
+    c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(14)),
+        Paint()..color = const Color(0xE6FFF6E0));
+    c.drawRRect(
+        RRect.fromRectAndRadius(box, const Radius.circular(14)),
+        Paint()
+          ..color = empty && clock % .8 < .4
+              ? const Color(0xFFD12F2F)
+              : const Color(0xFF3A2A1A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
+    for (var i = 0; i < 5; i++) {
+      final x = box.left + 26 + i * 30;
+      if (i < quiver) {
+        // The one that came last gives a little hop.
+        final hop = i == quiver - 1 ? math.max(0.0, 1 - (clock - _got) * 3) : 0;
+        _arrow(c, x, box.top + 22 - hop * 10, .82);
+      } else {
+        _arrow(c, x, box.top + 22, .82, faint: true);
+      }
+    }
+    // The key, or the sun that gives one more.
+    final key = Rect.fromLTWH(box.left + 166, box.top + 14, 58, 34);
+    if (empty) {
+      sunCoin(c, key.center + const Offset(-8, 14), clock);
+      label(c, '+1', key.center + const Offset(20, 14), 24,
+          const Color(0xFFD12F2F));
+    } else {
+      c.drawRRect(RRect.fromRectAndRadius(key, const Radius.circular(8)),
+          Paint()..color = const Color(0xFF3A2A1A));
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              key.translate(0, -3).deflate(2), const Radius.circular(7)),
+          Paint()..color = const Color(0xFFFFFAEE));
+      label(c, ctx.t('space'), key.center - const Offset(0, 3), 13,
+          const Color(0xFF3A2A1A));
+      label(c, '$quiver', key.center + const Offset(0, 36), 30,
+          const Color(0xFFD12F2F));
+    }
+  }
+
+  /// An arrow pointing up with its head at ([x], [y]): a shaft, a stone
+  /// head and feathers.
+  void _arrow(Canvas c, double x, double y, double k, {bool faint = false}) {
+    Color tone(int v) => faint ? const Color(0x33503C28) : Color(v);
+    c.save();
+    c.translate(x, y);
+    c.scale(k);
+    c.drawLine(
+        Offset.zero,
+        const Offset(0, 54),
+        Paint()
+          ..color = tone(0xFF7A4A22)
+          ..strokeWidth = 6
+          ..strokeCap = StrokeCap.round);
+    c.drawPath(
+        Path()
+          ..moveTo(0, -18)
+          ..lineTo(-11, 4)
+          ..lineTo(11, 4)
+          ..close(),
+        Paint()..color = tone(0xFF3A3A44));
+    for (final s in [-1.0, 1.0]) {
+      c.drawPath(
+          Path()
+            ..moveTo(0, 36)
+            ..lineTo(s * 11, 48)
+            ..lineTo(s * 11, 62)
+            ..lineTo(0, 52)
+            ..close(),
+          Paint()..color = tone(0xFFD12F2F));
+    }
     c.restore();
   }
 }

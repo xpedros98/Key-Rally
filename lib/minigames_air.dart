@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'minigames.dart';
+import 'minigames_extra.dart' show sceneHorizon;
 
 final Map<String, MiniGame Function(int seed, MiniCtx ctx)> airMinis = {
   'cans': CansMini.new,
@@ -276,7 +277,7 @@ class CansMini extends MiniGame {
           ..shader = const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFF9ED8F0), Color(0xFFFFF1D6)])
+                  colors: [Color(0xFF9DBFCC), Color(0xFFE6DCC6)])
               .createShader(Rect.fromLTWH(0, 0, w, h)));
     for (var x = 0.0; x < w; x += 60) {
       c.drawPath(
@@ -288,6 +289,8 @@ class CansMini extends MiniGame {
             ..close(),
           _p((x ~/ 60).isEven ? Vint.red : Vint.paperLight));
     }
+    // The stall stands in the desert: dunes and pyramids far behind.
+    sceneHorizon(c, w, 1, _floor, 8, alpha: 110);
     c.drawRect(
         Rect.fromLTWH(0, _floor, w, h - _floor), _p(const Color(0xFF9A6430)));
     c.drawRect(Rect.fromLTWH(0, _floor, w, 8), _p(const Color(0xFFD9A35B)));
@@ -541,7 +544,7 @@ class FeatherMini extends MiniGame {
           ..shader = const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFFBFE6F7), Color(0xFFFDF3DF)])
+                  colors: [Color(0xFFA9C6D2), Color(0xFFE6DDCA)])
               .createShader(Rect.fromLTWH(0, 0, w, h)));
     for (var i = 0; i < 5; i++) {
       final x = ((i * 260.0 + clock * (8 + i * 3)) % (w + 240)) - 120;
@@ -599,7 +602,7 @@ class FeatherMini extends MiniGame {
       }
     }
     if (clock < 8) {
-      label(c, _say(ctx, 'featherhint'), Offset(w / 2, 428), 20, Vint.ink,
+      label(c, _say(ctx, 'featherhint'), Offset(w / 2, 40), 22, Vint.ink,
           font: 'Rubik', weight: FontWeight.w800);
     }
   }

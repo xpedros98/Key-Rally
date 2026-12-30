@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'group.dart';
 import 'minigames.dart';
 import 'minigames_blocks.dart';
+import 'minigames_extra.dart' show sceneHorizon;
 import 'minigames_group.dart';
 import 'party.dart';
 
@@ -383,13 +384,15 @@ class WallMini extends GroupMini {
   void backdrop(Canvas c, double w) {
     const h = MiniGame.high;
     c.drawRect(
-        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFFCEBCB));
+        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFE6D9BF));
     final stripe = Vint.teams[team].withAlpha(22);
     for (var x = 0.0; x < w; x += 44) {
       c.drawRect(Rect.fromLTWH(x, 0, 22, 372), Paint()..color = stripe);
     }
+    // Built at the foot of the volcano.
+    sceneHorizon(c, w, 4, 372, 3, alpha: 80);
     c.drawRect(
-        Rect.fromLTWH(0, 372, w, 12), Paint()..color = const Color(0xFFFFF8E7));
+        Rect.fromLTWH(0, 372, w, 12), Paint()..color = const Color(0xFFEFE6D2));
     c.drawRect(Rect.fromLTWH(0, 384, w, h - 384),
         Paint()..color = const Color(0xFFC79A6B));
   }

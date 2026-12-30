@@ -352,8 +352,8 @@ class WaterMini extends MiniGame {
     final all = Rect.fromLTWH(0, 0, w, h);
     final colours = switch (planet.key) {
       'moon' => const [Color(0xFF0E1430), Color(0xFF2B3358)],
-      'jupiter' => const [Color(0xFFE9B27A), Color(0xFFF6DDB5)],
-      _ => const [Color(0xFFAEE0F5), Color(0xFFFDF3DF)],
+      'jupiter' => const [Color(0xFFCFA277), Color(0xFFE3CFAE)],
+      _ => const [Color(0xFFA3C4D1), Color(0xFFE6DDCA)],
     };
     c.drawRect(
         all,
@@ -573,10 +573,10 @@ class WaterMini extends MiniGame {
             maxWidth: math.max(80.0, w - 60));
       }
       if (level == 0) {
-        label(c, _say(ctx, 'waterkeys'), Offset(w / 2, 388), 16, fg,
+        label(c, _say(ctx, 'waterkeys'), Offset(w / 2, 238), 17, fg,
             font: 'Rubik',
             weight: FontWeight.w800,
-            maxWidth: math.max(80.0, w - 380));
+            maxWidth: math.max(80.0, w - 60));
       }
     }
   }

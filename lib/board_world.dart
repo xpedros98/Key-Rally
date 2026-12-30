@@ -115,8 +115,21 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
     _compass(c, l.wheels[0] + Offset(-l.wheel * .2, l.wheel * .1), l.wheel * .42);
   }
 
-  // What grows and stands in each land, wherever the path leaves room.
-  for (var k = 0; k < n * 3; k++) {
+  // The ground itself: tufts of grass, ripples of sand, fallen petals,
+  // patches of snow and embers, all over each land.
+  for (var k = 0; k < n * 9; k++) {
+    final i = k % n;
+    final a = _hash(k + 501) * math.pi * 2;
+    final at = l.stones[i] +
+        Offset(math.cos(a), math.sin(a)) * step * (.5 + _hash(k + 617) * 1.1);
+    if (!all.contains(at)) continue;
+    _speck(c, _scene(l, i), at, step * .1, k);
+  }
+
+  // What grows and stands in each land, wherever the path leaves room:
+  // the furthest back first, so that the nearer ones stand in front.
+  final things = <(Offset, int, double, int)>[];
+  for (var k = 0; k < n * 4; k++) {
     final i = k % n;
     if (i == n - 1) continue;
     final a = _hash(k + 11) * math.pi * 2;
@@ -125,7 +138,23 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
     if (!all.deflate(step * .3).contains(at)) continue;
     if (l.stones.any((o) => (o - at).distance < step * .62)) continue;
     if ((l.stones.last - at).distance < step * 1.5) continue;
-    _thing(c, _scene(l, i), at, step * (.3 + _hash(k + 3) * .14), k);
+    if (things.any((t) => (t.$1 - at).distance < step * .34)) continue;
+    things.add((at, _scene(l, i), step * (.3 + _hash(k + 3) * .14), k));
+  }
+  things.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+  for (final (at, z, size, k) in things) {
+    // A soft shadow under each one, to sit it on the ground.
+    c.drawOval(
+        Rect.fromCenter(
+            center: at + Offset(0, size * .5),
+            width: size * 1.3,
+            height: size * .3),
+        _fill(const Color(0x22000000)));
+    if (_hash(k + 77) < .42) {
+      _landmark(c, z, at, size, k);
+    } else {
+      _thing(c, z, at, size, k);
+    }
   }
 
   // The path: trodden earth under the squares.
@@ -159,6 +188,245 @@ void _compass(Canvas c, Offset at, double r) {
           ..lineTo(l2.dx, l2.dy)
           ..close(),
         _fill(k == 6 ? const Color(0xCCB5442E) : const Color(0x995B4630)));
+  }
+}
+
+/// A speck of the ground of scene [z].
+void _speck(Canvas c, int z, Offset at, double s, int k) {
+  switch (z) {
+    case 0: // a tuft of grass
+      final p = _line(const Color(0x993F8A3C), math.max(1, s * .22));
+      for (final d in const [-.5, 0.0, .5]) {
+        c.drawLine(at, at + Offset(d * s, -s * (1 - d.abs() * .5)), p);
+      }
+    case 1: // a ripple in the sand
+      c.drawArc(Rect.fromCenter(center: at, width: s * 3, height: s),
+          math.pi, math.pi, false, _line(const Color(0x66B98A3A), s * .2));
+    case 2: // petals
+      c.drawCircle(at, s * .34,
+          _fill(k.isEven ? const Color(0xCCFFFFFF) : const Color(0xCCEF7FA2)));
+    case 3: // snow on the rock
+      c.drawOval(Rect.fromCenter(center: at, width: s * 2.2, height: s * .8),
+          _fill(const Color(0x99FFFFFF)));
+    default: // an ember
+      c.drawCircle(at, s * .7,
+          Paint()
+            ..color = const Color(0x55FF7A2F)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .5));
+      c.drawCircle(at, s * .22, _fill(const Color(0xFFFFC04A)));
+  }
+}
+
+/// Something to remember scene [z] by, at [at] and about [s] across: a
+/// lighthouse or a cottage, a tent or an oasis, a gate or a lantern, a
+/// llama or a pine, a dead tree or a pool of lava.
+void _landmark(Canvas c, int z, Offset at, double s, int k) {
+  final ink = _line(_ink.withAlpha(170), math.max(1, s * .06));
+  final odd = k % 2 == 1;
+  switch (z) {
+    case 0:
+      if (odd) {
+        // A lighthouse, striped.
+        for (var f = 0; f < 4; f++) {
+          final y = at.dy + s * .5 - (f + 1) * s * .3, wd = s * (.5 - f * .05);
+          c.drawRect(Rect.fromLTWH(at.dx - wd / 2, y, wd, s * .3),
+              _fill(f.isEven ? const Color(0xFFD9412F) : Colors.white));
+        }
+        c.drawRect(
+            Rect.fromLTRB(at.dx - s * .25, at.dy - s * .7, at.dx + s * .25,
+                at.dy + s * .5),
+            ink);
+        c.drawRect(
+            Rect.fromCenter(
+                center: at - Offset(0, s * .82), width: s * .34, height: s * .24),
+            _fill(const Color(0xFFFFD45A)));
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx - s * .26, at.dy - s * .94)
+              ..lineTo(at.dx, at.dy - s * 1.2)
+              ..lineTo(at.dx + s * .26, at.dy - s * .94)
+              ..close(),
+            _fill(const Color(0xFF26365E)));
+      } else {
+        // A cottage with a red roof.
+        final wall =
+            Rect.fromCenter(center: at + Offset(0, s * .2), width: s, height: s * .6);
+        c.drawRect(wall, _fill(const Color(0xFFFFF4D6)));
+        c.drawRect(wall, ink);
+        final roof = Path()
+          ..moveTo(wall.left - s * .12, wall.top)
+          ..lineTo(at.dx, wall.top - s * .5)
+          ..lineTo(wall.right + s * .12, wall.top)
+          ..close();
+        c.drawPath(roof, _fill(const Color(0xFFC7452F)));
+        c.drawPath(roof, ink);
+        c.drawRect(
+            Rect.fromLTWH(at.dx - s * .1, wall.bottom - s * .34, s * .2, s * .34),
+            _fill(const Color(0xFF7A4A22)));
+      }
+    case 1:
+      if (odd) {
+        // An oasis: a pond and a palm.
+        c.drawOval(
+            Rect.fromCenter(
+                center: at + Offset(s * .2, s * .4), width: s * 1.3, height: s * .44),
+            _fill(const Color(0xFF6FC3D8)));
+        final trunk = Path()
+          ..moveTo(at.dx - s * .3, at.dy + s * .45)
+          ..quadraticBezierTo(
+              at.dx - s * .34, at.dy - s * .1, at.dx - s * .12, at.dy - s * .5);
+        c.drawPath(trunk, _line(const Color(0xFF8B5A2B), s * .13));
+        final top = at + Offset(-s * .12, -s * .5);
+        for (var f = 0; f < 5; f++) {
+          final a = -math.pi * (.08 + f * .21);
+          c.drawPath(
+              Path()
+                ..moveTo(top.dx, top.dy)
+                ..quadraticBezierTo(
+                    top.dx + math.cos(a) * s * .4,
+                    top.dy + math.sin(a) * s * .5,
+                    top.dx + math.cos(a) * s * .62,
+                    top.dy + math.sin(a) * s * .2 + s * .12),
+              _line(const Color(0xFF3F8F4A), s * .12));
+        }
+      } else {
+        // A tent of the caravan, striped.
+        final p = Path()
+          ..moveTo(at.dx - s * .7, at.dy + s * .5)
+          ..lineTo(at.dx, at.dy - s * .45)
+          ..lineTo(at.dx + s * .7, at.dy + s * .5)
+          ..close();
+        c.drawPath(p, _fill(const Color(0xFFF4E6C4)));
+        c.save();
+        c.clipPath(p);
+        for (var f = -2; f <= 2; f += 2) {
+          c.drawLine(Offset(at.dx, at.dy - s * .45),
+              Offset(at.dx + f * s * .3, at.dy + s * .5),
+              _line(const Color(0xFFB5442E), s * .12));
+        }
+        c.restore();
+        c.drawPath(p, ink);
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx - s * .14, at.dy + s * .5)
+              ..lineTo(at.dx, at.dy + s * .05)
+              ..lineTo(at.dx + s * .14, at.dy + s * .5)
+              ..close(),
+            _fill(const Color(0xFF4A3220)));
+      }
+    case 2:
+      if (odd) {
+        // A red gate.
+        final red = _line(const Color(0xFFD9412F), s * .14);
+        c.drawLine(at + Offset(-s * .4, s * .5), at + Offset(-s * .36, -s * .4), red);
+        c.drawLine(at + Offset(s * .4, s * .5), at + Offset(s * .36, -s * .4), red);
+        c.drawLine(at + Offset(-s * .5, -s * .12), at + Offset(s * .5, -s * .12), red);
+        c.drawPath(
+            Path()
+              ..moveTo(at.dx - s * .72, at.dy - s * .5)
+              ..quadraticBezierTo(
+                  at.dx, at.dy - s * .34, at.dx + s * .72, at.dy - s * .5),
+            _line(const Color(0xFF26365E), s * .16));
+      } else {
+        // A stone lantern, lit.
+        c.drawRect(
+            Rect.fromCenter(
+                center: at + Offset(0, s * .28), width: s * .18, height: s * .44),
+            _fill(const Color(0xFF8E8A84)));
+        c.drawRect(
+            Rect.fromCenter(
+                center: at + Offset(0, s * .48), width: s * .5, height: s * .1),
+            _fill(const Color(0xFF6F6B66)));
+        final box = Rect.fromCenter(
+            center: at - Offset(0, s * .1), width: s * .44, height: s * .34);
+        c.drawCircle(box.center, s * .5,
+            Paint()
+              ..color = const Color(0x55FFD45A)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .2));
+        c.drawRect(box, _fill(const Color(0xFFFFD45A)));
+        c.drawRect(box, ink);
+        c.drawPath(
+            Path()
+              ..moveTo(box.left - s * .14, box.top)
+              ..quadraticBezierTo(
+                  at.dx, box.top - s * .42, box.right + s * .14, box.top)
+              ..close(),
+            _fill(const Color(0xFF4A4642)));
+      }
+    case 3:
+      if (odd) {
+        // A llama looking on.
+        final wool = _fill(const Color(0xFFF7EFE2));
+        final body = Rect.fromCenter(
+            center: at + Offset(0, s * .12), width: s * .8, height: s * .4);
+        for (final dx in const [-.28, -.12, .14, .3]) {
+          c.drawLine(at + Offset(dx * s, s * .2), at + Offset(dx * s, s * .52),
+              _line(const Color(0xFFE2D5C0), s * .09));
+        }
+        c.drawRRect(RRect.fromRectAndRadius(body, Radius.circular(s * .18)), wool);
+        c.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromLTWH(body.right - s * .2, at.dy - s * .55, s * .18, s * .6),
+                Radius.circular(s * .08)),
+            wool);
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(body.right - s * .04, at.dy - s * .55),
+                width: s * .34,
+                height: s * .22),
+            wool);
+        c.drawLine(Offset(body.right - s * .16, at.dy - s * .64),
+            Offset(body.right - s * .18, at.dy - s * .8), _line(const Color(0xFFF7EFE2), s * .07));
+        c.drawCircle(Offset(body.right - s * .0, at.dy - s * .58), s * .03, _fill(_ink));
+        // Its blanket.
+        c.drawRect(
+            Rect.fromCenter(
+                center: at + Offset(-s * .04, s * .06), width: s * .34, height: s * .3),
+            _fill(const Color(0xFFD9412F)));
+        c.drawRect(
+            Rect.fromCenter(
+                center: at + Offset(-s * .04, s * .06), width: s * .34, height: s * .08),
+            _fill(const Color(0xFFF2B632)));
+      } else {
+        // A pine with snow.
+        c.drawRect(Rect.fromLTWH(at.dx - s * .06, at.dy + s * .25, s * .12, s * .28),
+            _fill(const Color(0xFF5B3A2A)));
+        for (var f = 0; f < 3; f++) {
+          final y = at.dy + s * .3 - f * s * .32, wd = s * (.56 - f * .13);
+          c.drawPath(
+              Path()
+                ..moveTo(at.dx - wd, y)
+                ..lineTo(at.dx, y - s * .5)
+                ..lineTo(at.dx + wd, y)
+                ..close(),
+              _fill(const Color(0xFF2F6B4F)));
+          c.drawPath(
+              Path()
+                ..moveTo(at.dx - wd * .4, y - s * .3)
+                ..lineTo(at.dx, y - s * .5)
+                ..lineTo(at.dx + wd * .4, y - s * .3)
+                ..close(),
+              _fill(Colors.white));
+        }
+      }
+    default:
+      if (odd) {
+        // A pool of lava.
+        final pool = Rect.fromCenter(center: at + Offset(0, s * .2), width: s * 1.3, height: s * .6);
+        c.drawOval(pool.inflate(s * .12), _fill(const Color(0xFF2E2422)));
+        c.drawOval(pool, _fill(const Color(0xFFFF7A2F)));
+        c.drawOval(pool.deflate(s * .14), _fill(const Color(0xFFFFD45A)));
+      } else {
+        // A burnt tree.
+        final wood = _line(const Color(0xFF1F1816), s * .12);
+        c.drawLine(at + Offset(0, s * .5), at - Offset(0, s * .3), wood);
+        c.drawLine(at - Offset(0, s * .05), at + Offset(-s * .36, -s * .42),
+            _line(const Color(0xFF1F1816), s * .08));
+        c.drawLine(at - Offset(0, s * .2), at + Offset(s * .32, -s * .56),
+            _line(const Color(0xFF1F1816), s * .08));
+        c.drawLine(at + Offset(s * .16, -s * .38), at + Offset(s * .4, -s * .34),
+            _line(const Color(0xFF1F1816), s * .05));
+      }
   }
 }
 

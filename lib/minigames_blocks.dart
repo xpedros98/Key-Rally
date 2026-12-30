@@ -192,13 +192,13 @@ class BlocksMini extends MiniGame {
     const h = MiniGame.high;
     // The playroom: a wall with stripes, a skirting board, a wooden floor.
     c.drawRect(
-        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFFCEBCB));
+        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFE6D9BF));
     for (var x = 0.0; x < w; x += 44) {
       c.drawRect(Rect.fromLTWH(x, 0, 22, 350),
           Paint()..color = const Color(0x14E0483A));
     }
     c.drawRect(
-        Rect.fromLTWH(0, 350, w, 14), Paint()..color = const Color(0xFFFFF8E7));
+        Rect.fromLTWH(0, 350, w, 14), Paint()..color = const Color(0xFFEFE6D2));
     c.drawRect(Rect.fromLTWH(0, 364, w, h - 364),
         Paint()..color = const Color(0xFFC79A6B));
     for (var x = -20.0; x < w; x += 90) {
