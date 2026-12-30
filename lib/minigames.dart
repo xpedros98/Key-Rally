@@ -7,7 +7,6 @@ import 'hands.dart';
 import 'lessons.dart';
 import 'minigames_extra.dart';
 import 'minigames_air.dart';
-import 'minigames_blocks.dart';
 import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
@@ -284,14 +283,12 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'maths': MathsMini.new,
   'rain': RainMini.new,
   'jump': JumpMini.new,
-  'memory': MemoryMini.new,
   'dodge': DodgeMini.new,
   'anagram': AnagramMini.new,
   'quiz': QuizMini.new,
   ...extraMinis,
   ...groupMinis,
   ...liveMinis,
-  'blocks': BlocksMini.new,
   'labels': LabelsMini.new,
   ...airMinis,
   ...waterMinis,
@@ -327,8 +324,8 @@ MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
 /// The minigames where the mouse is used for something. All the others
 /// are played on the keyboard alone, and most are there to practise it.
 const mouseGames = {
-  'friend', 'stop', 'sea', 'draw', 'alike', 'thieves', //
-  'snake', 'labels', 'cans', 'feather', 'water', 'smash', 'density',
+  'friend', 'stop', 'sea', 'draw', //
+  'snake', 'labels', 'cans', 'feather', 'water', 'smash', 'density', //
 };
 
 /// 1. The typing race: every right letter moves you along the road.
@@ -521,8 +518,8 @@ class MathsMini extends MiniGame {
     // After two misses the answer shows faintly, to copy and move on.
     final hint = fails >= 2 && typed.isEmpty;
     if (streak > 1) {
-      final tag = Rect.fromCenter(
-          center: Offset(w - 110, 34), width: 190, height: 40);
+      final tag =
+          Rect.fromCenter(center: Offset(w - 110, 34), width: 190, height: 40);
       card(c, tag, Art.papyrus, radius: 20, edge: 3, drop: 3);
       label(c, '${ctx.t('streak')} ×$streak', tag.center, 24, Art.kohl);
     }
@@ -1085,8 +1082,8 @@ class JumpMini extends MiniGame {
       }
       final top = x + (n - 1) * apart;
       for (var sx = 50.0; sx < wide - 30; sx += 62) {
-        things.add(JumpThing(JumpKind.star, top + sx, 26, 26,
-            up: 74.0 * n + 58));
+        things
+            .add(JumpThing(JumpKind.star, top + sx, 26, 26, up: 74.0 * n + 58));
       }
       long = (n - 1) * apart + wide;
     }
@@ -1100,8 +1097,8 @@ class JumpMini extends MiniGame {
       } else if (easy < .86) {
         steps(2);
       } else {
-        things.add(JumpThing(JumpKind.bird, x, 36, 22,
-            up: 118, look: 2, fly: 110));
+        things.add(
+            JumpThing(JumpKind.bird, x, 36, 22, up: 118, look: 2, fly: 110));
       }
       _gap = long + speed * (.85 + rnd.nextDouble() * .9);
       return;
@@ -1130,11 +1127,11 @@ class JumpMini extends MiniGame {
       // big and slow.
       switch (rnd.nextInt(4)) {
         case 1:
-          things.add(JumpThing(JumpKind.bird, x, 34, 20,
-              up: 44, look: 1, fly: 330));
+          things.add(
+              JumpThing(JumpKind.bird, x, 34, 20, up: 44, look: 1, fly: 330));
         case 2:
-          things.add(JumpThing(JumpKind.bird, x, 36, 22,
-              up: 118, look: 2, fly: 110));
+          things.add(
+              JumpThing(JumpKind.bird, x, 36, 22, up: 118, look: 2, fly: 110));
         case 3:
           things.add(
               JumpThing(JumpKind.bird, x, 54, 36, up: 40, look: 3, fly: 50));
@@ -1563,226 +1560,6 @@ class JumpMini extends MiniGame {
   }
 }
 
-/// 5. Watch the arrows light up, then repeat them in order.
-class MemoryMini extends MiniGame {
-  MemoryMini(super.seed, super.ctx) {
-    _new(_least);
-  }
-
-  int get _least => ctx.older ? 4 : 3;
-  double get _step => ctx.older ? .5 : .62;
-
-  static const _keys = ['up', 'left', 'down', 'right'];
-
-  /// How much of each step an arrow stays lit; the rest is the gap that
-  /// tells two of the same arrow apart.
-  static const _on = .72;
-
-  List<int> seq = [];
-  int shown = 0; // how many have lit so far
-  int at = 0; // how many the player has repeated
-  double _t = 0;
-  bool watching = true;
-  double wrong = 0;
-  int lit = -1;
-  double _litTime = 0;
-  double _cheer = 0; // seconds left of the wave after a whole sequence
-  double _turn = 0; // seconds since it became the player's turn
-  bool grown = false; // the sequence on show is the last one plus an arrow
-  int _wins = 0;
-
-  static const _press = .28, _oops = 1.3, _cheerLong = .9;
-
-  void _new(int length) {
-    seq = [for (var i = 0; i < length; i++) rnd.nextInt(4)];
-    grown = false;
-    _watch();
-  }
-
-  void _watch([double wait = .7]) {
-    watching = true;
-    shown = at = 0;
-    _t = -wait;
-  }
-
-  @override
-  void update(double dt) {
-    _litTime = math.max(0, _litTime - dt);
-    _cheer = math.max(0, _cheer - dt);
-    if (wrong > 0) {
-      wrong -= dt;
-      if (wrong <= 0) _new(math.max(_least, seq.length - 1));
-      return;
-    }
-    if (!watching) {
-      _turn += dt;
-      return;
-    }
-    _t += dt;
-    final step = _step;
-    shown = (_t / step).floor().clamp(0, seq.length);
-    if (_t >= seq.length * step) {
-      watching = false;
-      _turn = 0;
-    }
-  }
-
-  /// The pad that is lit right now, or -1.
-  int get glowing {
-    if (_litTime > 0) return lit;
-    if (!watching || _t < 0 || wrong > 0) return -1;
-    final i = (_t / _step).floor();
-    return i < seq.length && (_t / _step - i) < _on ? seq[i] : -1;
-  }
-
-  /// How brightly pad [i] shines, 0 to 1: it swells and fades, it does not
-  /// just switch on and off.
-  double glow(int i) {
-    var g = 0.0;
-    if (lit == i && _litTime > 0) {
-      g = Curves.easeOut.transform(_litTime / _press);
-    }
-    if (wrong > 0) {
-      // The one that should have been pressed blinks.
-      // The one that should have been pressed shines, calmly: no blinking.
-      if (at < seq.length && seq[at] == i) {
-        g = math.max(g, .35 + .5 * math.sin((wrong / _oops) * math.pi));
-      }
-      return g;
-    }
-    if (_cheer > 0) {
-      // All four swell softly, once: well done.
-      g = math.max(g, math.sin((1 - _cheer / _cheerLong) * math.pi) * .45);
-    }
-    if (watching && _t >= 0) {
-      final n = (_t / _step).floor();
-      final f = _t / _step - n;
-      if (n < seq.length && seq[n] == i && f < _on) {
-        g = math.max(g, math.sin(f / _on * math.pi).clamp(0.0, 1.0));
-      }
-    }
-    return g.clamp(0.0, 1.0);
-  }
-
-  @override
-  void key(String k) {
-    final i = _keys.indexOf(k);
-    if (i < 0 || watching || wrong > 0) return;
-    lit = i;
-    _litTime = _press;
-    if (seq[at] != i) {
-      wrong = _oops;
-      return;
-    }
-    at++;
-    if (at == seq.length) {
-      add(15 * seq.length);
-      // The same sequence again, with one more arrow at the end.
-      seq.add(rnd.nextInt(4));
-      grown = true;
-      _wins++;
-      _cheer = _cheerLong;
-      _watch(1.5); // a breath before the next, longer one
-    }
-  }
-
-  @override
-  void draw(Canvas c, double w) {
-    paintArt('memory', c, w);
-    // A short, small shudder on a mistake: nothing that flickers.
-    final shake = wrong > _oops - .3
-        ? math.sin(clock * 24) * 3 * ((wrong - (_oops - .3)) / .3)
-        : 0.0;
-    final mid = Offset(w / 2 + shake, 250);
-    final colours = [Art.tiles[3], Art.tiles[0], Art.tiles[2], Art.tiles[4]];
-    const places = [
-      Offset(0, -92),
-      Offset(-104, 0),
-      Offset(0, 92),
-      Offset(104, 0)
-    ];
-    final mine = !watching && wrong <= 0;
-    for (var i = 0; i < 4; i++) {
-      final g = glow(i);
-      final at = mid + places[i];
-      // A ring of light that spreads as the pad shines.
-      if (g > .02) {
-        c.drawCircle(
-            at,
-            52 + 26 * g,
-            Paint()
-              ..shader = RadialGradient(colors: [
-                colours[i].withAlpha((190 * g).round()),
-                colours[i].withAlpha(0),
-              ]).createShader(
-                  Rect.fromCircle(center: at, radius: 52 + 26 * g)));
-      }
-      // While it is the player's turn the pads breathe, to say "press me".
-      final breathe = mine ? math.sin(clock * 4 + i * 1.6) * .02 : 0.0;
-      final size = 1 + .13 * g + breathe;
-      final r =
-          Rect.fromCenter(center: at, width: 92 * size, height: 84 * size);
-      card(c, r,
-          Color.lerp(Color.lerp(colours[i], Art.plaster, .62), colours[i], g)!,
-          drop: 5 + 3 * g);
-      c.save();
-      c.translate(r.center.dx, r.center.dy);
-      c.rotate([0, -math.pi / 2, math.pi, math.pi / 2][i].toDouble());
-      c.scale(size);
-      c.drawPath(
-          Path()
-            ..moveTo(0, -24)
-            ..lineTo(22, 4)
-            ..lineTo(9, 4)
-            ..lineTo(9, 24)
-            ..lineTo(-9, 24)
-            ..lineTo(-9, 4)
-            ..lineTo(-22, 4)
-            ..close(),
-          Paint()..color = Color.lerp(Art.navy, Colors.white, g)!);
-      c.restore();
-    }
-    final say = wrong > 0
-        ? ctx.t('oops')
-        : watching
-            ? ctx.t(grown && _t < 0 ? 'memmore' : 'watch')
-            : ctx.t('repeat');
-    // "Your turn!" jumps in; the rest just sits there.
-    final pop = mine ? 1 + .25 * math.max(0, 1 - _turn / .35) : 1.0;
-    label(c, say, Offset(w / 2, 52), 36 * pop,
-        wrong > 0 ? Art.tiles[3] : Art.navy);
-    if (_wins < 3) {
-      // How the game goes, while it is new.
-      label(c, ctx.t('memhow'), Offset(w / 2, 420), 19, Art.navy,
-          font: 'Rubik', weight: FontWeight.w600, maxWidth: w - 40);
-    }
-    // One dot for each arrow of the sequence; the one going on is bigger.
-    for (var i = 0; i < seq.length; i++) {
-      final done = watching ? i < shown : i < at;
-      final now = wrong <= 0 && (watching ? i == shown && _t >= 0 : i == at);
-      if (grown && i == seq.length - 1) {
-        // The arrow that has just been added to the ones already known.
-        c.drawCircle(
-            Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92),
-            11.5,
-            Paint()
-              ..color = Art.tiles[2]
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.5);
-      }
-      c.drawCircle(
-          Offset(w / 2 + (i - (seq.length - 1) / 2) * 22, 92),
-          now ? 8.5 + math.sin(clock * 9) * 1.5 : 7,
-          Paint()
-            ..color = done
-                ? Art.tiles[4]
-                : now
-                    ? Art.tiles[2]
-                    : Art.navy.withAlpha(60));
-    }
-  }
-}
-
 /// 6. Balls of fire come down the lanes: keep out of their way, pick up
 /// the water, and put them out with the water pistol.
 class DodgeMini extends MiniGame {
@@ -2006,8 +1783,8 @@ class DodgeMini extends MiniGame {
       c.drawPath(drop, Paint()..color = const Color(0x33503C28));
       return;
     }
-    c.drawPath(drop.shift(Offset(0, 2 * k)),
-        Paint()..color = const Color(0xFF1F5F9E));
+    c.drawPath(
+        drop.shift(Offset(0, 2 * k)), Paint()..color = const Color(0xFF1F5F9E));
     c.drawPath(drop, Paint()..color = const Color(0xFF3D9BE9));
     c.drawCircle(at + Offset(-r * .3, r * .1), r * .22,
         Paint()..color = const Color(0xCCFFFFFF));
@@ -2035,8 +1812,7 @@ class DodgeMini extends MiniGame {
     for (var i = 0; i < 5; i++) {
       // Filled from the bottom up, like a tank.
       final at = Offset(box.center.dx, box.bottom - 86 - i * 40.0);
-      final hop =
-          i == quiver - 1 ? math.max(0.0, 1 - (clock - _got) * 3) : 0.0;
+      final hop = i == quiver - 1 ? math.max(0.0, 1 - (clock - _got) * 3) : 0.0;
       _refill(c, at - Offset(0, hop * 10), .82 * k, faint: i >= quiver);
     }
     // The key, or what gives one more.
@@ -2165,8 +1941,8 @@ class AnagramMini extends MiniGame {
       if (i == _litTile) {
         // The letter that goes next, glowing.
         c.drawRRect(
-            RRect.fromRectAndRadius(
-                r.inflate(7 + math.sin(clock * 7) * 2), const Radius.circular(12)),
+            RRect.fromRectAndRadius(r.inflate(7 + math.sin(clock * 7) * 2),
+                const Radius.circular(12)),
             Paint()..color = Art.cream.withAlpha(200));
       }
       card(c, r, used[i] ? const Color(0xFFB9622F) : Art.black,

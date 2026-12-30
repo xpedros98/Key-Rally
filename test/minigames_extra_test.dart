@@ -214,24 +214,6 @@ void main() {
     }
   });
 
-  test('dance: on time scores, out of time does not', () {
-    const lanes = ['left', 'down', 'up', 'right'];
-    for (final age in [9, 13]) {
-      final g = DanceMini(6, ctx(age));
-      g.key('left');
-      expect(g.score, 0);
-      for (var i = 0; i < 60 * 150; i++) {
-        g.tick(1 / 60);
-        while (g.notes.isNotEmpty && g.notes.first.t <= g.clock) {
-          g.key(lanes[g.notes.first.lane]);
-        }
-      }
-      expect(g.streak, greaterThan(100));
-      // Comparable with the other games: 15 to 30 points a second.
-      expect(g.score / 150, inInclusiveRange(13, 32));
-    }
-  });
-
   testWidgets('pictures of every game', (t) async {
     for (final f in {'Lilita': 'LilitaOne-Regular', 'Rubik': 'Rubik-ExtraBold'}
         .entries) {
@@ -243,7 +225,7 @@ void main() {
     for (final age in [9, 13]) {
       for (final id in minis.keys) {
         final g = makeMini(id, age * 3, ctx(age));
-        run(g, id == 'dance' || !extraMinis.containsKey(id) ? 3.6 : .9);
+        run(g, !extraMinis.containsKey(id) ? 3.6 : .9);
         if (g is TowerMini) {
           for (var i = 0; i < 6; i++) {
             while ((g.x - g.floors.last.x).abs() > 9) {

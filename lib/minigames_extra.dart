@@ -11,7 +11,7 @@ import 'words.dart';
 part 'minigames_art.dart';
 
 /// More minigames, each painted in its own style: East Asian (ink, tower,
-/// gap), Andean (maze, pairs, dance) and naive art (count, snake).
+/// gap), Andean (maze, pairs) and naive art (count, snake).
 /// Every one has two levels: for players of about 9 and of about 13.
 final Map<String, MiniGame Function(int seed, MiniCtx ctx)> extraMinis = {
   'count': CountMini.new,
@@ -21,7 +21,6 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> extraMinis = {
   'tower': TowerMini.new,
   'pairs': PairsMini.new,
   'gap': GapMini.new,
-  'dance': DanceMini.new,
 };
 
 /// Their texts: m_name is the title and h_name the instructions.
@@ -49,8 +48,6 @@ const Map<String, Map<String, String>> extraStrings = {
         'Mou-te amb les fletxes i gira les cartes amb espai. Troba les parelles!',
     'm_gap': 'La lletra perduda',
     'h_gap': 'A la paraula li falta una lletra. Quina és? Escriu-la.',
-    'm_dance': 'La dansa del sol',
-    'h_dance': 'Prem cada fletxa just quan passa per la línia d\'or.',
     'c_flower': 'Quantes flors?',
     'c_heart': 'Quants cors?',
     'c_bird': 'Quants ocells?',
@@ -84,8 +81,6 @@ const Map<String, Map<String, String>> extraStrings = {
         'Muévete con las flechas y gira las cartas con espacio. ¡Encuentra las parejas!',
     'm_gap': 'La letra perdida',
     'h_gap': 'A la palabra le falta una letra. ¿Cuál es? Escríbela.',
-    'm_dance': 'La danza del sol',
-    'h_dance': 'Pulsa cada flecha justo cuando pasa por la línea de oro.',
     'c_flower': '¿Cuántas flores?',
     'c_heart': '¿Cuántos corazones?',
     'c_bird': '¿Cuántos pájaros?',
@@ -119,8 +114,6 @@ const Map<String, Map<String, String>> extraStrings = {
         'Move with the arrows and turn the cards with space. Find the pairs!',
     'm_gap': 'The lost letter',
     'h_gap': 'The word has lost a letter. Which one? Type it.',
-    'm_dance': 'The dance of the sun',
-    'h_dance': 'Press each arrow just as it crosses the golden line.',
     'c_flower': 'How many flowers?',
     'c_heart': 'How many hearts?',
     'c_bird': 'How many birds?',
@@ -190,25 +183,6 @@ List<String> _wordsLike(String lang, String shape) {
       .where(re.hasMatch)
       .toList();
   return all.isEmpty ? ['casa', 'tren', 'gat'] : all;
-}
-
-/// An arrow of about 2 x [r], pointing 0 up, 1 left, 2 down or 3 right.
-void _arrow(Canvas c, Offset at, double r, int dir, Color fill, Color edge) {
-  final p = Path()
-    ..moveTo(0, -r)
-    ..lineTo(r * .92, r * .1)
-    ..lineTo(r * .4, r * .1)
-    ..lineTo(r * .4, r)
-    ..lineTo(-r * .4, r)
-    ..lineTo(-r * .4, r * .1)
-    ..lineTo(-r * .92, r * .1)
-    ..close();
-  c.save();
-  c.translate(at.dx, at.dy);
-  c.rotate([0.0, -math.pi / 2, math.pi, math.pi / 2][dir]);
-  c.drawPath(p, _line(edge, r * .3));
-  c.drawPath(p, _fill(fill));
-  c.restore();
 }
 
 /// The stepped Andean cross.
@@ -2058,158 +2032,6 @@ class GapMini extends StyledMini {
     for (var i = 0; i < math.min(streak, 10); i++) {
       final x = w / 2 + (i - (math.min(streak, 10) - 1) / 2) * 24;
       c.drawLine(Offset(x - 4, 322), Offset(x + 3, 300), _line(_Asia.ink, 7));
-    }
-  }
-}
-
-// -------------------------------------------------------------- Andean: dance
-
-/// Arrows come down from the temple: press each on the golden line.
-class DanceMini extends StyledMini {
-  DanceMini(super.seed, super.ctx);
-
-  static const _keys = ['left', 'down', 'up', 'right'];
-  static const _turn = [1, 2, 0, 3]; // each lane's arrow, for [_arrow]
-  static const _lineY = 366.0;
-
-  /// The arrows on their way: their lane and when they cross the line.
-  final notes = <({int lane, double t})>[];
-  final flashes = <({int lane, double at, int kind})>[]; // 0 miss, 1 ok, 2 wow
-  double _nextAt = 2;
-  int streak = 0;
-
-  double get _fall => big ? 1.5 : 2.3;
-  double get window => big ? .15 : .24;
-  double get _beat =>
-      math.max(big ? .36 : .62, (big ? .56 : .92) - clock * .002);
-
-  @override
-  void update(double dt) {
-    while (_nextAt < clock + _fall) {
-      final lane = rnd.nextInt(4);
-      notes.add((lane: lane, t: _nextAt));
-      if (big && clock > 25 && rnd.nextInt(5) == 0) {
-        // Two at once.
-        notes.add((lane: (lane + 1 + rnd.nextInt(3)) % 4, t: _nextAt));
-      }
-      // Now and then a rest, or for the older ones a quick step.
-      final r = rnd.nextInt(6);
-      _nextAt += _beat *
-          (r == 0
-              ? 1.5
-              : big && r == 1
-                  ? .6
-                  : 1);
-    }
-    while (notes.isNotEmpty && clock - notes.first.t > window) {
-      final n = notes.removeAt(0);
-      flashes.add((lane: n.lane, at: clock, kind: 0));
-      streak = 0;
-      add(-5);
-    }
-    flashes.removeWhere((f) => clock - f.at > .35);
-  }
-
-  @override
-  void key(String k) {
-    final lane = _keys.indexOf(k);
-    if (lane < 0) return;
-    final i = notes
-        .indexWhere((n) => n.lane == lane && (n.t - clock).abs() <= window);
-    if (i < 0) {
-      streak = 0;
-      flashes.add((lane: lane, at: clock, kind: 0));
-      add(-5);
-      return;
-    }
-    final off = (notes.removeAt(i).t - clock).abs();
-    final wow = off <= window * .4;
-    streak++;
-    flashes.add((lane: lane, at: clock, kind: wow ? 2 : 1));
-    // The slower dance has fewer steps, so each is worth more.
-    add((big ? (wow ? 8 : 5) : (wow ? 17 : 12)) + (streak >= 10 ? 1 : 0));
-  }
-
-  double _lane(double w) => math.min(104.0, (w - 40) / 4);
-
-  @override
-  void backdrop(Canvas c, double w) {
-    final all = Rect.fromLTWH(0, 0, w, MiniGame.high);
-    c.drawRect(
-        all,
-        Paint()
-          ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [_Inca.plum, _Inca.clay, _Inca.gold]).createShader(all));
-    // Stepped temples on both sides.
-    for (final s in [-1, 1]) {
-      for (var i = 0; i < 7; i++) {
-        final half = 190.0 - i * 24;
-        final r = Rect.fromLTWH(
-            w / 2 + s * w * .37 - half, 392.0 - i * 34, half * 2, 36);
-        c.drawRect(
-            r,
-            _fill(
-                i.isEven ? const Color(0xFF7A4A33) : const Color(0xFF915B3E)));
-        c.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 5),
-            _fill(const Color(0xFFD9A05B)));
-      }
-      final x = w / 2 + s * w * .37;
-      c.drawRect(Rect.fromLTWH(x - 15, 192, 30, 236), _fill(_Inca.dark));
-      for (var y = 198.0; y < 428; y += 11) {
-        c.drawRect(
-            Rect.fromLTWH(x - 12, y, 24, 6), _fill(const Color(0xFFD9A05B)));
-      }
-      _goldSun(c, Offset(x, 108), 62, 0);
-    }
-    _band(c, w, MiniGame.high - 34, 34);
-    // The carpet the arrows run on.
-    final lw = _lane(w);
-    final carpet = Rect.fromCenter(
-        center: Offset(w / 2, MiniGame.high / 2),
-        width: lw * 4,
-        height: MiniGame.high);
-    c.drawRect(carpet.inflate(9), _fill(_Inca.gold));
-    c.drawRect(carpet, _fill(_Inca.dark));
-    for (var l = 0; l < 4; l++) {
-      final x = carpet.left + l * lw;
-      c.drawRect(Rect.fromLTWH(x + 2, 0, lw - 4, MiniGame.high),
-          _fill(Color.lerp(_Inca.dark, _Inca.all[l], .22)!));
-      for (var y = 28.0; y < 330; y += 72) {
-        c.drawPath(_chakana(Offset(x + lw / 2, y), 20),
-            _fill(_Inca.all[l].withAlpha(60)));
-      }
-    }
-  }
-
-  @override
-  void scene(Canvas c, double w) {
-    final lw = _lane(w);
-    double mid(int l) => w / 2 + (l - 1.5) * lw;
-    final r = math.min(28.0, lw * .32);
-    c.drawRect(Rect.fromLTWH(w / 2 - lw * 2, _lineY - 4, lw * 4, 8),
-        _fill(_Inca.gold));
-    for (var l = 0; l < 4; l++) {
-      final at = Offset(mid(l), _lineY);
-      c.drawCircle(at, r * 1.5, _fill(_Inca.dark));
-      c.drawCircle(at, r * 1.5, _line(_Inca.gold, 4));
-      _arrow(c, at, r * .72, _turn[l], const Color(0xFF6B4A3A), _Inca.dark);
-    }
-    for (final f in flashes) {
-      final k = (clock - f.at) / .35;
-      final col = const [Color(0xFFFF5A47), Colors.white, _Inca.gold][f.kind];
-      c.drawCircle(Offset(mid(f.lane), _lineY), r * (1.5 + k),
-          _line(col.withAlpha((255 * (1 - k)).round().clamp(0, 255)), 8));
-    }
-    for (final n in notes) {
-      final y = _lineY - (n.t - clock) / _fall * (_lineY + 40);
-      _arrow(c, Offset(mid(n.lane), y), r, _turn[n.lane],
-          Color.lerp(_Inca.all[n.lane], Colors.white, .25)!, _Inca.wool);
-    }
-    if (streak >= 5) {
-      _goldSun(c, Offset(52, 50), 44, clock);
-      label(c, '×$streak', const Offset(52, 108), 28, Colors.white);
     }
   }
 }

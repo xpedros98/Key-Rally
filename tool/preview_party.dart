@@ -77,15 +77,7 @@ Future<void> main() async {
 /// A bot's turn, twenty times a second.
 void _play(PartyClient p, math.Random r) {
   final m = p.mini;
-  if (m is BombMini) {
-    if (m.word.isNotEmpty && r.nextDouble() < .08) m.key(m.word[m.at]);
-  } else if (m is TugMini) {
-    if (m.word.isNotEmpty && r.nextDouble() < .09) m.key(m.word[m.at]);
-  } else if (m is ChoiceMini) {
-    if (m.choice < 0 && !m.shown && m.options > 0 && r.nextDouble() < .015) {
-      m.choose(r.nextInt(m.options));
-    }
-  } else if (m is SeaMini) {
+  if (m is SeaMini) {
     if (m.sum.isNotEmpty) {
       if (r.nextDouble() < .01) m.answer.split('').forEach(m.key);
     } else if (m.ready && r.nextDouble() < .015) {

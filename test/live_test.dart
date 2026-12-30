@@ -45,8 +45,8 @@ void main() {
     expect(m.pts, (g.where['a']! * g.worth).round());
   });
 
-  test('race: typing moves you, and the others see it', () async {
-    final (host, pupils) = await playing('race', n: 4);
+  test('rally: typing moves you, and the others see it', () async {
+    final (host, pupils) = await playing('rally', n: 4);
     final fast = pupils[0], slow = pupils[1];
     final r = math.Random(1);
     await pass(host, pupils, 20, (_) {
@@ -132,7 +132,7 @@ void main() {
 
   test('both draw on any screen, alone or in company', () async {
     for (final id in liveMinis.keys) {
-      final (host, pupils) = await playing(id, n: id == 'race' ? 5 : 3);
+      final (host, pupils) = await playing(id, n: id == 'rally' ? 5 : 3);
       for (var i = 0; i < 6; i++) {
         await pass(host, pupils, 2, (_) {
           for (final p in pupils.skip(1)) {

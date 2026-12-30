@@ -1,5 +1,5 @@
-// Team blocks: the falling bricks of minigames_blocks.dart, but a whole
-// team fills one box together. Everyone has a brick of their own falling
+// Team blocks: falling bricks (their shapes are in minigames_blocks.dart)
+// that a whole team drops into one box together. Everyone has a brick of their own falling
 // at the same time, and a full row is everybody's.
 //
 // Each page moves its own brick, so the keys answer at once, and tells the
@@ -32,7 +32,7 @@ void _fit(Canvas c, String s, Offset at, double size, Color color, double max,
 /// Brick number [kind], turned [rot] quarters and pushed against the top
 /// left.
 List<(int, int)> brickCells(int kind, int rot) {
-  var p = BlocksMini.shapes[kind % BlocksMini.shapes.length];
+  var p = Bricks.shapes[kind % Bricks.shapes.length];
   for (var i = 0; i < rot % 4; i++) {
     final t = [for (final (x, y) in p) (-y, x)];
     final minX = t.fold<int>(99, (m, c) => math.min(m, c.$1));
@@ -131,7 +131,7 @@ class WallRules extends GroupRules {
     final out = [for (final v in x) intOf(v)];
     if (out.contains(null)) return null;
     final b = out.cast<int>();
-    if (b[0] < 0 || b[0] >= BlocksMini.shapes.length) return null;
+    if (b[0] < 0 || b[0] >= Bricks.shapes.length) return null;
     return [b[0], b[1] % 4, b[2].clamp(-2, 40), b[3].clamp(-6, tall)];
   }
 
@@ -230,7 +230,7 @@ class WallMini extends GroupMini {
   double get _pace => ctx.older ? .5 : .75;
 
   int _draw() => (_own ??= math.Random(me.hashCode ^ 77))
-      .nextInt(ctx.older ? BlocksMini.shapes.length : 9);
+      .nextInt(ctx.older ? Bricks.shapes.length : 9);
 
   bool _free(List<(int, int)> p, int x, int y) {
     if (!box.fits(p, x, y)) return false;
@@ -377,8 +377,7 @@ class WallMini extends GroupMini {
 
   // ---- the picture
 
-  Color _colour(int mark) =>
-      BlocksMini.colours[(mark - 1) % BlocksMini.colours.length];
+  Color _colour(int mark) => Bricks.colours[(mark - 1) % Bricks.colours.length];
 
   @override
   void backdrop(Canvas c, double w) {

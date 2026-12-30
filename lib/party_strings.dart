@@ -13,18 +13,10 @@ const Map<String, Map<String, String>> partyStrings = {
     'h_wall':
         'Tot l\'equip omple la mateixa caixa! Cadascú mou la seva peça alhora: ← → mou, ↑ gira, ESPAI deixa caure. Ompliu files senceres entre tots.',
     'wallkeys': '← → mou · ↑ gira · ESPAI cau',
-    'm_blocks': 'Blocs que cauen',
-    'h_blocks':
-        'Encaixa les peces: cada fila plena desapareix. ← → mou, ↑ gira, ↓ baixa, ESPAI deixa caure.',
     'nextbrick': 'Següent',
     'rows': 'files',
-    'blockkeys': '← → mou · ↑ gira · ESPAI cau',
-    'm_race': 'Circuit dels dits',
-    'h_race':
-        'Dits a la fila del mig! Prem les lletres que es demanen, alternant-les, per fer voltes al circuit. Cada error et fa girar; deu seguides, empenta!',
     'racelap': 'Volta {}',
     'racelapdone': 'Volta feta!',
-    'racekeys': 'Les tecles d\'ara',
     'raceoops': 'Ui! Mira quin dit toca',
     'racepush': 'Empenta!',
     'racenext': 'Després:',
@@ -44,6 +36,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'justrun': 'Només dirigir la partida',
     'usekeys': 'Aquest joc és amb el teclat, no amb el ratolí!',
     'yourage': 'Quants anys tens?',
+    'agelevel': 'Nivell (edat)',
     'level': 'Nivell',
     'age': '{} anys',
     'title': 'Joc Rally',
@@ -64,8 +57,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'start': 'Comença la partida',
     'needplayers': 'Esperant jugadors…',
     'rounds': 'Rondes',
-    'minutes': 'Minuts per minijoc',
-    'aboutlong': 'Durada aproximada: {} minuts',
     'teams': 'Els equips',
     't0': 'Equip Vermell',
     't1': 'Equip Blau',
@@ -107,12 +98,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'lostlink': 'Sense connexió…',
     'streak': 'Ratxa',
     'turbokey': 'ESPAI = TURBO!',
-    'watch': 'Mira bé…',
-    'repeat': 'Ara tu!',
-    'memhow':
-        "La seqüència es conserva: si la repeteixes bé, s'hi afegeix una fletxa més.",
-    'memmore': 'Molt bé! La mateixa i una més',
-    'oops': 'Ui! Una de nova',
     'skip': 'Enter: una altra paraula',
     'q_big': 'Quin és el més gran?',
     'q_after': 'Quina lletra va després de la {}?',
@@ -130,9 +115,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'm_jump': 'Salta troncs',
     'h_jump':
         'Prem ESPAI per saltar els troncs. Cada cop va més de pressa, i els altres corren al teu costat com a fantasmes!',
-    'm_memory': 'Memòria de fletxes',
-    'h_memory':
-        'Mira quines fletxes s\'il·luminen i repeteix-les en ordre amb les fletxes del teclat.',
     'm_dodge': 'Apaga focs',
     'h_dodge':
         "Mou-te amb les fletxes ← →. Esquiva les boles de foc, recull les gotes d'aigua per carregar la pistola i apaga el foc disparant amb l'ESPAI!",
@@ -155,18 +137,10 @@ const Map<String, Map<String, String>> partyStrings = {
     'h_wall':
         '¡Todo el equipo llena la misma caja! Cada uno mueve su pieza a la vez: ← → mueve, ↑ gira, ESPACIO deja caer. Llenad filas enteras entre todos.',
     'wallkeys': '← → mueve · ↑ gira · ESPACIO cae',
-    'm_blocks': 'Bloques que caen',
-    'h_blocks':
-        'Encaja las piezas: cada fila llena desaparece. ← → mueve, ↑ gira, ↓ baja, ESPACIO deja caer.',
     'nextbrick': 'Siguiente',
     'rows': 'filas',
-    'blockkeys': '← → mueve · ↑ gira · ESPACIO cae',
-    'm_race': 'Circuito de los dedos',
-    'h_race':
-        '¡Dedos en la fila del medio! Pulsa las letras que se piden, alternándolas, para dar vueltas al circuito. Cada error te hace girar; diez seguidas, ¡empujón!',
     'racelap': 'Vuelta {}',
     'racelapdone': '¡Vuelta hecha!',
-    'racekeys': 'Las teclas de ahora',
     'raceoops': '¡Uy! Mira qué dedo toca',
     'racepush': '¡Empujón!',
     'racenext': 'Después:',
@@ -186,6 +160,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'justrun': 'Solo dirigir la partida',
     'usekeys': '¡Este juego es con el teclado, no con el ratón!',
     'yourage': '¿Cuántos años tienes?',
+    'agelevel': 'Nivel (edad)',
     'level': 'Nivel',
     'age': '{} años',
     'title': 'Joc Rally',
@@ -206,8 +181,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'start': 'Empieza la partida',
     'needplayers': 'Esperando jugadores…',
     'rounds': 'Rondas',
-    'minutes': 'Minutos por minijuego',
-    'aboutlong': 'Duración aproximada: {} minutos',
     'teams': 'Los equipos',
     't0': 'Equipo Rojo',
     't1': 'Equipo Azul',
@@ -248,12 +221,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'lostlink': 'Sin conexión…',
     'streak': 'Racha',
     'turbokey': '¡ESPACIO = TURBO!',
-    'watch': 'Fíjate bien…',
-    'repeat': '¡Ahora tú!',
-    'memhow':
-        "La secuencia se conserva: si la repites bien, se le añade una flecha más.",
-    'memmore': '¡Muy bien! La misma y una más',
-    'oops': '¡Uy! Una nueva',
     'skip': 'Enter: otra palabra',
     'q_big': '¿Cuál es el mayor?',
     'q_after': '¿Qué letra va después de la {}?',
@@ -271,9 +238,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'm_jump': 'Salta troncos',
     'h_jump':
         'Pulsa ESPACIO para saltar los troncos. ¡Cada vez va más rápido, y los demás corren a tu lado como fantasmas!',
-    'm_memory': 'Memoria de flechas',
-    'h_memory':
-        'Mira qué flechas se iluminan y repítelas en orden con las flechas del teclado.',
     'm_dodge': 'Apaga fuegos',
     'h_dodge':
         "Muévete con las flechas ← →. Esquiva las bolas de fuego, recoge las gotas de agua para cargar la pistola ¡y apaga el fuego disparando con el ESPACIO!",
@@ -296,18 +260,10 @@ const Map<String, Map<String, String>> partyStrings = {
     'h_wall':
         'The whole team fills the same box! Everyone moves a brick of their own at once: ← → move, ↑ turns, SPACE drops. Fill whole rows together.',
     'wallkeys': '← → move · ↑ turn · SPACE drops',
-    'm_blocks': 'Falling blocks',
-    'h_blocks':
-        'Fit the bricks: every full row is cleared away. ← → move, ↑ turns, ↓ lowers, SPACE drops.',
     'nextbrick': 'Next',
     'rows': 'rows',
-    'blockkeys': '← → move · ↑ turn · SPACE drop',
-    'm_race': 'Finger circuit',
-    'h_race':
-        'Fingers on the middle row! Press the letters asked for, taking turns, to lap the circuit. A mistake spins you round; ten in a row gives a push!',
     'racelap': 'Lap {}',
     'racelapdone': 'Lap done!',
-    'racekeys': 'The keys for now',
     'raceoops': 'Oops! Check which finger',
     'racepush': 'Push!',
     'racenext': 'Next:',
@@ -326,6 +282,7 @@ const Map<String, Map<String, String>> partyStrings = {
     'justrun': 'Just run the game',
     'usekeys': 'This game is played on the keyboard, not with the mouse!',
     'yourage': 'How old are you?',
+    'agelevel': 'Level (age)',
     'level': 'Level',
     'age': 'Age {}',
     'title': 'Joc Rally',
@@ -346,8 +303,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'start': 'Start the game',
     'needplayers': 'Waiting for players…',
     'rounds': 'Rounds',
-    'minutes': 'Minutes per minigame',
-    'aboutlong': 'About {} minutes long',
     'teams': 'The teams',
     't0': 'Red Team',
     't1': 'Blue Team',
@@ -388,11 +343,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'lostlink': 'No connection…',
     'streak': 'Streak',
     'turbokey': 'SPACE = TURBO!',
-    'watch': 'Watch closely…',
-    'repeat': 'Your turn!',
-    'memhow': "The sequence stays: repeat it right and it gets one more arrow.",
-    'memmore': 'Well done! The same plus one',
-    'oops': 'Oops! A new one',
     'skip': 'Enter: another word',
     'q_big': 'Which is the biggest?',
     'q_after': 'Which letter comes after {}?',
@@ -410,9 +360,6 @@ const Map<String, Map<String, String>> partyStrings = {
     'm_jump': 'Log jump',
     'h_jump':
         'Press SPACE to jump the logs. It keeps getting faster, and the others ride beside you as ghosts!',
-    'm_memory': 'Arrow memory',
-    'h_memory':
-        'Watch which arrows light up and repeat them in order with the arrow keys.',
     'm_dodge': 'Fire fighter',
     'h_dodge':
         "Move with the ← → arrows. Keep away from the balls of fire, pick up the drops of water to load the pistol, and put the fire out by shooting with SPACE!",

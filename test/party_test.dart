@@ -65,8 +65,7 @@ void main() {
     expect(s.team(0).length + s.team(1).length, 7);
     // A minigame on every square, all of them somewhere on the board.
     expect(s.picked.length, boardSquares);
-    expect(s.picked.toSet(),
-        minis.keys.where((g) => !retired.contains(g)).toSet());
+    expect(s.picked.toSet(), minis.keys.toSet());
   });
 
   test('a whole game: the opening, rounds on the board, a winner', () async {
@@ -291,7 +290,7 @@ void main() {
   });
 
   test('the same seed gives everyone the same game', () {
-    for (final id in ['maths', 'quiz', 'anagram', 'memory']) {
+    for (final id in ['maths', 'quiz', 'anagram']) {
       final a = makeMini(id, 5, MiniCtx()), b = makeMini(id, 5, MiniCtx());
       expect(_describe(a), _describe(b), reason: id);
     }
@@ -311,16 +310,6 @@ void main() {
     final q = QuizMini(1, MiniCtx());
     q.key('${q.right + 1}');
     expect(q.score, greaterThan(40));
-
-    final s = MemoryMini(1, MiniCtx());
-    while (s.watching) {
-      s.tick(.05);
-    }
-    for (final i in List.of(s.seq)) {
-      s.key(['up', 'left', 'down', 'right'][i]);
-    }
-    expect(s.score, 45);
-    expect(s.seq.length, 4);
   });
 
   test('every text exists in every language', () {
@@ -449,6 +438,5 @@ String _describe(MiniGame g) => switch (g) {
       MathsMini m => m.question,
       QuizMini q => '${q.question}${q.options}',
       AnagramMini a => '${a.word}${a.tiles}',
-      MemoryMini m => '${m.seq}',
       _ => '',
     };

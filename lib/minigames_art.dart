@@ -5,7 +5,6 @@ part of 'minigames_extra.dart';
 //   maths    an Egyptian papyrus
 //   rain     a Japanese print
 //   jump     naive countryside
-//   memory   Gaudí's broken tiles
 //   dodge    the Andean desert, with its giant drawings
 //   anagram  a Greek vase
 //   quiz     a naive village fair
@@ -58,7 +57,6 @@ final Map<String, void Function(Canvas c, double w)> _paintings = {
   'maths': _egypt,
   'rain': _rainyPrint,
   'jump': _countryside,
-  'memory': _brokenTiles,
   'dodge': _desert,
   'anagram': _vase,
   'quiz': _fair,
@@ -93,8 +91,8 @@ const calmFilter = ColorFilter.matrix([
 
 /// Paints [paint] through [calmFilter].
 void calmLayer(Canvas c, double w, void Function() paint) {
-  c.saveLayer(Rect.fromLTWH(0, 0, w, MiniGame.high),
-      Paint()..colorFilter = calmFilter);
+  c.saveLayer(
+      Rect.fromLTWH(0, 0, w, MiniGame.high), Paint()..colorFilter = calmFilter);
   paint();
   // A thin dark veil over it, for less glare.
   c.drawRect(Rect.fromLTWH(0, 0, w, MiniGame.high),
@@ -154,7 +152,8 @@ void sceneHorizon(Canvas c, double w, int scene, double ground, int seed,
       c.drawRect(Rect.fromLTWH(x - 7, ground - 70, 14, 16), f(0xC7452F));
       c.drawRect(Rect.fromLTWH(x - 10, ground - 108, 20, 12), f(0xE9B949));
     case 1: // dunes, pyramids and a low sun
-      c.drawCircle(Offset(w * (.2 + h(1) * .6), ground - 120), 40, f(0xF0B45A, .8));
+      c.drawCircle(
+          Offset(w * (.2 + h(1) * .6), ground - 120), 40, f(0xF0B45A, .8));
       for (var i = 0; i < 3; i++) {
         peak(w * (.12 + i * .33 + h(i + 3) * .14), 70 + h(i + 6) * 60,
             70 + h(i + 8) * 60, i.isEven ? 0xCFA050 : 0xBD8C40);
@@ -190,7 +189,8 @@ void sceneHorizon(Canvas c, double w, int scene, double ground, int seed,
     case 3: // snowy peaks and a stepped temple
       for (var i = 0; i < 5; i++) {
         peak(w * (i * .24 + h(i) * .14 - .04), 90 + h(i + 5) * 70,
-            100 + h(i + 9) * 90, i.isEven ? 0x7F8FA0 : 0x94A3B1, cap: 0xFFFFFF);
+            100 + h(i + 9) * 90, i.isEven ? 0x7F8FA0 : 0x94A3B1,
+            cap: 0xFFFFFF);
       }
       final x = w * (.18 + h(17) * .64);
       for (var i = 0; i < 4; i++) {
@@ -215,8 +215,8 @@ void sceneHorizon(Canvas c, double w, int scene, double ground, int seed,
             ..close(),
           f(0xFF7A2F));
       for (var i = 0; i < 4; i++) {
-        c.drawCircle(Offset(x + 12 + i * 16, ground - 186 - i * 20), 16 + i * 6.0,
-            f(0x6E625E, .5));
+        c.drawCircle(Offset(x + 12 + i * 16, ground - 186 - i * 20),
+            16 + i * 6.0, f(0x6E625E, .5));
       }
   }
   c.restore();
@@ -516,19 +516,6 @@ void _shards(Canvas c, Rect area, double size, int seed) {
       }
     }
   }
-}
-
-void _brokenTiles(Canvas c, double w) {
-  _shards(c, Rect.fromLTWH(0, 0, w, MiniGame.high), 34, 3);
-  // A plaster panel in the middle, with soft corners, for the game.
-  final panel = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-          center: Offset(w / 2, 225),
-          width: math.min(w - 24, 500),
-          height: 424),
-      const Radius.circular(70));
-  c.drawRRect(panel.inflate(7), _fill(Art.navy));
-  c.drawRRect(panel, _fill(Art.plaster));
 }
 
 /// A plaster sign framed with broken tiles.

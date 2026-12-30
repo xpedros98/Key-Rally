@@ -18,15 +18,13 @@ import 'words.dart';
 /// screen. Each player moves on their own page and tells the teacher's page
 /// how far they have got; it tells everyone where the others are.
 final Map<String, MiniGame Function(int seed, MiniCtx ctx)> liveMinis = {
-  'race': RaceMini.new,
-  'rally': (seed, ctx) => RaceMini(seed, ctx, words: true),
+  'rally': RaceMini.new,
   'course': CourseMini.new,
   'wall': WallMini.new,
   'ttower': TeamTowerMini.new,
 };
 
 final Map<String, GroupRules Function(int seed, PartyState party)> liveRules = {
-  'race': RaceRules.new,
   'rally': RaceRules.new,
   'course': CourseRules.new,
   'wall': WallRules.new,
@@ -118,8 +116,11 @@ class TowerRules extends GroupRules {
           for (final tower in floors)
             [
               math.max(0, tower.length - shown),
-              for (final f in tower.skip(math.max(0, tower.length - shown)))
-                ...[(f.x * 10).round() / 10, (f.w * 10).round() / 10],
+              for (final f
+                  in tower.skip(math.max(0, tower.length - shown))) ...[
+                (f.x * 10).round() / 10,
+                (f.w * 10).round() / 10
+              ],
             ]
         ],
         'by': [
@@ -493,76 +494,10 @@ List<Offset> circuitShape(int seed, {int points = 240, bool calm = false}) {
   ];
 }
 
-/// The keys of each stretch of the race, for a keyboard with or without ñ:
-/// two at a time, then the four together, always with the fingers that rest
-/// on them. The older ones go four at a time from the start.
-List<String> fingerStages(bool older, String lang) {
-  final n = lang != 'en';
-  return older
-      ? [
-          'fjdk',
-          n ? 'slañ' : 'slgh',
-          'asdf',
-          n ? 'jklñ' : 'hjkl',
-          'fjgh',
-          'eiru',
-          'dkei',
-          'tyru',
-          'woqp',
-          'vnbm',
-          'cmfj'
-        ]
-      : [
-          'fj',
-          'dk',
-          'fjdk',
-          'sl',
-          'dksl',
-          n ? 'añ' : 'gh',
-          'asdf',
-          n ? 'jklñ' : 'hjkl',
-          n ? 'gh' : 'as',
-          'fjgh',
-          'ei',
-          'ru',
-          'eiru'
-        ];
-}
-
-/// The letters of one stretch: [keys] taking turns, in groups of four.
-/// Two keys swap in little patterns; four never come twice running.
-String fingerDrill(math.Random r, String keys, {int groups = 4}) {
-  final k = keys.split('');
-  final out = StringBuffer();
-  if (k.length == 2) {
-    const patterns = ['0101', '1010', '0011', '0110', '1100', '1001'];
-    var all = '';
-    for (var g = 0; g < groups; g++) {
-      // Never the same key three times running, across groups either.
-      final fits = patterns.where((p) {
-        final joined = all + p;
-        return !joined.contains('000') && !joined.contains('111');
-      }).toList();
-      all += g == 0 ? patterns[0] : fits[r.nextInt(fits.length)];
-    }
-    out.write(all.split('').map((i) => k[int.parse(i)]).join());
-  } else {
-    var last = '';
-    for (var i = 0; i < groups * 4; i++) {
-      final from = k.where((x) => x != last).toList();
-      out.write(last = i < k.length ? k[i] : from[r.nextInt(from.length)]);
-    }
-  }
-  return out.toString();
-}
-
-/// The finger race: everyone drives round the same circuit, a step for
-/// every right key. Only two or four keys at a time, which take turns, so
-/// what counts is having each finger on its key.
+/// The typing race: everyone drives round the same circuit, a step for
+/// every right letter of the words that come up.
 class RaceMini extends GroupMini with _Others {
-  RaceMini(super.seed, super.ctx, {this.words = false})
-      : shape = circuitShape(seed, calm: words) {
-    stages = fingerStages(ctx.older, ctx.lang);
+  RaceMini(super.seed, super.ctx) : shape = circuitShape(seed, calm: true) {
     _more();
   }
 
@@ -572,10 +507,7 @@ class RaceMini extends GroupMini with _Others {
   /// Seconds the car spins after a wrong key.
   static const spin = .55;
 
-  /// The same circuit, but with whole words to type instead of a few
-  /// keys taking turns.
-  final bool words;
-  final _starts = <int>[0]; // where each word begins, in words mode
+  final _starts = <int>[0]; // where each word begins
 
   late final List<String> _pool = [
     for (final w in (wordLists[ctx.lang] ?? wordLists['ca']!).split(' '))
@@ -594,7 +526,6 @@ class RaceMini extends GroupMini with _Others {
       i + 1 < _starts.length ? _all.substring(_starts[i], _starts[i + 1]) : '';
 
   final List<Offset> shape;
-  late final List<String> stages;
   final _letters = StringBuffer();
   String _all = '';
   int at = 0; // letters typed right
@@ -607,15 +538,10 @@ class RaceMini extends GroupMini with _Others {
 
   void _more() {
     while (_all.length < at + stretch * 3) {
-      final stage = _all.length ~/ stretch;
-      if (words) {
-        // A handful of words, one after another.
-        for (var i = 0; i < 4; i++) {
-          _letters.write(_pool[rnd.nextInt(_pool.length)]);
-          _starts.add(_letters.length);
-        }
-      } else {
-        _letters.write(fingerDrill(rnd, stages[stage % stages.length]));
+      // A handful of words, one after another.
+      for (var i = 0; i < 4; i++) {
+        _letters.write(_pool[rnd.nextInt(_pool.length)]);
+        _starts.add(_letters.length);
       }
       _all = _letters.toString();
     }
@@ -624,11 +550,9 @@ class RaceMini extends GroupMini with _Others {
   /// The key to press now.
   String get currentLetter => _all[at];
 
-  /// The keys of the stretch being driven, and of the next one.
-  String get keys =>
-      words ? currentWord : stages[(at ~/ stretch) % stages.length];
-  String get nextKeys =>
-      words ? nextWord : stages[(at ~/ stretch + 1) % stages.length];
+  /// The keys of the word being typed, and of the next one.
+  String get keys => currentWord;
+  String get nextKeys => nextWord;
   int get laps => pos ~/ lap;
 
   @override
@@ -695,13 +619,11 @@ class RaceMini extends GroupMini with _Others {
     _track?.dispose();
     _trackW = w;
     final split = w > 620;
-    // With words, the circuit goes right round the sheet and the word and
-    // the hands sit inside it.
-    _field = words && split
+    // The circuit goes right round the sheet and the word and the hands
+    // sit inside it; on a narrow screen they go underneath.
+    _field = split
         ? Rect.fromLTWH(0, 0, w, MiniGame.high)
-        : split
-            ? Rect.fromLTWH(0, 0, w * .57, MiniGame.high)
-            : Rect.fromLTWH(0, 0, w, 250);
+        : Rect.fromLTWH(0, 0, w, 250);
     _wide = (_field.shortestSide * .085).clamp(16.0, 34.0);
     final in_ = _field.deflate(_wide * .5 + 22);
     _road = [
@@ -936,11 +858,9 @@ class RaceMini extends GroupMini with _Others {
 
     // In the middle of the circuit: the lap and who is ahead.
     final mid = _field.center;
-    // (On a narrow screen the list would not fit inside the loop.)
-    final rows = split ? math.min(4, seen.length + 1) : 0;
     // The word and the hands are in the middle: the lap and the list go
-    // to the corners.
-    final ring = words && split;
+    // to the corners. (On a narrow screen the list would not fit.)
+    final ring = split;
     if (ring) {
       label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
           Offset(w - 70, 22), 24, Vint.paperLight);
@@ -951,22 +871,18 @@ class RaceMini extends GroupMini with _Others {
       }
     } else {
       label(c, ctx.t('racelap').replaceFirst('{}', '${laps + 1}'),
-          mid - Offset(0, rows * 15 + 20), 24, Vint.paperLight);
-      if (split) ranking(c, mid.dx - 89, mid.dy - rows * 15);
+          mid - const Offset(0, 20), 24, Vint.paperLight);
       if (_lapFlash > 0) {
-        label(c, ctx.t('racelapdone'), mid + Offset(0, rows * 15 + 26), 26,
+        label(c, ctx.t('racelapdone'), mid + const Offset(0, 26), 26,
             Vint.mustard.withAlpha((255 * math.min(1, _lapFlash)).round()));
       }
     }
 
-    // The fingers' side: the keys of this stretch, the letters to come and
-    // the hands on the keyboard.
+    // The fingers' side: the word to type and the hands on the keyboard.
     final area = ring
         ? Rect.fromCenter(
             center: mid, width: math.min(w * .44, 440), height: 266)
-        : split
-            ? Rect.fromLTWH(_field.right, 0, w - _field.right, MiniGame.high)
-            : Rect.fromLTWH(0, _field.bottom, w, MiniGame.high - _field.bottom);
+        : Rect.fromLTWH(0, _field.bottom, w, MiniGame.high - _field.bottom);
     if (ring) {
       c.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(18)),
           Paint()..color = const Color(0xE6FBF1DA));
@@ -975,14 +891,8 @@ class RaceMini extends GroupMini with _Others {
     }
     final x = area.center.dx, max = area.width - 40;
     var y = area.top + (ring ? 2 : 22);
-    final now = currentLetter, ks = keys.split('');
-    final size = math.min(58.0, (max - (ks.length - 1) * 10) / ks.length);
-    if (split && !ring) {
-      label(c, ctx.t('racekeys'), Offset(x, y + 4), 18, Vint.inkSoft,
-          font: 'Rubik', weight: FontWeight.w600);
-      y += 24;
-    }
-    if (words) {
+    final now = currentLetter;
+    {
       // The word to type: what is done, the letter to press, what is left.
       final word = currentWord, into = at - _starts[_wordAt];
       final tp = TextPainter(
@@ -1017,67 +927,6 @@ class RaceMini extends GroupMini with _Others {
       c.restore();
       tp.dispose();
       y += ring ? 82 : 104;
-    } else {
-      for (var i = 0; i < ks.length; i++) {
-        final on = ks[i] == now;
-        final at = Offset(
-            x + (i - (ks.length - 1) / 2) * (size + 10), y + size / 2 + 4);
-        final down = on && _press > 0 ? size * .06 : 0.0;
-        final k = on ? 1.0 : .82;
-        final r = Rect.fromCenter(
-            center: at + Offset(0, down), width: size * k, height: size * k);
-        final rr = RRect.fromRectAndRadius(r, Radius.circular(size * .2));
-        if (down == 0) {
-          c.drawRRect(
-              rr.shift(Offset(0, size * .08)), Paint()..color = Vint.ink);
-        }
-        c.drawRRect(
-            rr,
-            Paint()
-              ..color = stall > 0 && on
-                  ? Vint.red
-                  : Color.lerp(_tint(ks[i]), Colors.white, on ? .15 : .6)!);
-        c.drawRRect(
-            rr,
-            Paint()
-              ..color = Vint.ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = on ? 4 : 2.5);
-        label(c, ks[i].toUpperCase(), r.center, size * k * .56,
-            on ? Colors.white : Vint.ink);
-      }
-      y += size + 22;
-
-      // The stretch, in groups of four: done, now and to come.
-      final from = at - at % stretch;
-      final step = math.min(24.0, max / (stretch + 3));
-      final left = x - (stretch + 3) * step / 2 + step / 2;
-      for (var i = 0; i < stretch; i++) {
-        final ch = _all[from + i];
-        final p = Offset(left + (i + i ~/ 4) * step, y + 4);
-        final done = from + i < at, cur = from + i == at;
-        if (cur) {
-          c.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromCenter(
-                      center: p, width: step * 1.05, height: step * 1.5),
-                  const Radius.circular(6)),
-              Paint()..color = stall > 0 ? Vint.red : _tint(ch));
-        }
-        label(
-            c,
-            ch.toUpperCase(),
-            p,
-            step * 1.05,
-            cur
-                ? Colors.white
-                : done
-                    ? Vint.paperDark
-                    : Vint.ink,
-            font: 'Rubik',
-            weight: FontWeight.w800);
-      }
-      y += step * 1.5 + 4;
     }
 
     // A dot for each right key in a row: ten of them is a push.
@@ -1322,10 +1171,30 @@ class CourseMini extends GroupMini with _Others {
   /// stretch runs through a tunnel.
   static const _stretch = 90.0;
   static const _zones = [
-    (Color(0xFF2FB5A0), Color(0xFF27A08D), Color(0xFFE0483A), Color(0xFF1B7A6C)),
-    (Color(0xFF7B6FD6), Color(0xFF6A5EC2), Color(0xFFF0B429), Color(0xFF453C8A)),
-    (Color(0xFFF0934A), Color(0xFFDF8038), Color(0xFF3565C9), Color(0xFF9A5220)),
-    (Color(0xFF4FA3E0), Color(0xFF3F90CC), Color(0xFFE2457D), Color(0xFF2A628E)),
+    (
+      Color(0xFF2FB5A0),
+      Color(0xFF27A08D),
+      Color(0xFFE0483A),
+      Color(0xFF1B7A6C)
+    ),
+    (
+      Color(0xFF7B6FD6),
+      Color(0xFF6A5EC2),
+      Color(0xFFF0B429),
+      Color(0xFF453C8A)
+    ),
+    (
+      Color(0xFFF0934A),
+      Color(0xFFDF8038),
+      Color(0xFF3565C9),
+      Color(0xFF9A5220)
+    ),
+    (
+      Color(0xFF4FA3E0),
+      Color(0xFF3F90CC),
+      Color(0xFFE2457D),
+      Color(0xFF2A628E)
+    ),
   ];
   int _zone(double zw) => (zw / _stretch).floor() % _zones.length;
   bool _tunnel(double zw) => (zw / _stretch).floor().isOdd;
@@ -1387,8 +1256,8 @@ class CourseMini extends GroupMini with _Others {
             (Color(0xFF2F9E6B), Color(0xFF7BD6A4)),
             (Color(0xFFF0934A), Color(0xFFFFC38A)),
           ][look];
-          _box(c, lanes[l] - .72, lanes[l] + .72, z, look == 1 ? 1.05 : .85,
-              .9, front, top);
+          _box(c, lanes[l] - .72, lanes[l] + .72, z, look == 1 ? 1.05 : .85, .9,
+              front, top);
           // A warning stripe.
           c.drawPath(
               _quad(_at(lanes[l] - .72, .5, z), _at(lanes[l] + .72, .5, z),
@@ -1535,8 +1404,9 @@ class CourseMini extends GroupMini with _Others {
       c.drawRRect(
           RRect.fromRectAndRadius(ring, Radius.circular(ring.height / 2)),
           Paint()
-            ..color = (i.isEven ? const Color(0xFF3A3F47) : const Color(0xFF8E99A3))
-                .withAlpha((255 * alpha).round()));
+            ..color =
+                (i.isEven ? const Color(0xFF3A3F47) : const Color(0xFF8E99A3))
+                    .withAlpha((255 * alpha).round()));
     }
     feet = feet - Offset(0, tall);
     final colour = look.scooter;

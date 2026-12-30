@@ -105,15 +105,7 @@ void paint(MiniGame g, Size size) {
 /// What a decent player does in each game, once every twentieth of a second.
 void bot(PartyClient p, math.Random r) {
   final m = p.mini;
-  if (m is BombMini) {
-    if (m.word.isNotEmpty && r.nextDouble() < .1) m.key(m.word[m.at]);
-  } else if (m is TugMini) {
-    if (m.word.isNotEmpty && r.nextDouble() < .14) m.key(m.word[m.at]);
-  } else if (m is ChoiceMini) {
-    if (m.choice < 0 && !m.shown && r.nextDouble() < .02) {
-      m.key('${1 + r.nextInt(math.max(1, m.options))}');
-    }
-  } else if (m is SeaMini) {
+  if (m is SeaMini) {
     if (m.sum.isNotEmpty) {
       if (r.nextDouble() < .03) m.answer.split('').forEach(m.key);
     } else if (m.ready && r.nextDouble() < .05) {
@@ -147,7 +139,6 @@ void main() {
     final ca = groupStrings['ca']!.keys.toSet();
     for (final lang in ['ca', 'es', 'en']) {
       expect(groupStrings[lang]!.keys.toSet(), ca, reason: lang);
-      expect(alikePairs[lang]!.length, alikeCount, reason: lang);
       expect(drawWords[lang]!.length, drawCount, reason: lang);
       expect(drawWords[lang]!.toSet().length, drawCount, reason: lang);
     }
@@ -268,66 +259,6 @@ void main() {
       ..tick(1);
     expect(again.state.phase, Phase.play);
     expect(again.state.group, isNotNull);
-  });
-
-  test('bomb: enough words throw it, and it goes off on its holders', () async {
-    final (host, _) = await playing('bomb');
-    final g = BombRules(1, host.state);
-    final first = g.holder;
-    final hot = g.team(first), cold = g.team(1 - first);
-    expect(g.need, 3);
-    g.move(cold.first, {'w': 1});
-    expect(g.done, 0);
-    for (var i = 0; i < 3; i++) {
-      g.move(hot[i], {'w': 1});
-    }
-    expect(g.holder, 1 - first);
-    final before = cold[1].pts, lucky = hot[4].pts;
-    g.tick(30);
-    expect(cold[1].pts, math.max(0, before - 50));
-    expect(hot[4].pts, lucky + 60);
-  });
-
-  test('tug: the team that keeps the beat wins', () async {
-    final (host, _) = await playing('tug');
-    final g = TugRules(1, host.state);
-    for (var i = 0; i < 100 && g.won < 0; i++) {
-      for (final m in g.team(1)) {
-        g.move(m, {'p': 2});
-      }
-      g.tick(.5);
-    }
-    expect(g.won, 1);
-    expect(g.heats, [0, 1]);
-  });
-
-  test('alike: the majority of each team scores', () async {
-    final (host, _) = await playing('alike');
-    final g = AlikeRules(1, host.state);
-    final red = g.team(0), blue = g.team(1);
-    for (var i = 0; i < 5; i++) {
-      g.move(red[i], {'n': 0, 'v': i < 2 ? 0 : 1});
-      g.move(blue[i], {'n': 0, 'v': 0});
-    }
-    expect(g.view()['v'], isNull); // secret until the end
-    g.tick(9);
-    // The more of the team chose like you, the more points.
-    expect([for (final m in red) m.pts], [63, 63, 125, 125, 125]);
-    expect([for (final m in blue) m.pts], List.filled(5, AlikeRules.most));
-  });
-
-  test('thieves: whoever opens the same chest shares it', () async {
-    final (host, _) = await playing('thieves');
-    final g = ThievesRules(1, host.state);
-    final all = g.everyone;
-    g
-      ..move(all[0], {'n': 0, 'v': 0})
-      ..move(all[1], {'n': 0, 'v': 1})
-      ..move(all[2], {'n': 0, 'v': 1})
-      ..tick(9);
-    expect(all[0].pts, g.chests[0]);
-    expect(all[1].pts, (g.chests[1] / 2).round());
-    expect(all[3].pts, 0);
   });
 
   test('sea: ships do not touch, and a team sinks them together', () async {

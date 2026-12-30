@@ -15,8 +15,7 @@ const boardSquares = 40;
 
 /// How many squares a game of [rounds] rounds is played on: a short game
 /// gets a short path, so that the end can be reached.
-int squaresFor(int rounds) =>
-    (rounds * 4 / 3).round().clamp(14, boardSquares);
+int squaresFor(int rounds) => (rounds * 4 / 3).round().clamp(14, boardSquares);
 
 /// The scenes the path goes through, in order, from the start to the end.
 const scenes = ['coast', 'desert', 'asia', 'andes', 'volcano'];
@@ -33,13 +32,13 @@ int sceneOf(int i, int squares) {
 /// in: each square holds one of its own scene's, while there are any.
 const sceneGames = <String, Set<String>>{
   'coast': {
-    'sea', 'jump', 'rally', 'race', 'course', 'park', 'snake', 'count', //
+    'sea', 'jump', 'rally', 'course', 'park', 'snake', 'count', //
     'friend', 'feather', 'water',
   },
-  'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans', 'thieves'},
+  'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans'},
   'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
-  'andes': {'density', 'maze', 'pairs', 'dance', 'blocks', 'alike', 'dodge'},
-  'volcano': {'smash', 'stop', 'wall', 'bomb', 'tug', 'memory'},
+  'andes': {'density', 'maze', 'pairs', 'dodge'},
+  'volcano': {'smash', 'stop', 'wall'},
 };
 
 /// The rounds that teach, by kind: the keyboard, the blanks to fill in and
@@ -49,16 +48,6 @@ const lessons = <List<String>>[
   ['labels', 'gap', 'labels'],
   ['anagram', 'snake', 'quiz'],
 ];
-
-/// Minigames that are still in the program but no longer come up on the
-/// board: the treasure thieves made way for the pictures to label.
-const retired = {
-  'thieves', 'dance', 'memory', 'bomb', //
-  'tug', 'alike', 'blocks',
-  // The finger circuit and the keyboard race were two of the same: the
-  // race, with its circuit round the edge, is the one that stays.
-  'race',
-};
 
 /// With anyone this old or younger in the room, every minigame is played
 /// at its easy level; with everyone older, at the hard one.
@@ -702,7 +691,7 @@ class PartyHost extends ChangeNotifier {
   /// The minigames that can be played with whoever is here.
   List<String> _playable() => [
         for (final g in minis.keys)
-          if (connected >= (minPlayers[g] ?? 0) && !retired.contains(g)) g
+          if (connected >= (minPlayers[g] ?? 0)) g
       ];
 
   /// [games] at random, but those that have gone the longest without coming
@@ -744,8 +733,7 @@ class PartyHost extends ChangeNotifier {
       fixed = math.min(7, board.length);
     }
     final rest = board.sublist(fixed);
-    final order = [for (var i = 0; i < rest.length; i++) i]
-      ..sort((x, y) {
+    final order = [for (var i = 0; i < rest.length; i++) i]..sort((x, y) {
         final d = sceneOfGame(rest[x]) - sceneOfGame(rest[y]);
         return d != 0 ? d : x - y;
       });

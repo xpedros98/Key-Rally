@@ -320,11 +320,8 @@ void main() {
       // No repeats while there are minigames nobody has played.
       // (The rounds that teach come round again by design.)
       final taught = lessons.expand((l) => l).toSet();
-      final early = s.played
-          .skip(1)
-          .take(20)
-          .where((g) => !taught.contains(g))
-          .toList();
+      final early =
+          s.played.skip(1).take(20).where((g) => !taught.contains(g)).toList();
       expect(early.toSet().length, early.length);
       counts.add(s.played.length);
       orders.add(s.played.take(5).join(','));
@@ -340,7 +337,7 @@ void main() {
 
   test('every minigame comes up: in one long game, or in a few short ones',
       () async {
-    final all = minis.keys.where((g) => !retired.contains(g)).toSet();
+    final all = minis.keys.toSet();
     for (var seed = 0; seed < 20; seed++) {
       for (final (rounds, games) in [(30, 1), (40, 1), (20, 2), (10, 6)]) {
         String? kept;

@@ -102,17 +102,7 @@ class Tryout {
 /// decent rival, not an unbeatable one.
 void cpuPlay(PartyClient p, math.Random r) {
   final m = p.mini;
-  if (m is BombMini) {
-    if (m.word.isNotEmpty && m.at < m.word.length && r.nextDouble() < .07) {
-      m.key(m.word[m.at]);
-    }
-  } else if (m is TugMini) {
-    if (m.word.isNotEmpty && r.nextDouble() < .09) m.key(m.word[m.at]);
-  } else if (m is ChoiceMini) {
-    if (m.choice < 0 && !m.shown && m.options > 0 && r.nextDouble() < .015) {
-      m.choose(r.nextInt(m.options));
-    }
-  } else if (m is SeaMini) {
+  if (m is SeaMini) {
     if (m.placing) {
       // A few moves, then down it goes wherever there is room.
       if (m.shipNow == null) return;

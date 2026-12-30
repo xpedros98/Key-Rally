@@ -30,7 +30,7 @@ void main() {
     final again = BrickBox(8, 6)..unpack((b..cells[3] = 5).pack());
     expect(again.cells, b.cells);
     // Turned four times, a brick is itself again.
-    for (var k = 0; k < BlocksMini.shapes.length; k++) {
+    for (var k = 0; k < Bricks.shapes.length; k++) {
       expect(brickCells(k, 4).toSet(), brickCells(k, 0).toSet());
     }
   });

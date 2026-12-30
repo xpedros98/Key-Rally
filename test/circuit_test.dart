@@ -41,36 +41,9 @@ void main() {
     expect(circuitShape(5), circuitShape(5)); // and the same for everyone
   });
 
-  test('a stretch has two or four keys that take turns', () {
-    final r = math.Random(2);
-    for (final older in [false, true]) {
-      for (final lang in ['ca', 'es', 'en']) {
-        for (final keys in fingerStages(older, lang)) {
-          expect(keys.length, anyOf(2, 4));
-          expect(keys.split('').toSet().length, keys.length);
-          if (lang == 'en') expect(keys.contains('ñ'), isFalse);
-          for (var n = 0; n < 20; n++) {
-            final d = fingerDrill(r, keys);
-            expect(d.length, RaceMini.stretch);
-            expect(d.split('').toSet(), keys.split('').toSet());
-            for (var i = 2; i < d.length; i++) {
-              // Never the same key three times running.
-              expect(d.substring(i - 2, i + 1).split('').toSet().length,
-                  greaterThan(1));
-              if (keys.length == 4) expect(d[i], isNot(d[i - 1]));
-            }
-          }
-        }
-        if (older) {
-          expect(fingerStages(older, lang).every((k) => k.length == 4), isTrue);
-        }
-      }
-    }
-  });
-
   test('right keys drive, a wrong one spins, ten in a row push', () {
     final g = RaceMini(3, MiniCtx());
-    expect(g.keys, 'fj');
+    expect(g.keys, g.currentWord);
     for (var i = 0; i < 9; i++) {
       g.key(g.currentLetter);
     }
@@ -78,7 +51,7 @@ void main() {
     g.key(g.currentLetter);
     expect(g.pos, 10 + RaceMini.push);
     final before = g.pos;
-    g.key(g.currentLetter == 'f' ? 'j' : 'f');
+    g.key(g.currentLetter == 'a' ? 'b' : 'a');
     expect(g.pos, before);
     expect(g.streak, 0);
     g.key(g.currentLetter); // still spinning
@@ -88,12 +61,11 @@ void main() {
     expect(g.stall, 0);
     g.key(g.currentLetter);
     expect(g.pos, before + 1);
-    // On and on: new stretches, new keys, laps.
+    // On and on: new words, laps.
     for (var i = 0; i < 190; i++) {
       g.key(g.currentLetter);
     }
     expect(g.laps, greaterThan(3));
-    expect(g.keys, isNot('fj'));
     // Everyone with the same seed gets the same letters.
     final a = RaceMini(9, MiniCtx()), b = RaceMini(9, MiniCtx());
     for (var i = 0; i < 80; i++) {
@@ -115,7 +87,7 @@ void main() {
     await tester.runAsync(() async {
       var n = 0;
       for (final age in [9, 13]) {
-        final run = Tryout('race', random: math.Random(age));
+        final run = Tryout('rally', random: math.Random(age));
         await run.open(name: 'Mestre', look: 'fox', age: age);
         final m = run.me.mini! as RaceMini;
         for (var i = 0; i < 20 * 14; i++) {

@@ -152,11 +152,6 @@ Tothom rep exactament el mateix joc (les mateixes operacions, paraules i
 obstacles), perquè la partida sigui justa. Segons el minijoc, dura més o
 menys: «Para el rellotge» i les preguntes són més curts.
 
-Aquests segueixen al programa però ja no surten al taulell (`retired` a
-`lib/party.dart`): Lladres de tresors, La dansa del sol, Memòria de
-fletxes, La bomba calenta, Estira la corda, Pensem igual? i Blocs que cauen
-(l'individual).
-
 **Teclat o ratolí.** La majoria de minijocs són per practicar el teclat. Si
 algú clica dues vegades seguides amb el ratolí en un d'aquests, surt un
 avís: «Aquest joc és amb el teclat, no amb el ratolí!». Els que sí que fan
@@ -189,8 +184,53 @@ les seves jugades i les regles s'apliquen a la pàgina del mestre
 | Blocs en equip | Tot l'equip omple la mateixa caixa: cadascú hi mou la seva peça alhora i les files són de tots | 2 |
 | Dibuixa-ho! | Un de cada equip dibuixa amb el ratolí i els altres escriuen què és. Cada torn comença dient si dibuixes o endevines, no es para entre dibuixos i al final surt una galeria amb tots | 4 |
 | Cursa de teclat | Tots al mateix circuit vist des de dalt, nou cada vegada, que envolta la paraula i les mans sobre el teclat: escriu paraules per fer voltes i mira on van els altres | 1 |
-| Circuit dels dits | El mateix circuit, però amb dues o quatre tecles que s'alternen i les mans al teclat a la vista. Un error fa girar el cotxe; deu encerts seguits donen una empenta | 2 |
 | Cursa d'obstacles | Llisques cap al fons de la pantalla per una pista al cel amb una càpsula del teu color i la teva cara: ← → canvia de carril (la pista s'inclina), Espai salta, ↓ s'aixafa. Hi ha blocs, murs, barres, forats i pèndols, i els altres hi van com a fantasmes | 1 |
+
+### Pedagògics i d'oci
+
+La durada és el màxim de cada minijoc, sense els 12 segons d'instruccions:
+90 segons si no es diu res més. Els marcats amb 🏁 s'acaben abans si algú
+acaba: a Tic-Toc, quan un jugador ha fet els tres intents; a Tocat i
+enfonsat, quan un equip enfonsa tota la flota de l'altre. Si el minijoc és
+el primer de la partida, dura 60 segons com a molt.
+
+**Jocs pedagògics**
+
+| Joc | Què treballa | Durada aprox. |
+|---|---|---|
+| Cursa de teclat | mecanografia amb paraules | 1 min 30 s |
+| Pluja de lletres | mecanografia, lletra a lletra | 1 min 30 s |
+| Càlcul llampec | càlcul mental | 1 min 30 s |
+| Quants n'hi ha? | comptar i memòria visual | 1 min 30 s |
+| Lletres barrejades | ortografia i vocabulari | 1 min 30 s |
+| La lletra perduda | ortografia | 1 min 30 s |
+| Snake | lletrejar una paraula en ordre | 1 min 30 s |
+| Pregunta ràpida | cultura general | 1 min |
+| Omple els buits | vocabulari, posar nom a les parts d'un dibuix | 1 min 30 s |
+| La balança | densitat i pes | 2 min 15 s |
+| El cubell d'aigua | gravetat (dubtós: també és un joc de dibuixar camins) | 1 min 30 s |
+| Fanals de colors | atenció, color contra paraula (dubtós) | 1 min 30 s |
+| Parelles | memòria (dubtós) | 1 min 30 s |
+
+**Jocs d'oci**
+
+| Joc | Tipus | Durada aprox. |
+|---|---|---|
+| Salta troncs | reflexos | 1 min 30 s |
+| Apaga focs | reflexos | 1 min 30 s |
+| Cursa d'obstacles | reflexos, tots alhora | 1 min 30 s |
+| Tir a les llaunes | punteria amb el ratolí | 1 min 30 s |
+| La ploma | habilitat | 1 min 30 s |
+| La pagoda | precisió | 1 min 30 s |
+| La pagoda per equips | precisió, per equips | 1 min 30 s |
+| Tic-Toc 🏁 | comptar segons mentalment | 45 s |
+| El laberint del sol | laberint | 1 min 30 s |
+| Aparca el cotxe | conducció | 1 min 30 s |
+| Blocs en equip | encaixar peces, per equips | 1 min 30 s |
+| Destrossa-ho tot | joc lliure | 1 min 30 s |
+| Troba el company | buscar entre la gent (a vegades amb una pista per llegir) | 1 min 30 s |
+| Tocat i enfonsat 🏁 | estratègia per equips (coordenades com B4) | 3 min 40 s (nivell fàcil) o 3 min 45 s (difícil) |
+| Dibuixa-ho! | dibuixar i endevinar | 1 min 30 s |
 
 ## Com s'executa i es publica
 
@@ -251,7 +291,6 @@ bé per a una classe, no per a una competició seriosa.
 | Quant duren els resultats i el taulell abans de seguir sols | `resultsSeconds` i `boardSeconds` a `lib/party.dart` |
 | Minijocs que duren menys o més que els altres | `shortGames`, `extraSeconds` i `olderExtra` a `lib/party.dart` |
 | Fins a quina edat es juga en fàcil | `easyUpTo` a `lib/party.dart` |
-| Minijocs que no surten al taulell | `retired` a `lib/party.dart` |
 | El minijoc que obre sempre el taulell (ara «Tocat i enfonsat») | `firstGame` a `lib/party.dart`; buit perquè no n'hi hagi cap |
 | Minijocs d'obertura i la seva durada | `openers` i `openingSeconds` a `lib/party.dart` |
 | Temps per tirar el dau | `rollSeconds` i `awaySeconds` a `lib/party.dart` |
@@ -282,7 +321,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |
 | `lib/board_space.dart` | El taulell a l'espai: cada casella és un planeta en una òrbita de llum, de la Terra fins al sol. Amb `spaceBoard = false` a `lib/board.dart` torna el prat de `board_scene.dart` |
-| `lib/minigames_blocks.dart` | Blocs que cauen |
+| `lib/minigames_blocks.dart` | Les peces de Blocs en equip: formes i colors |
 | `lib/minigames_wall.dart` | Blocs en equip: una caixa per equip, on tothom mou la seva peça alhora |
 | `lib/quiz_bank.dart` | Les preguntes de «Pregunta ràpida»: temes, nivells i dibuixos |
 | `lib/group_art.dart` | Els fons dels minijocs de tota la classe |

@@ -72,21 +72,17 @@ void main() {
   setUp(TestWidgetsFlutterBinding.ensureInitialized);
 
   test('a thousand moves in one message score like a few', () async {
-    for (final (game, move, most) in [
-      ('tug', {'p': 8}, 28 * 4),
-      ('bomb', {'w': 1}, 8 * 35),
-    ]) {
-      final (host, _, raw) = await playing(game);
-      final round = host.state.round;
-      await raw.sendUp({
-        'id': 'p0',
-        'round': round,
-        'm': List.filled(1000, move),
-      });
-      expect(host.state.members['p0']!.pts, lessThanOrEqualTo(most),
-          reason: game);
-      expect(host.state.members['p0']!.pts, greaterThan(0), reason: game);
-    }
+    // Many more floors than anyone could drop: only the few saved up count.
+    final (host, _, raw) = await playing('ttower');
+    await raw.sendUp({
+      'id': 'p0',
+      'round': host.state.round,
+      'm': [
+        for (var k = 1; k <= 1000; k++) {'k': k, 'd': 0},
+      ],
+    });
+    expect(host.state.members['p0']!.pts, lessThanOrEqualTo(5 * 30));
+    expect(host.state.members['p0']!.pts, greaterThan(0));
   });
 
   test('sea: the cannon loads on the teacher\'s page too', () async {
@@ -135,21 +131,21 @@ void main() {
       expect(host.state.phase, Phase.play, reason: game);
     }
     // A bad one first does not lose the good one after it.
-    final (host, _, raw) = await playing('tug');
+    final (host, _, raw) = await playing('ttower');
     await raw.sendUp({
       'id': 'p0',
       'round': host.state.round,
       'm': [
-        {'p': 'x'},
-        {'p': 2},
+        {'k': 'x'},
+        {'k': 1, 'd': 0},
       ],
     });
-    expect(host.state.members['p0']!.pts, 8);
+    expect(host.state.members['p0']!.pts, 30);
   });
 
   test('nobody gives themselves points, not even just after the game',
       () async {
-    final (host, pupils, raw) = await playing('alike');
+    final (host, pupils, raw) = await playing('ttower');
     final round = host.state.round;
     await raw.sendUp({'id': 'p0', 'round': round, 'p': 99999});
     expect(host.state.members['p0']!.pts, 0);
@@ -162,7 +158,7 @@ void main() {
   });
 
   test('moves still on their way when time runs out are counted', () async {
-    final (host, pupils, raw) = await playing('tug');
+    final (host, pupils, raw) = await playing('ttower');
     final round = host.state.round;
     host.next();
     expect(host.state.phase, Phase.results);
@@ -170,21 +166,21 @@ void main() {
       'id': 'p0',
       'round': round,
       'm': [
-        {'p': 2},
+        {'k': 1, 'd': 0},
       ],
     });
-    expect(host.state.members['p0']!.pts, 8);
+    expect(host.state.members['p0']!.pts, 30);
     await pass(host, pupils, 1.5);
-    expect(pupils[3].state!.members['p0']!.pts, 8); // and everyone hears
+    expect(pupils[3].state!.members['p0']!.pts, 30); // and everyone hears
     await pass(host, pupils, 5);
     await raw.sendUp({
       'id': 'p0',
       'round': round,
       'm': [
-        {'p': 2},
+        {'k': 2, 'd': 0},
       ],
     });
-    expect(host.state.members['p0']!.pts, 8); // too late now
+    expect(host.state.members['p0']!.pts, 30); // too late now
   });
 
   group('draw', () {
@@ -378,106 +374,6 @@ void main() {
     await raw
         .sendUp({'id': 'laia', 'round': round, 'p': 50, 'key': 'only-laia'});
     expect(host.state.members['laia']!.pts, 50);
-  });
-
-  test('a choice lost on the way is sent again, and a late one in time',
-      () async {
-    final (host, pupils, _) = await playing('alike');
-    final p = pupils.first, mini = p.mini! as ChoiceMini;
-    // The first message never arrives.
-    final up = p.link as LocalLink;
-    final hub = up.hub;
-    await pass(host, pupils, .5);
-    hub.lose = true;
-    p.key('1');
-    await pass(host, pupils, 1);
-    hub.lose = false;
-    expect(mini.choice, 0);
-    expect(host.state.group!['c'], 0);
-    await pass(host, pupils, GroupMini.again + .5);
-    expect(host.state.group!['c'], 1); // it went again by itself
-    // A choice goes at once, not with the next slow batch.
-    final q = pupils[1];
-    q.key('2');
-    await pass(host, pupils, .2);
-    expect(host.state.group!['c'], 2);
-  });
-
-  test('alike: what arrived is what shows, and small teams win nothing',
-      () async {
-    final (host, pupils, _) = await playing('alike');
-    final p = pupils.first, mini = p.mini! as ChoiceMini;
-    final hub = (p.link as LocalLink).hub;
-    await pass(host, pupils, .5);
-    hub.lose = true;
-    p.key('1');
-    await pass(host, pupils, ChoiceRules.askSeconds + 1);
-    hub.lose = false;
-    await pass(host, pupils, 1);
-    expect(mini.shown, isTrue);
-    expect(mini.choice, -1); // it never got there, and the page says so
-
-    // Chosen at random, a team of 2 and a team of 12 average the same.
-    double average(int size) {
-      final r = math.Random(size);
-      var sum = 0.0;
-      for (var game = 0; game < 4000; game++) {
-        final party = PartyState();
-        for (var i = 0; i < size; i++) {
-          party.members['m$i'] = Member('m$i');
-        }
-        final g = AlikeRules(1, party);
-        for (final m in party.members.values) {
-          g.move(m, {'n': 0, 'v': r.nextInt(2)});
-        }
-        g.settle();
-        sum += party.avg(0);
-      }
-      return sum / 4000;
-    }
-
-    expect(average(1), AlikeRules.alone);
-    expect(average(2), closeTo(125, 6));
-    expect(average(12), closeTo(125, 6));
-  });
-
-  test('bomb: small teams need their fair share of words', () {
-    int need(int size) {
-      final party = PartyState();
-      for (var i = 0; i < size * 2; i++) {
-        party.members['m$i'] = Member('m$i')..team = i % 2;
-      }
-      return BombRules(1, party).need;
-    }
-
-    expect([for (var n = 1; n <= 6; n++) need(n)], [1, 1, 2, 2, 3, 4]);
-  });
-
-  test('thieves: whoever left takes none of the chest', () async {
-    final (host, _, _) = await playing('thieves');
-    final g = ThievesRules(1, host.state);
-    final all = g.everyone;
-    g
-      ..move(all[0], {'n': 0, 'v': 0})
-      ..move(all[1], {'n': 0, 'v': 0});
-    all[1].on = false;
-    g.run(ChoiceRules.askSeconds);
-    expect(all[0].pts, g.chests[0]); // all of it
-  });
-
-  test('tug: the last pulls are not lost when time runs out', () async {
-    final (host, pupils, _) = await playing('tug');
-    final p = pupils.first, mini = p.mini! as TugMini;
-    // Type a word.
-    await pass(host, pupils, .3);
-    for (var i = 0; i < 200 && p.mine!.pts == 0 && mini.combo == 0; i++) {
-      p.key(mini.word[mini.at]);
-      await pass(host, pupils, .05);
-    }
-    expect(mini.combo, greaterThan(0));
-    host.next(); // time is up right now
-    await pass(host, pupils, 1.5);
-    expect(host.state.members[p.id]!.pts, greaterThan(0));
   });
 
   test('sea: a shot on its way is not fired twice', () async {

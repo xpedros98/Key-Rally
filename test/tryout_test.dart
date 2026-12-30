@@ -27,7 +27,6 @@ void main() {
 
   test('games played alone get no company, the others enough of it', () {
     expect(cpuCount('maths'), 0);
-    expect(cpuCount('blocks'), 0);
     for (final e in minPlayers.entries) {
       expect(cpuCount(e.key) + 1, greaterThanOrEqualTo(e.value), reason: e.key);
     }
@@ -67,7 +66,7 @@ void main() {
   });
 
   test('the computer plays the games played together', () async {
-    for (final g in ['bomb', 'tug', 'sea', 'race', 'course']) {
+    for (final g in ['sea', 'rally', 'course']) {
       final run = Tryout(g, random: math.Random(3));
       await run.open(name: 'Teacher', look: 'fox');
       for (var i = 0; i < 20 * 60; i++) {
@@ -98,7 +97,7 @@ void main() {
                           MaterialPageRoute<void>(
                               builder: (_) => TryScreen(
                                   settings: settings,
-                                  games: const ['maths', 'sea', 'blocks']))),
+                                  games: const ['maths', 'sea', 'jump']))),
                       child: const Text('go')),
                 ))));
     await tester.tap(find.text('go'));
@@ -120,7 +119,7 @@ void main() {
     }
     expect(title(), startsWith('1/3'));
     await tester.tap(find.byKey(const Key('tryage-13')));
-    await tester.tap(find.byKey(const Key('try-blocks')));
+    await tester.tap(find.byKey(const Key('try-jump')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }

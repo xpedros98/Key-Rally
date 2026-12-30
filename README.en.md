@@ -152,11 +152,6 @@ Everyone gets exactly the same game (the same sums, words and obstacles), so
 the game is fair. Some minigames last less than others: Stop the clock and
 the questions are shorter.
 
-These are still in the program but no longer come up on the board
-(`retired` in `lib/party.dart`): Treasure thieves, The sun dance, Arrow
-memory, The hot bomb, Tug of war, Think alike and Falling blocks (the one
-played alone).
-
 **Keyboard or mouse.** Most minigames are there to practise the keyboard.
 Whoever clicks twice in a row with the mouse in one of those gets a notice:
 "This game is played on the keyboard, not with the mouse!". The ones that do
@@ -189,8 +184,53 @@ number of players.
 | Team blocks | The whole team fills the same box: everyone moves a brick of their own at once and the rows are everybody's | 2 |
 | Draw it! | One player of each team draws with the mouse and the others type what it is. Each turn opens by saying whether you draw or guess, nothing stops between drawings and a gallery of them all comes at the end | 4 |
 | Typing race | Everyone on the same circuit seen from above, a new one each time, that goes round the word and the hands on the keyboard: type words to lap it and see where the others are | 1 |
-| Finger circuit | The same circuit, but with two or four keys that take turns and the hands on the keyboard in view. A mistake spins the car; ten right in a row give a push | 2 |
 | Obstacle course | You glide into the screen along a track in the sky in a pod of your colour with your face on it: ← → change lane (the track tips), Space jumps, ↓ goes flat. There are blocks, walls, bars, holes and swinging balls, and the others go there as ghosts | 1 |
+
+### Learning games and fun games
+
+The length is the most each minigame can last, without the 12 seconds of
+instructions: 90 seconds unless it says otherwise. The ones marked 🏁 end
+sooner if someone finishes: Tic-Toc, when a player has had their three
+goes; Battleships, when a team sinks the whole of the other's fleet. The
+first minigame of a game lasts 60 seconds at most.
+
+**Learning games**
+
+| Game | What it practises | Length, about |
+|---|---|---|
+| Typing race | typing words | 1 min 30 s |
+| Letter rain | typing, letter by letter | 1 min 30 s |
+| Lightning sums | mental arithmetic | 1 min 30 s |
+| How many? | counting and visual memory | 1 min 30 s |
+| Jumbled letters | spelling and vocabulary | 1 min 30 s |
+| The lost letter | spelling | 1 min 30 s |
+| Snake | spelling a word in order | 1 min 30 s |
+| Quick question | general knowledge | 1 min |
+| Fill in the gaps | vocabulary, naming the parts of a picture | 1 min 30 s |
+| The balance | density and weight | 2 min 15 s |
+| The water bucket | gravity (borderline: also a game of drawing paths) | 1 min 30 s |
+| Colour lanterns | attention, colour against word (borderline) | 1 min 30 s |
+| Pairs | memory (borderline) | 1 min 30 s |
+
+**Fun games**
+
+| Game | Kind | Length, about |
+|---|---|---|
+| Log jump | reflexes | 1 min 30 s |
+| Fire fighter | reflexes | 1 min 30 s |
+| Obstacle course | reflexes, everyone at once | 1 min 30 s |
+| Tin shooting | aiming with the mouse | 1 min 30 s |
+| The feather | skill | 1 min 30 s |
+| The pagoda | precision | 1 min 30 s |
+| The team pagoda | precision, in teams | 1 min 30 s |
+| Tic-Toc 🏁 | counting seconds in your head | 45 s |
+| The maze of the sun | maze | 1 min 30 s |
+| Park the car | driving | 1 min 30 s |
+| Team blocks | fitting pieces, in teams | 1 min 30 s |
+| Wreck it all | free play | 1 min 30 s |
+| Find your friend | searching the crowd (sometimes with a clue to read) | 1 min 30 s |
+| Battleships 🏁 | team strategy (coordinates like B4) | 3 min 40 s (easy level) or 3 min 45 s (hard) |
+| Draw it! | drawing and guessing | 1 min 30 s |
 
 ## Running and publishing
 
@@ -250,7 +290,6 @@ serious competition.
 | How long the results and the board stay before going on | `resultsSeconds` and `boardSeconds` in `lib/party.dart` |
 | Minigames that last less or more than the others | `shortGames`, `extraSeconds` and `olderExtra` in `lib/party.dart` |
 | Up to what age the easy level is played | `easyUpTo` in `lib/party.dart` |
-| Minigames that do not come up on the board | `retired` in `lib/party.dart` |
 | The minigame that always opens the board (now Battleships) | `firstGame` in `lib/party.dart`; empty for none |
 | Opening minigames and how long they last | `openers` and `openingSeconds` in `lib/party.dart` |
 | Time to roll the die | `rollSeconds` and `awaySeconds` in `lib/party.dart` |
@@ -281,7 +320,7 @@ serious competition.
 | `lib/tryout.dart` | Trying the minigames out from the teacher's page (the "Try the games" button in the waiting room): one by one, on this computer only, with computer players in the games played together |
 | `lib/sea_art.dart` | What Battleships is painted with: the steel board, the water and the radar, the ships, fire, splashes and the keys of the coordinates lesson |
 | `lib/board_space.dart` | The board out in space: every square is a planet on an orbit of light, from the Earth to the sun. `spaceBoard = false` in `lib/board.dart` brings back the meadow of `board_scene.dart` |
-| `lib/minigames_blocks.dart` | Falling blocks |
+| `lib/minigames_blocks.dart` | The bricks of Team blocks: shapes and colours |
 | `lib/minigames_wall.dart` | Team blocks: one box for each team, where everyone moves a brick of their own at once |
 | `lib/quiz_bank.dart` | The questions of "Quick question": topics, levels and drawings |
 | `lib/group_art.dart` | The backgrounds of the whole-class minigames |

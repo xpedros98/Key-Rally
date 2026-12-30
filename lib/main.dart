@@ -599,8 +599,10 @@ class StageView extends StatelessWidget {
       calling: _waiting);
 
   /// The squares the team about to roll can get to, by the face of the die.
-  Map<int, int> get _reach =>
-      {for (var n = 1; n <= 6; n++) landing(s.pos[s.first], n, s.squares - 1): n};
+  Map<int, int> get _reach => {
+        for (var n = 1; n <= 6; n++)
+          landing(s.pos[s.first], n, s.squares - 1): n
+      };
 
   /// What each face of the die would bring: six little cards.
   Widget _faces() => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1225,8 +1227,6 @@ class _PlayerScreenState extends State<PlayerScreen>
   Widget _lobby(PartyHost h) {
     final s = h.state;
     final all = s.ranking();
-    final minutes = s.dur / 60;
-    final long = (5 + s.rounds * (s.dur + 100) / 60).round();
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1275,27 +1275,11 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
       Padding(
         padding: const EdgeInsets.all(8),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 30,
-          runSpacing: 8,
-          children: [
-            _stepper(
-                t('rounds'),
-                '${s.rounds}',
-                () => h.setRounds((s.rounds - 5).clamp(5, 40)),
-                () => h.setRounds((s.rounds + 5).clamp(5, 40))),
-            _stepper(
-                t('minutes'),
-                minutes == minutes.roundToDouble()
-                    ? '${minutes.round()}'
-                    : minutes.toStringAsFixed(1),
-                () => h.setMinutes(minutes - .5),
-                () => h.setMinutes(minutes + .5)),
-            Text(t('aboutlong').replaceFirst('{}', '$long'),
-                style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
-          ],
+        // The one thing to set: the level of the games played together.
+        child: KeyedSubtree(
+          key: const Key('agelevel'),
+          child: _stepper(t('agelevel'), s.age >= 13 ? '13' : '9',
+              () => h.setAge(9), () => h.setAge(13)),
         ),
       ),
     ]);
@@ -1799,8 +1783,7 @@ class TryScreen extends StatefulWidget {
 
 class _TryScreenState extends State<TryScreen>
     with SingleTickerProviderStateMixin {
-  late final games =
-      widget.games ?? minis.keys.where((g) => !retired.contains(g)).toList();
+  late final games = widget.games ?? minis.keys.toList();
   late int age = widget.age;
   int at = 0;
   Tryout? run; // the game on screen, once its room is ready
