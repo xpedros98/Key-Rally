@@ -143,6 +143,7 @@ l'ordinador als jocs de grup.
 | La lletra perduda | Quina lletra falta a la paraula? |
 | Aparca el cotxe | Un pàrquing vist des de dalt: porta el cotxe a la plaça verda i atura'l recte. ↑ accelera, ↓ frena i fa marxa enrere, ← → gira, Espai frena |
 | El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. La tecla R, o el botó, torna a començar el nivell |
+| Encén les bombetes | Clica els cables per girar-los i porta el corrent de les piles a totes les bombetes. Comença amb un exemple que es fa sol; després hi ha interruptors, cables que es divideixen i peces de fusta i plàstic, que no deixen passar el corrent |
 | Tir a les llaunes | Clica les llaunes que cauen: surten disparades. Les daurades deixen anar monedes que s'apilen a terra; les bombes exploten i embruten la pantalla una estona |
 | La ploma | Que no caigui: mou la manxa amb ← → o el ratolí i prem-la amb Espai per bufar |
 | Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi. A cada company trobat canvia l'escenari (parc, platja, neu, fira de nit) i com es mou la gent |
@@ -208,6 +209,7 @@ el primer de la partida, dura 60 segons com a molt.
 | Pregunta ràpida | cultura general | 1 min |
 | Omple els buits | vocabulari, posar nom a les parts d'un dibuix | 1 min 30 s |
 | La balança | densitat i pes | 2 min 15 s |
+| Encén les bombetes | electricitat: circuits, interruptors, conductors i aïllants | 1 min 30 s |
 | El cubell d'aigua | gravetat (dubtós: també és un joc de dibuixar camins) | 1 min 30 s |
 | Fanals de colors | atenció, color contra paraula (dubtós) | 1 min 30 s |
 | Parelles | memòria (dubtós) | 1 min 30 s |
@@ -317,6 +319,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/minigames_air.dart` | «Tir a les llaunes» i «La ploma» |
 | `lib/minigames_park.dart` | «Aparca el cotxe» |
 | `lib/minigames_water.dart` | «El cubell d'aigua» |
+| `lib/minigames_wires.dart` | «Encén les bombetes» |
 | `lib/runner.dart` | Un corredor vist d'esquena que ja no es fa servir |
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |

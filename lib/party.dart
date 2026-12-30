@@ -37,7 +37,7 @@ const sceneGames = <String, Set<String>>{
   },
   'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans'},
   'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
-  'andes': {'density', 'maze', 'pairs', 'dodge'},
+  'andes': {'density', 'wires', 'maze', 'pairs', 'dodge'},
   'volcano': {'smash', 'stop', 'wall'},
 };
 
