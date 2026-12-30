@@ -449,7 +449,7 @@ class StageView extends StatelessWidget {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (var i = 1; i <= 5; i++)
+                          for (var i = 1; i <= 3; i++)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 5),
                               child: Row(
@@ -461,9 +461,40 @@ class StageView extends StatelessWidget {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(t('w$i'),
-                                          style: _body.copyWith(fontSize: 18)),
+                                          style: _body.copyWith(fontSize: 20)),
                                     ),
                                   ]),
+                            ),
+                          const SizedBox(height: 10),
+                          // How to look around the board, each with its sign.
+                          Text(t('nav'),
+                              style: _title.copyWith(
+                                  fontSize: 20, color: Vint.red)),
+                          for (final (icon, key) in const [
+                            (Icons.ads_click, 'navclick'),
+                            (Icons.zoom_in, 'navwheel'),
+                            (Icons.open_with, 'navdrag'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                      color: Vint.mustard,
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: Border.all(
+                                          color: Vint.ink, width: 2)),
+                                  child:
+                                      Icon(icon, size: 22, color: Vint.ink),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(t(key),
+                                      style: _body.copyWith(fontSize: 18)),
+                                ),
+                              ]),
                             ),
                         ]),
                   ),
