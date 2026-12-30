@@ -38,7 +38,7 @@ const sceneGames = <String, Set<String>>{
   'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans', 'paints'},
   'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
   'andes': {'density', 'wires', 'maze', 'pairs', 'dodge'},
-  'volcano': {'smash', 'stop', 'wall', 'tunnel'},
+  'volcano': {'stop', 'wall', 'tunnel'},
 };
 
 /// The rounds that teach, by kind: the keyboard, the blanks to fill in and
@@ -77,16 +77,28 @@ const resultsSeconds = 9.0, boardSeconds = 4.0;
 const firstGame = '';
 
 /// Minigames that last less than the others, in seconds at most.
-const shortGames = {'quiz': 60.0, 'stop': 46.0};
+const shortGames = {
+  'quiz': 60.0, 'stop': 46.0, 'maze': 60.0, 'gap': 60.0, 'tower': 60.0, //
+  'ttower': 60.0, 'feather': 60.0, 'friend': 60.0,
+};
+
+/// The minigame kept for the very end: everyone plays it once the winner is
+/// known, just for fun. It is never on the board and changes no score.
+const finaleGame = 'smash';
+
+/// Seconds the winner is on the screen before the last minigame.
+const winnerSeconds = 12.0;
 
 /// Extra seconds for the 13-year-olds in the minigames where their level
 /// takes longer: in Battleships their sea is bigger.
 const olderExtra = {'sea': 45.0};
 
 /// Extra seconds for everyone in the minigames that open with something
-/// to do before the game itself. Battleships has the fleet to place and
+/// to do before the game itself, or that take some thinking. Battleships has the fleet to place and
 /// ends when a fleet is sunk, so it gets the most.
-const extraSeconds = {'sea': 90.0, 'density': 45.0};
+const extraSeconds = {
+  'sea': 90.0, 'density': 45.0, 'water': 30.0, 'wires': 30.0, //
+};
 
 /// Seconds a minigame goes on once a player has finished all of it.
 const doneSeconds = 1.5;
@@ -303,6 +315,9 @@ class PartyState {
   List<String> played = []; // the minigames so far
   List<String> ready = []; // who has pressed Enter to begin
 
+  /// The last minigame, after the winner is known, has begun or is over.
+  bool finale = false;
+
   /// The board with the welcome message, waiting for everyone to press
   /// Enter.
   bool get welcome => phase == Phase.board && round == 0 && win < 0;
@@ -365,6 +380,7 @@ class PartyState {
         'picked': picked,
         'played': played,
         'ready': ready,
+        if (finale) 'finale': 1,
         'claim': claim,
         'target': target,
         'over': over,
@@ -397,6 +413,7 @@ class PartyState {
       ..win = (j['win'] as num?)?.toInt() ?? -1
       ..picked = [for (final g in (j['picked'] as List? ?? [])) '$g']
       ..played = [for (final g in (j['played'] as List? ?? [])) '$g']
+      ..finale = j['finale'] == 1
       ..ready = [for (final id in (j['ready'] as List? ?? [])) '$id'];
     s
       ..claim = (j['claim'] as num?)?.toInt() ?? -1
@@ -693,7 +710,7 @@ class PartyHost extends ChangeNotifier {
   /// The minigames that can be played with whoever is here.
   List<String> _playable() => [
         for (final g in minis.keys)
-          if (connected >= (minPlayers[g] ?? 0)) g
+          if (g != finaleGame && connected >= (minPlayers[g] ?? 0)) g
       ];
 
   /// [games] at random, but those that have gone the longest without coming
@@ -897,6 +914,7 @@ class PartyHost extends ChangeNotifier {
           ..over = -1
           ..played = []
           ..ready = []
+          ..finale = false
           ..game = _opening();
         for (final m in s.members.values) {
           m.total = m.pts = m.rolls = 0;
@@ -912,6 +930,7 @@ class PartyHost extends ChangeNotifier {
           return;
         } else if (s.lastRoundDone) {
           s.phase = Phase.end;
+          _auto = winnerSeconds;
         } else {
           s
             ..game = s.game.isEmpty ? s.picked[1] : s.game
@@ -929,7 +948,7 @@ class PartyHost extends ChangeNotifier {
         _toPlay();
         return;
       case Phase.play:
-        _toResults();
+        _afterPlay();
         return;
       case Phase.results:
         _rules = null;
@@ -937,8 +956,18 @@ class PartyHost extends ChangeNotifier {
         s.phase = Phase.board;
         _openTurn();
       case Phase.end:
-        newGame();
-        return;
+        if (s.finale) {
+          newGame();
+          return;
+        }
+        // The winner has been told: now everyone lets off steam.
+        s
+          ..finale = true
+          ..game = finaleGame
+          ..seed = _random.nextInt(1 << 30)
+          ..left = introSeconds
+          ..phase = Phase.intro;
+        _noPoints();
     }
     _push();
   }
@@ -955,6 +984,28 @@ class PartyHost extends ChangeNotifier {
                   : youngerExtra[state.game] ?? 0)
       ..phase = Phase.play;
     _rules = groupRules[state.game]?.call(state.seed, state);
+    _push();
+  }
+
+  void _noPoints() {
+    for (final m in state.members.values) {
+      m.pts = 0;
+      m.show = null;
+    }
+  }
+
+  /// On to the results; after the last minigame, back to the winner.
+  void _afterPlay() {
+    if (!state.finale) {
+      _toResults();
+      return;
+    }
+    _rules = null;
+    _noPoints();
+    state
+      ..group = null
+      ..left = 0
+      ..phase = Phase.end;
     _push();
   }
 
@@ -1181,7 +1232,7 @@ class PartyHost extends ChangeNotifier {
         }
       }
       if (s.left <= 0) {
-        s.phase == Phase.intro ? _toPlay() : _toResults();
+        s.phase == Phase.intro ? _toPlay() : _afterPlay();
       } else if (_beat >= beatSeconds ||
           (_beat >= stateBeat(connected) && _rules?.dirty == true)) {
         _push();
@@ -1213,6 +1264,10 @@ class PartyHost extends ChangeNotifier {
       }
       if (trial) return;
       // The results have been seen: back to the board.
+      _auto -= dt;
+      if (_auto <= 0) next();
+    } else if (s.phase == Phase.end) {
+      if (s.finale) return;
       _auto -= dt;
       if (_auto <= 0) next();
     } else if (s.phase == Phase.board) {

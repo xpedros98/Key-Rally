@@ -417,8 +417,11 @@ class StageView extends StatelessWidget {
   }
 
   /// The round, or what the opening minigame is for.
-  String get _roundText =>
-      s.round == 0 ? t('opening') : _fill('round', [s.round, s.rounds]);
+  String get _roundText => s.finale
+      ? t('finale')
+      : s.round == 0
+          ? t('opening')
+          : _fill('round', [s.round, s.rounds]);
 
   /// The welcome: how the game goes, and the key that starts it.
   Widget _welcome() {
@@ -904,6 +907,15 @@ class StageView extends StatelessWidget {
             textAlign: TextAlign.center,
             style: _starTitle.copyWith(
                 fontSize: 56, color: w == 2 ? Space.star : _teamGlow[w])),
+        if (!s.finale)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const MiniIcon(finaleGame, 40),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(t('finalenext'),
+                  style: _starTitle.copyWith(fontSize: 24, color: Space.gold)),
+            ),
+          ]),
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var team = 0; team < 2; team++)
@@ -1360,7 +1372,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       Phase.intro => t('skipintro'),
       Phase.play => t('endgame'),
       Phase.results => t('toboard'),
-      Phase.end => t('newgame'),
+      Phase.end => s.finale ? t('newgame') : t('m_$finaleGame'),
     };
     final can = (s.phase != Phase.lobby || s.members.isNotEmpty) && !h.resting;
     return Container(
@@ -1385,7 +1397,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               style: _body.copyWith(fontSize: 16, color: Vint.paperLight)),
         ),
         const Spacer(),
-        if (s.phase != Phase.lobby && s.phase != Phase.end) ...[
+        if (s.phase != Phase.lobby && (s.phase != Phase.end || !s.finale)) ...[
           vButton(t('newgame'), _newGame, color: Vint.inkSoft, size: 15),
           const SizedBox(width: 12),
         ],

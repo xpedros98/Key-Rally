@@ -206,14 +206,14 @@ first minigame of a game lasts 60 seconds at most.
 | Lightning sums | mental arithmetic | 1 min 30 s |
 | How many? | counting and visual memory | 1 min 30 s |
 | Jumbled letters | spelling and vocabulary | 1 min 30 s |
-| The lost letter | spelling | 1 min 30 s |
+| The lost letter | spelling | 1 min |
 | Snake | spelling a word in order | 1 min 30 s |
 | Quick question | general knowledge | 1 min |
 | Fill in the gaps | vocabulary, naming the parts of a picture | 1 min 30 s |
 | The balance | density and weight | 2 min 15 s |
-| Light the bulbs | electricity: circuits, switches, conductors and insulators | 1 min 30 s |
+| Light the bulbs | electricity: circuits, switches, conductors and insulators | 2 min |
 | The colour workshop | mixing colours: primaries, secondaries, proportions, white and black | 1 min 30 s |
-| The water bucket | gravity (borderline: also a game of drawing paths) | 1 min 30 s |
+| The water bucket | gravity (borderline: also a game of drawing paths) | 2 min |
 | Colour lanterns | attention, colour against word (borderline) | 1 min 30 s |
 | Pairs | memory (borderline) | 1 min 30 s |
 
@@ -226,15 +226,15 @@ first minigame of a game lasts 60 seconds at most.
 | Obstacle course | reflexes, everyone at once | 1 min 30 s |
 | The endless tunnel | reflexes | 1 min 30 s |
 | Tin shooting | aiming with the mouse | 1 min 30 s |
-| The feather | skill | 1 min 30 s |
-| The pagoda | precision | 1 min 30 s |
-| The team pagoda | precision, in teams | 1 min 30 s |
-| Tic-Toc 🏁 | counting seconds in your head | 45 s |
-| The maze of the sun | maze | 1 min 30 s |
+| The feather | skill | 1 min |
+| The pagoda | precision | 1 min |
+| The team pagoda | precision, in teams | 1 min |
+| Tic-Toc 🏁 | counting seconds in your head | 46 s |
+| The maze of the sun | maze | 1 min |
 | Park the car | driving | 1 min 30 s |
 | Team blocks | fitting pieces, in teams | 1 min 30 s |
-| Wreck it all | free play | 1 min 30 s |
-| Find your friend | searching the crowd (sometimes with a clue to read) | 1 min 30 s |
+| Wreck it all | free play; played at the very end, once the winner is known, for no points | 1 min 30 s |
+| Find your friend | searching the crowd (sometimes with a clue to read) | 1 min |
 | Battleships 🏁 | team strategy (coordinates like B4) | 3 min 40 s (easy level) or 3 min 45 s (hard) |
 | Draw it! | drawing and guessing | 1 min 30 s |
 

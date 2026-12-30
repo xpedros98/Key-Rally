@@ -17,6 +17,8 @@ const Map<String, Map<String, String>> groupStrings = {
     'youready': 'Ja estàs a punt!',
     'readycount': 'A punt: {} de {}',
     'opening': 'Qui comença?',
+    'finale': 'Per acabar, tots alhora!',
+    'finalenext': 'Ara, a destrossar-ho tot!',
     'starts': 'Comença l\'{}!',
     'square': 'Casella {}',
     // the die on the board
@@ -101,6 +103,8 @@ const Map<String, Map<String, String>> groupStrings = {
     'youready': '¡Listo! Ya está',
     'readycount': 'Listos: {} de {}',
     'opening': '¿Quién empieza?',
+    'finale': '¡Para acabar, todos a la vez!',
+    'finalenext': '¡Y ahora, a destrozarlo todo!',
     'starts': '¡Empieza el {}!',
     'square': 'Casilla {}',
     // the die on the board
@@ -185,6 +189,8 @@ const Map<String, Map<String, String>> groupStrings = {
     'youready': 'You are ready!',
     'readycount': 'Ready: {} of {}',
     'opening': 'Who starts?',
+    'finale': 'To finish, all at once!',
+    'finalenext': 'And now, let us wreck it all!',
     'starts': 'The {} starts!',
     'square': 'Square {}',
     // the die on the board

@@ -337,7 +337,7 @@ void main() {
 
   test('every minigame comes up: in one long game, or in a few short ones',
       () async {
-    final all = minis.keys.toSet();
+    final all = minis.keys.toSet()..remove(finaleGame); // kept for the end
     for (var seed = 0; seed < 20; seed++) {
       for (final (rounds, games) in [(35, 1), (40, 1), (20, 2), (10, 6)]) {
         String? kept;

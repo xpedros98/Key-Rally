@@ -206,14 +206,14 @@ el primer de la partida, dura 60 segons com a molt.
 | Càlcul llampec | càlcul mental | 1 min 30 s |
 | Quants n'hi ha? | comptar i memòria visual | 1 min 30 s |
 | Lletres barrejades | ortografia i vocabulari | 1 min 30 s |
-| La lletra perduda | ortografia | 1 min 30 s |
+| La lletra perduda | ortografia | 1 min |
 | Snake | lletrejar una paraula en ordre | 1 min 30 s |
 | Pregunta ràpida | cultura general | 1 min |
 | Omple els buits | vocabulari, posar nom a les parts d'un dibuix | 1 min 30 s |
 | La balança | densitat i pes | 2 min 15 s |
-| Encén les bombetes | electricitat: circuits, interruptors, conductors i aïllants | 1 min 30 s |
+| Encén les bombetes | electricitat: circuits, interruptors, conductors i aïllants | 2 min |
 | El taller de colors | barreges de colors: primaris, secundaris, proporcions, blanc i negre | 1 min 30 s |
-| El cubell d'aigua | gravetat (dubtós: també és un joc de dibuixar camins) | 1 min 30 s |
+| El cubell d'aigua | gravetat (dubtós: també és un joc de dibuixar camins) | 2 min |
 | Fanals de colors | atenció, color contra paraula (dubtós) | 1 min 30 s |
 | Parelles | memòria (dubtós) | 1 min 30 s |
 
@@ -226,15 +226,15 @@ el primer de la partida, dura 60 segons com a molt.
 | Cursa d'obstacles | reflexos, tots alhora | 1 min 30 s |
 | El túnel infinit | reflexos | 1 min 30 s |
 | Tir a les llaunes | punteria amb el ratolí | 1 min 30 s |
-| La ploma | habilitat | 1 min 30 s |
-| La pagoda | precisió | 1 min 30 s |
-| La pagoda per equips | precisió, per equips | 1 min 30 s |
-| Tic-Toc 🏁 | comptar segons mentalment | 45 s |
-| El laberint del sol | laberint | 1 min 30 s |
+| La ploma | habilitat | 1 min |
+| La pagoda | precisió | 1 min |
+| La pagoda per equips | precisió, per equips | 1 min |
+| Tic-Toc 🏁 | comptar segons mentalment | 46 s |
+| El laberint del sol | laberint | 1 min |
 | Aparca el cotxe | conducció | 1 min 30 s |
 | Blocs en equip | encaixar peces, per equips | 1 min 30 s |
-| Destrossa-ho tot | joc lliure | 1 min 30 s |
-| Troba el company | buscar entre la gent (a vegades amb una pista per llegir) | 1 min 30 s |
+| Destrossa-ho tot | joc lliure; es juga al final, després de dir qui guanya, i no dona punts | 1 min 30 s |
+| Troba el company | buscar entre la gent (a vegades amb una pista per llegir) | 1 min |
 | Tocat i enfonsat 🏁 | estratègia per equips (coordenades com B4) | 3 min 40 s (nivell fàcil) o 3 min 45 s (difícil) |
 | Dibuixa-ho! | dibuixar i endevinar | 1 min 30 s |
 

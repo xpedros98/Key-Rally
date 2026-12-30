@@ -157,9 +157,10 @@ void main() {
         var ended = false;
         final extra = (extraSeconds[id] ?? 0.0) +
             (age == 13 ? olderExtra[id] ?? 0.0 : youngerExtra[id] ?? 0.0);
-        await pass(host, pupils, 149 + extra, (t) {
+        final most = shortGames[id] ?? 150.0;
+        await pass(host, pupils, most - 1 + extra, (t) {
           // Battleships ends as soon as a fleet is sunk.
-          if (host.state.phase != Phase.play && t < 140 + extra) ended = true;
+          if (host.state.phase != Phase.play && t < most - 10 + extra) ended = true;
           if (ended || host.state.phase != Phase.play) return;
           if (frame++ % 40 == 0) {
             for (final p in pupils) {
