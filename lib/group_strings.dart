@@ -24,7 +24,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'rollfor': 'Tira per {}',
     'm_friend': 'Troba el company',
     'h_friend':
-        'Algú de la classe s\'amaga entre la gent. Troba\'l i clica-hi amb el ratolí!',
+        'Algú de la classe s\'amaga entre la gent. Troba\'l i clica-hi amb el ratolí! De vegades només tindràs una pista: llegeix-la bé.',
     'm_stop': 'Para el rellotge',
     'h_stop':
         'El rellotge s\'amaga! Compta mentalment i prem ESPAI just al segon que et demanen.',
@@ -130,7 +130,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'rollfor': 'Tira por {}',
     'm_friend': 'Encuentra al compañero',
     'h_friend':
-        'Alguien de la clase se esconde entre la gente. ¡Encuéntralo y haz clic con el ratón!',
+        'Alguien de la clase se esconde entre la gente. ¡Encuéntralo y haz clic con el ratón! A veces solo tendrás una pista: léela bien.',
     'm_stop': 'Para el reloj',
     'h_stop':
         '¡El reloj se esconde! Cuenta mentalmente y pulsa ESPACIO justo en el segundo que te piden.',
@@ -236,7 +236,7 @@ const Map<String, Map<String, String>> groupStrings = {
     'rollfor': 'Roll for {}',
     'm_friend': 'Find your friend',
     'h_friend':
-        'Somebody from the class is hiding in the crowd. Find them and click on them!',
+        'Somebody from the class is hiding in the crowd. Find them and click on them! Sometimes you only get a clue: read it well.',
     'm_stop': 'Stop the clock',
     'h_stop':
         'The clock hides! Count in your head and press SPACE right on the second you are asked for.',
