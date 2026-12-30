@@ -112,7 +112,14 @@ Path starPath(Offset at, double r) {
 
 /// Someone else playing the same minigame right now, and how many points
 /// [ahead] of this player they are (behind, if negative).
-typedef Rival = ({String id, String name, Look look, int team, int ahead});
+typedef Rival = ({
+  String id,
+  String name,
+  Look look,
+  int team,
+  int ahead,
+  int? show
+});
 
 /// What a minigame needs to know about its player.
 class MiniCtx {
@@ -155,6 +162,10 @@ abstract class MiniGame {
 
   int score = 0;
   double clock = 0;
+
+  /// A small number the others may see of this game as it goes, sent along
+  /// with the points: how tall the pagoda stands, say. None for most games.
+  int? get show => null;
   String _pop = '';
   double _popTime = 0;
   bool _popGood = true;

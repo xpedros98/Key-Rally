@@ -1382,9 +1382,20 @@ class TowerMini extends StyledMini {
   /// included: what the team version counts.
   int built = 0;
 
-  // The others, when there are any: their pagodas stand faint behind.
+  /// Times the tower has come down.
+  int falls = 0;
+
+  /// What the others see: how tall it stands now, and how often it fell,
+  /// so that a fall shows even when it has grown back since.
+  @override
+  int? get show => falls % 900 * 1000 + math.min(999, floors.length - 1);
+
+  // The others, when there are any: their pagodas stand faint behind, as
+  // tall as they really are, and they come down when theirs do.
   List<Rival> _rivals = const [];
   final ghosts = <String, double>{};
+  final _ghostFalls = <String, int>{};
+  final _ghostFell = <String, ({double at, int lost})>{};
   double _asked = 9;
 
   double get speed => math.min(big ? 640.0 : 440.0,
@@ -1426,11 +1437,28 @@ class TowerMini extends StyledMini {
       ghosts.removeWhere((id, _) => !_rivals.any((r) => r.id == id));
     }
     for (final r in _rivals) {
-      // Their points against this player's, as floors: about 24 a floor.
-      final to = math.max(0.0, floors.length - 1 + r.ahead / 24);
-      final was = ghosts[r.id] ?? to;
-      ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
+      final seen = r.show;
+      if (seen == null) {
+        // Nothing told yet: their points against this player's, as
+        // floors, about 24 a floor.
+        final to = math.max(0.0, floors.length - 1 + r.ahead / 24);
+        final was = ghosts[r.id] ?? to;
+        ghosts[r.id] = was + (to - was) * math.min(1.0, dt * 1.5);
+        continue;
+      }
+      final to = (seen % 1000).toDouble(), fell = seen ~/ 1000;
+      var was = ghosts[r.id] ?? to;
+      final before = _ghostFalls[r.id];
+      _ghostFalls[r.id] = fell;
+      if ((before != null && fell != before) || was > to + .5) {
+        // It came down: what stood there falls, and it starts again.
+        _ghostFell[r.id] = (at: clock, lost: was.round());
+        was = 0;
+      }
+      // Up floor by floor, as they are built, not in one jump.
+      ghosts[r.id] = math.min(to, was + dt * 4);
     }
+    _ghostFell.removeWhere((_, f) => clock - f.at > 1.2);
   }
 
   /// Painted behind everything else, in screen space: the others' pagodas,
@@ -1441,9 +1469,25 @@ class TowerMini extends StyledMini {
       final r = list[i];
       final side = i.isEven ? -1 : 1, rank = i ~/ 2 + 1;
       final gx = w / 2 + side * rank * math.min(150.0, w * .14);
-      ghostPagoda(c, gx, (ghosts[r.id] ?? 0).round(), r.look,
-          Vint.teams[r.team.clamp(0, 1)],
-          scale: .5, alpha: 90);
+      final ring = Vint.teams[r.team.clamp(0, 1)];
+      final fell = _ghostFell[r.id];
+      if (fell != null) {
+        // Their tower coming down: the floors tip over and drop.
+        final t = clock - fell.at;
+        const base = _base + 20;
+        for (var f = 0; f < math.min(fell.lost, 26); f++) {
+          c.save();
+          c.translate(gx + side * t * (20 + f * 9),
+              base - f * _floor * .5 + 300 * t * t);
+          c.rotate(side * t * (.5 + f * .12));
+          c.scale(.5);
+          _storey(c, 0, math.max(60.0, 150 - f * 2.0), -_floor, f,
+              (110 * (1 - t / 1.2)).round().clamp(0, 255));
+          c.restore();
+        }
+      }
+      ghostPagoda(c, gx, (ghosts[r.id] ?? 0).floor(), r.look, ring,
+          scale: .5, alpha: 110, count: r.show != null);
     }
   }
 
@@ -1473,7 +1517,7 @@ class TowerMini extends StyledMini {
       c.restore();
     }
     if (count) {
-      label(c, '$n', top - const Offset(0, 30), 30, ring);
+      label(c, '$n', top - Offset(0, 16 + 28 * scale), 12 + 36 * scale, ring);
     }
   }
 
@@ -1494,6 +1538,7 @@ class TowerMini extends StyledMini {
       final y = _top(floors.length);
       if (keep < 14) {
         built--; // that one fell off
+        falls++;
         chips.add((x: here, w: width, y: y, at: clock));
         add(-20);
         fallen = .8;

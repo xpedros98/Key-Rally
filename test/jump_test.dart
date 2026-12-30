@@ -49,7 +49,8 @@ void main() {
                     name: 'Ada',
                     look: lookOf('owl'),
                     team: 1,
-                    ahead: ahead
+                    ahead: ahead,
+                    show: null
                   )
                 ]));
     g.tick(.05);

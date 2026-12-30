@@ -240,6 +240,10 @@ class Member {
   int team = 0;
   int total = 0; // points from the rounds already settled
   int pts = 0; // points in the round being played
+
+  /// What the others may see of this one's game, when the minigame has
+  /// something to show: see [MiniGame.show].
+  int? show;
   int rolls = 0; // times they have rolled the die
   bool on = true; // connected right now
 
@@ -252,6 +256,7 @@ class Member {
         't': team,
         's': total,
         'p': pts,
+        if (show != null) 'x': show,
         'd': rolls,
         'on': on,
       };
@@ -265,6 +270,7 @@ class Member {
     ..team = (j['t'] as num?)?.toInt() ?? 0
     ..total = (j['s'] as num?)?.toInt() ?? 0
     ..pts = (j['p'] as num?)?.toInt() ?? 0
+    ..show = (j['x'] as num?)?.toInt()
     ..rolls = (j['d'] as num?)?.toInt() ?? 0
     ..on = j['on'] != false;
 }
@@ -620,8 +626,11 @@ class PartyHost extends ChangeNotifier {
       return;
     }
     final p = intOf(m['p']);
-    if (who == null || p == null || who.pts == p) return;
+    if (who == null || p == null) return;
+    final x = intOf(m['x'])?.clamp(0, 999999);
+    if (who.pts == p && who.show == x) return;
     who.pts = math.max(0, p);
+    who.show = x;
     _dirty = true;
   }
 
@@ -774,6 +783,7 @@ class PartyHost extends ChangeNotifier {
             ..phase = Phase.intro;
           for (final m in s.members.values) {
             m.pts = 0;
+            m.show = null;
           }
         }
       case Phase.intro:
@@ -934,6 +944,7 @@ class PartyHost extends ChangeNotifier {
     final s = state;
     for (final m in s.members.values) {
       m.pts = 0;
+      m.show = null;
     }
     s
       ..game = game
@@ -1125,6 +1136,7 @@ class PartyClient extends ChangeNotifier {
   double left = 0;
   double _since = 0;
   int _sent = -1;
+  int? _shown;
   bool _last = false;
   bool _busy = false; // moves on their way: the next ones wait their turn
   double _now = 0; // seconds this page has been running
@@ -1236,13 +1248,15 @@ class PartyClient extends ChangeNotifier {
                           name: m.name,
                           look: lookOf(m.look, m.color, m.ride),
                           team: m.team,
-                          ahead: m.pts - mine
+                          ahead: m.pts - mine,
+                          show: m.show
                         )
                   ];
                 },
                 t: text));
         _miniRound = s.round;
         _sent = -1;
+        _shown = null;
         _since = 0;
         _last = false;
       }
@@ -1275,7 +1289,12 @@ class PartyClient extends ChangeNotifier {
     if (m == null || s == null || m is GroupMini) return;
     _since = 0;
     _sent = m.score;
-    _tell({'round': _miniRound, 'p': m.score});
+    _shown = m.show;
+    _tell({
+      'round': _miniRound,
+      'p': m.score,
+      if (_shown != null) 'x': _shown,
+    });
   }
 
   /// The moves of a game played together, a few at a time and in order.
@@ -1323,7 +1342,8 @@ class PartyClient extends ChangeNotifier {
         if (m.urgent || _since >= moveBeat(here) * (link.slow ? 3 : 1)) {
           _sendMoves(m);
         }
-      } else if (_since >= (link.slow ? 6 : beatSeconds) && m.score != _sent) {
+      } else if (_since >= (link.slow ? 6 : beatSeconds) &&
+          (m.score != _sent || m.show != _shown)) {
         if (_sent <= 0 && m.score > 0) _scoredAt = _now;
         _send();
       } else if (_sent > 0 &&
