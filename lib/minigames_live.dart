@@ -395,7 +395,11 @@ mixin _Others on GroupMini {
   void follow(double dt) {
     for (final o in seen.values) {
       final guess = o.told + o.speed * math.min(clock - o.at, 2.5);
-      o.shown += (guess - o.shown) * math.min(1.0, dt * 4);
+      // Never backwards: a guess that ran too far waits where it is until
+      // the player it stands for catches up with it.
+      if (guess > o.shown) {
+        o.shown += (guess - o.shown) * math.min(1.0, dt * 4);
+      }
     }
   }
 
