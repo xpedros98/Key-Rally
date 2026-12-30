@@ -1,7 +1,7 @@
 // A game about gravity: a big bucket pours its water out, and the player
 // draws guides with the mouse to lead it into a smaller one. What misses
-// is lost. The same water falls differently on the Earth, the Moon and
-// Jupiter.
+// is lost. It all happens on the Earth, and level by level more things
+// stand in the water's way: rocks, planks, a wall, a roof, things that move.
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -17,10 +17,10 @@ const waterStrings = <String, Map<String, String>>{
   'ca': {
     'm_water': "El cubell d'aigua",
     'h_water':
-        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit sense perdre'n gaire.",
+        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran esquivi els obstacles i ompli el petit sense perdre'n gaire.",
     'waterdraw': "Dibuixa amb el ratolí un camí per a l'aigua",
     'waterkeys': "ESPAI aboca ja · ESBORRA treu l'última guia",
-    'waterwhy': "L'aigua només baixa: la gravetat l'estira cap a terra",
+    'waterwhy': "L'aigua només baixa, i com més cau més de pressa va",
     'waterin': "L'aigua cau en",
     'waterg': 'Gravetat',
     'waterredo': 'Reinicia (R)',
@@ -28,18 +28,15 @@ const waterStrings = <String, Map<String, String>>{
     'waterlost': 'Perduda',
     'waterfull': 'Ple!',
     'waterspill': "S'ha perdut massa aigua",
-    'p_earth': 'la Terra',
-    'p_moon': 'la Lluna',
-    'p_jupiter': 'Júpiter',
-    'p_mars': 'Mart',
+    'waterlevel': 'Nivell',
   },
   'es': {
     'm_water': 'El cubo de agua',
     'h_water':
-        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande llene el pequeño sin perder mucha.',
+        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande esquive los obstáculos y llene el pequeño sin perder mucha.',
     'waterdraw': 'Dibuja con el ratón un camino para el agua',
     'waterkeys': 'ESPACIO vierte ya · BORRAR quita la última guía',
-    'waterwhy': 'El agua solo baja: la gravedad tira de ella hacia el suelo',
+    'waterwhy': 'El agua solo baja, y cuanto más cae más deprisa va',
     'waterin': 'El agua cae en',
     'waterg': 'Gravedad',
     'waterredo': 'Reinicia (R)',
@@ -47,18 +44,16 @@ const waterStrings = <String, Map<String, String>>{
     'waterlost': 'Perdida',
     'waterfull': '¡Lleno!',
     'waterspill': 'Se ha perdido demasiada agua',
-    'p_earth': 'la Tierra',
-    'p_moon': 'la Luna',
-    'p_jupiter': 'Júpiter',
-    'p_mars': 'Marte',
+    'waterlevel': 'Nivel',
   },
   'en': {
     'm_water': 'The water bucket',
     'h_water':
-        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket fills the small one without losing much.',
+        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket gets past the obstacles and fills the small one without losing much.',
     'waterdraw': 'Draw a path for the water with the mouse',
     'waterkeys': 'SPACE pours now · BACKSPACE removes the last guide',
-    'waterwhy': 'Water only runs down: gravity pulls it to the ground',
+    'waterwhy':
+        'Water only runs down, and the further it falls the faster it goes',
     'waterin': 'The water falls in',
     'waterg': 'Gravity',
     'waterredo': 'Restart (R)',
@@ -66,10 +61,7 @@ const waterStrings = <String, Map<String, String>>{
     'waterlost': 'Lost',
     'waterfull': 'Full!',
     'waterspill': 'Too much water was lost',
-    'p_earth': 'the Earth',
-    'p_moon': 'the Moon',
-    'p_jupiter': 'Jupiter',
-    'p_mars': 'Mars',
+    'waterlevel': 'Level',
   },
 };
 
@@ -84,24 +76,32 @@ Paint _s(Color c, double w) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
-double _h(num n) {
-  final x = math.sin(n * 127.1 + 3) * 43758.5;
-  return x - x.floorToDouble();
+/// The Earth's gravity on the sheet, in its units a second squared.
+const _pull = 620.0;
+
+/// A plank in the water's way: where its middle is, half its length and
+/// how it leans. Some slide to and fro, some rock like a seesaw, and the
+/// roof over the small bucket goes wherever the bucket goes.
+class Bar {
+  const Bar(this.mid, this.half, this.lean,
+      {this.slide = Offset.zero,
+      this.rock = 0,
+      this.pace = 1,
+      this.ride = false});
+  final Offset mid, slide;
+  final double half, lean, rock, pace;
+  final bool ride;
+  bool get moves => slide != Offset.zero || rock != 0;
+
+  /// Its two ends at time [t], moved [shift] sideways.
+  (Offset, Offset) at(double t, double shift) {
+    final s = math.sin(t * pace);
+    final m = mid + slide * s + Offset(shift, 0);
+    final a = lean + rock * s;
+    final u = Offset(math.cos(a), math.sin(a)) * half;
+    return (m - u, m + u);
+  }
 }
-
-/// Where the game happens: its name in the texts, the real gravity in
-/// m/s² (to show) and the one on the sheet, in its units a second squared.
-typedef Planet = ({String key, String g, double pull});
-
-const planets = <Planet>[
-  (key: 'earth', g: '9,8', pull: 620),
-  (key: 'moon', g: '1,6', pull: 150),
-  (key: 'jupiter', g: '24,8', pull: 1300),
-  (key: 'mars', g: '3,7', pull: 250),
-];
-
-/// The order they come in: home first and in between.
-const _tour = [0, 1, 0, 3, 0, 2];
 
 class Drop {
   Drop(this.x, this.y, this.vx, this.vy);
@@ -126,13 +126,19 @@ class WaterMini extends MiniGame {
   double _w = 900;
   bool _laid = false;
   int level = 0;
-  Planet get planet => planets[_tour[level % _tour.length]];
 
-  /// The spout, the small bucket, which way it lies and a rock in between.
+  /// The spout, the small bucket, which way it lies and what stands in
+  /// between: rocks and planks.
   double sx = 0, tx = 0;
   int dir = 1;
   final rocks = <Offset>[];
+  final bars = <Bar>[];
   static const _rockSize = 24.0;
+  static const _barReach = 10.5; // a drop and half a plank
+
+  /// Where each plank is right now.
+  List<(Offset, Offset)> get _planks =>
+      [for (final b in bars) b.at(clock, b.ride ? tx - _home : 0)];
 
   /// From the seventh level on the small bucket does not keep still.
   double _home = 0;
@@ -159,7 +165,7 @@ class WaterMini extends MiniGame {
   double _hit = 0; // seconds since water last fell into the small one
   Rect _redo = Rect.zero; // the button that starts the level again
 
-  /// The same planet again, laid out afresh: for when the guides went
+  /// The same level again, laid out afresh: for when the guides went
   /// wrong and there is no pencil left to mend them.
   void restart() {
     if (_end > 0) return;
@@ -181,19 +187,44 @@ class WaterMini extends MiniGame {
         .clamp(70.0, math.max(70.0, _w - 70));
     _home = tx;
     puddle.clear();
-    // A rock in the way from the third level, two from the fifth.
+    // What stands in the way, a little worse each level. None of it lies
+    // flat, so no water is left standing on it, and there is always a way
+    // over or under that the pencil can reach.
     rocks.clear();
-    final n = level >= 4
-        ? 2
-        : level >= 2 || ctx.older
-            ? 1
-            : 0;
-    for (var i = 0; i < n; i++) {
-      final stone = rnd.nextDouble();
-      rocks.add(Offset(
-          sx + (tx - sx) * (n == 1 ? .5 : .33 + i * .34) + (stone - .5) * 40,
-          200 + stone * 70 + i * 40));
+    bars.clear();
+    Offset on(double f, double y) => Offset(sx + (tx - sx) * f, y);
+    void rock(double f, double y) => rocks
+        .add(on(f + (rnd.nextDouble() - .5) * .1, y + rnd.nextDouble() * 30));
+    // Leaning this way a plank runs the water back towards the spout.
+    final back = -dir * .28;
+    final stage = level + (ctx.older ? 1 : 0);
+    switch (stage <= 8 ? stage : 2 + (stage - 2) % 7) {
+      case 0:
+        break;
+      case 1:
+        rock(.5, 215);
+      case 2:
+        bars.add(Bar(on(.5, 235), 52, back));
+      case 3: // a wall: over the top or underneath
+        bars.add(Bar(on(.55, 235), 62, math.pi / 2 - dir * .12));
+      case 4: // a roof over the bucket: the water has to slip in under it
+        bars.add(Bar(Offset(tx, 296), 56, dir * .22, ride: true));
+        rock(.4, 190);
+      case 5: // a plank that will not keep still
+        bars.add(
+            Bar(on(.5, 240), 50, back, slide: const Offset(55, 0), pace: 1.1));
+      case 6: // a seesaw
+        bars.add(Bar(on(.45, 225), 58, 0, rock: .45, pace: 1.3));
+        rock(.8, 290);
+      case 7: // two steps, both the wrong way
+        bars.add(Bar(on(.33, 190), 45, back));
+        bars.add(Bar(on(.72, 285), 45, back));
+      default: // a wall and then a roof
+        bars.add(Bar(on(.45, 215), 55, math.pi / 2 - dir * .12));
+        bars.add(Bar(Offset(tx, 296), 56, dir * .22, ride: true));
     }
+    // The second time round, a rock more.
+    if (stage > 8) rock(.25, 160);
   }
 
   void _finish(bool ok) {
@@ -212,7 +243,7 @@ class WaterMini extends MiniGame {
     ];
   }
 
-  void _bounce(Drop d, Offset a, Offset b) {
+  void _bounce(Drop d, Offset a, Offset b, [double reach = _reach]) {
     final ab = b - a, len2 = ab.distanceSquared;
     final p = Offset(d.x, d.y);
     final f = len2 == 0
@@ -221,10 +252,10 @@ class WaterMini extends MiniGame {
     final q = a + ab * f;
     var n = p - q;
     final dist = n.distance;
-    if (dist >= _reach) return;
+    if (dist >= reach) return;
     n = dist < .001 ? const Offset(0, -1) : n / dist;
-    d.x = q.dx + n.dx * _reach;
-    d.y = q.dy + n.dy * _reach;
+    d.x = q.dx + n.dx * reach;
+    d.y = q.dy + n.dy * reach;
     final into = d.vx * n.dx + d.vy * n.dy;
     if (into < 0) {
       d.vx -= n.dx * into * 1.05;
@@ -237,10 +268,11 @@ class WaterMini extends MiniGame {
 
   void _step(double h) {
     final walls = _walls;
+    final planks = _planks;
     final m = mouth / 2;
     for (var i = drops.length - 1; i >= 0; i--) {
       final d = drops[i];
-      d.vy += planet.pull * h;
+      d.vy += _pull * h;
       final speed = math.sqrt(d.vx * d.vx + d.vy * d.vy);
       if (speed > 900) {
         d.vx *= 900 / speed;
@@ -255,6 +287,9 @@ class WaterMini extends MiniGame {
       }
       for (final (a, b) in walls) {
         _bounce(d, a, b);
+      }
+      for (final (a, b) in planks) {
+        _bounce(d, a, b, _barReach);
       }
       for (final r in rocks) {
         final n = Offset(d.x, d.y) - r;
@@ -391,12 +426,7 @@ class WaterMini extends MiniGame {
   void _sky(Canvas c, double w) {
     const h = MiniGame.high;
     final all = Rect.fromLTWH(0, 0, w, h);
-    final colours = switch (planet.key) {
-      'moon' => const [Color(0xFF0E1430), Color(0xFF2B3358)],
-      'jupiter' => const [Color(0xFFCFA277), Color(0xFFE3CFAE)],
-      'mars' => const [Color(0xFFC98A6A), Color(0xFFE6C3A0)],
-      _ => const [Color(0xFFA3C4D1), Color(0xFFE6DDCA)],
-    };
+    const colours = [Color(0xFFA3C4D1), Color(0xFFE6DDCA)];
     c.drawRect(
         all,
         Paint()
@@ -405,43 +435,15 @@ class WaterMini extends MiniGame {
                   end: Alignment.bottomCenter,
                   colors: colours)
               .createShader(all));
-    switch (planet.key) {
-      case 'moon':
-        for (var i = 0; i < 60; i++) {
-          c.drawCircle(Offset(_h(i) * w, _h(i + 90) * (floor - 20)),
-              .8 + _h(i + 300) * 1.4, _p(const Color(0xCCFFFFFF)));
-        }
-        // Home, far away.
-        final e = Offset(w - 90, 150);
-        c.drawCircle(e, 26, _p(const Color(0xFF3D8FD9)));
-        c.drawCircle(e + const Offset(-7, -5), 10, _p(const Color(0xFF58B368)));
-        c.drawCircle(e + const Offset(9, 9), 7, _p(const Color(0xFF58B368)));
-      case 'jupiter':
-        for (var i = 0; i < 6; i++) {
-          c.drawRect(Rect.fromLTWH(0, 30 + i * 66.0, w, 24),
-              _p(i.isEven ? const Color(0x55C4703A) : const Color(0x44FFF3DC)));
-        }
-        c.drawOval(
-            Rect.fromCenter(
-                center: Offset(w * .78, 190), width: 110, height: 50),
-            _p(const Color(0x77B8452A)));
-      default:
-        for (var i = 0; i < 4; i++) {
-          final x = ((i * 280.0 + clock * (6 + i * 2)) % (w + 240)) - 120;
-          final y = 120.0 + (i * 61) % 130;
-          for (final (dx, k) in const [(-24.0, .7), (0.0, 1.0), (24.0, .75)]) {
-            c.drawCircle(
-                Offset(x + dx, y), 22 * k, _p(const Color(0xBBFFFFFF)));
-          }
-        }
+    for (var i = 0; i < 4; i++) {
+      final x = ((i * 280.0 + clock * (6 + i * 2)) % (w + 240)) - 120;
+      final y = 120.0 + (i * 61) % 130;
+      for (final (dx, k) in const [(-24.0, .7), (0.0, 1.0), (24.0, .75)]) {
+        c.drawCircle(Offset(x + dx, y), 22 * k, _p(const Color(0xBBFFFFFF)));
+      }
     }
-    final ground = switch (planet.key) {
-      'moon' => const Color(0xFFB4B7C2),
-      'jupiter' => const Color(0xFF9A5B3A),
-      'mars' => const Color(0xFFB5532F),
-      _ => const Color(0xFF8FC25A),
-    };
-    c.drawRect(Rect.fromLTWH(0, floor, w, h - floor), _p(ground));
+    c.drawRect(
+        Rect.fromLTWH(0, floor, w, h - floor), _p(const Color(0xFF8FC25A)));
     c.drawRect(Rect.fromLTWH(0, floor, w, 5), _p(const Color(0x33000000)));
   }
 
@@ -489,14 +491,40 @@ class WaterMini extends MiniGame {
   void draw(Canvas c, double w) {
     _w = w;
     _sky(c, w);
-    final dark = planet.key == 'moon';
-    final fg = dark ? Vint.paperLight : Vint.ink;
+    const fg = Vint.ink;
 
     // The rock in the way.
     for (final r in rocks) {
       c.drawCircle(r, _rockSize, _p(const Color(0xFF8D8478)));
       c.drawCircle(r + const Offset(-7, -8), 8, _p(const Color(0x55FFFFFF)));
       c.drawCircle(r, _rockSize, _s(Vint.ink, 3));
+    }
+
+    // The planks: dark wood the ones that keep still, red the ones that
+    // move, each with what it moves on.
+    for (var i = 0; i < bars.length; i++) {
+      final bar = bars[i];
+      final (a, b) = bar.at(clock, bar.ride ? tx - _home : 0);
+      if (bar.slide != Offset.zero) {
+        c.drawLine(bar.mid - bar.slide - (b - a) / 2,
+            bar.mid + bar.slide + (b - a) / 2, _s(const Color(0x44000000), 3));
+      }
+      if (bar.rock != 0) {
+        c.drawPath(
+            Path()
+              ..moveTo(bar.mid.dx, bar.mid.dy)
+              ..lineTo(bar.mid.dx - 13, bar.mid.dy + 26)
+              ..lineTo(bar.mid.dx + 13, bar.mid.dy + 26)
+              ..close(),
+            _p(const Color(0xFF8D8478)));
+      }
+      c.drawLine(a, b, _s(Vint.ink, 15));
+      c.drawLine(
+          a,
+          b,
+          _s(bar.moves ? const Color(0xFFD2694C) : const Color(0xFF9A6B3F),
+              10));
+      if (bar.rock != 0) c.drawCircle(bar.mid, 3.5, _p(Vint.ink));
     }
 
     // The guides.
@@ -597,14 +625,14 @@ class WaterMini extends MiniGame {
     // Which way gravity pulls, and how hard here.
     label(
         c,
-        '${_say(ctx, 'waterg')}: ${_say(ctx, 'p_${planet.key}')} · ${planet.g} m/s²',
+        '${_say(ctx, 'waterlevel')} ${level + 1} · ${_say(ctx, 'waterg')}: 9,8 m/s²',
         // In the top corner away from the big bucket, not in the middle.
         Offset(dir > 0 ? w - 150 : 150, 22),
         18,
         fg,
         maxWidth: 280);
     final arrow = Offset(dir > 0 ? w - 150 : 150, 40);
-    final long = 14 + planet.pull / 40;
+    const long = 30.0;
     c.drawLine(arrow, arrow + Offset(0, long), _s(Vint.red, 4));
     c.drawPath(
         Path()
@@ -667,8 +695,8 @@ class WaterMini extends MiniGame {
           font: 'Rubik', weight: FontWeight.w700, maxWidth: strip.width - 14);
     }
     if (wait > 0 && strokes.isEmpty) {
-      label(c, _say(ctx, 'waterwhy'), Offset(dir > 0 ? w - 150 : 150, 76), 12,
-          fg,
+      label(
+          c, _say(ctx, 'waterwhy'), Offset(dir > 0 ? w - 150 : 150, 98), 12, fg,
           font: 'Rubik', weight: FontWeight.w700, maxWidth: 280);
     }
   }
