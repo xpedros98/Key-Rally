@@ -1253,6 +1253,7 @@ class CourseMini extends GroupMini with _Others {
     _lay();
     stumble = math.max(0, stumble - dt);
     duck = math.max(0, duck - dt);
+    _fold += ((duck > 0 && y == 0 ? 1 : 0) - _fold) * math.min(1.0, dt * 18);
     dist += speed * dt;
     x += (lanes[lane] - x) * math.min(1.0, dt * 13);
     final high = y > 0;
@@ -1310,6 +1311,26 @@ class CourseMini extends GroupMini with _Others {
 
   double _w = 800;
 
+  /// How far the accordion under the ball is folded: 1 when ducking.
+  double _fold = 0;
+
+  /// The colours of the track change every so often, and every other
+  /// stretch runs through a tunnel.
+  static const _stretch = 90.0;
+  static const _zones = [
+    (Color(0xFF2FB5A0), Color(0xFF27A08D), Color(0xFFE0483A), Color(0xFF1B7A6C)),
+    (Color(0xFF7B6FD6), Color(0xFF6A5EC2), Color(0xFFF0B429), Color(0xFF453C8A)),
+    (Color(0xFFF0934A), Color(0xFFDF8038), Color(0xFF3565C9), Color(0xFF9A5220)),
+    (Color(0xFF4FA3E0), Color(0xFF3F90CC), Color(0xFFE2457D), Color(0xFF2A628E)),
+  ];
+  int _zone(double zw) => (zw / _stretch).floor() % _zones.length;
+  bool _tunnel(double zw) => (zw / _stretch).floor().isOdd;
+
+  /// A point of the tunnel's arch at [z]: [f] goes from 0 on the left,
+  /// over the top, to 1 on the right.
+  Offset _arch(double f, double z) => _at(
+      -(_half + .9) * math.cos(f * math.pi), 3.5 * math.sin(f * math.pi), z);
+
   double _s(double z) => _lens / (_lens + math.max(-3.0, z));
 
   /// A point [x] across, [h] up and [z] metres ahead, on the screen.
@@ -1351,12 +1372,19 @@ class CourseMini extends GroupMini with _Others {
   void _thing(Canvas c, Thing t) {
     final z = t.z - dist;
     final s = _s(z);
+    // Which of its three looks this one has: always the same for it.
+    final look = (t.z * 3.7).floor() % 3;
     switch (t.kind) {
       case Hurdle.block:
         for (var l = 0; l < 3; l++) {
           if (t.lanes & (1 << l) == 0) continue;
-          _box(c, lanes[l] - .72, lanes[l] + .72, z, .85, .9,
-              const Color(0xFFE2457D), const Color(0xFFFF8FB1));
+          final (front, top) = const [
+            (Color(0xFFE2457D), Color(0xFFFF8FB1)),
+            (Color(0xFF2F9E6B), Color(0xFF7BD6A4)),
+            (Color(0xFFF0934A), Color(0xFFFFC38A)),
+          ][look];
+          _box(c, lanes[l] - .72, lanes[l] + .72, z, look == 1 ? 1.05 : .85,
+              .9, front, top);
           // A warning stripe.
           c.drawPath(
               _quad(_at(lanes[l] - .72, .5, z), _at(lanes[l] + .72, .5, z),
@@ -1364,8 +1392,12 @@ class CourseMini extends GroupMini with _Others {
               Paint()..color = const Color(0xFFFFF3E4));
         }
       case Hurdle.wall:
-        _box(c, -_half, _half, z, .55, .5, const Color(0xFFF0B429),
-            const Color(0xFFFFE08A));
+        final (front, top) = const [
+          (Color(0xFFF0B429), Color(0xFFFFE08A)),
+          (Color(0xFFE0483A), Color(0xFFFF9C8A)),
+          (Color(0xFF8FD3F4), Color(0xFFE8F7FF)),
+        ][look];
+        _box(c, -_half, _half, z, .55, .5, front, top);
         for (var i = 0; i < 9; i++) {
           final a = -_half + i * .6;
           c.drawPath(
@@ -1383,7 +1415,23 @@ class CourseMini extends GroupMini with _Others {
         c.drawPath(
             _quad(_at(-_half, 2.0, z), _at(_half, 2.0, z), _at(_half, 1.15, z),
                 _at(-_half, 1.15, z)),
-            Paint()..color = const Color(0xFF3565C9));
+            Paint()
+              ..color = const [
+                Color(0xFF3565C9),
+                Color(0xFF7B4FD6),
+                Color(0xFF2F9E6B)
+              ][look]);
+        if (look == 1) {
+          // A beam of light instead of a banner: it glows.
+          c.drawLine(
+              _at(-_half, 1.55, z),
+              _at(_half, 1.55, z),
+              Paint()
+                ..blendMode = BlendMode.plus
+                ..color = const Color(0xAAFF7AF0)
+                ..strokeWidth = math.max(3, 70 * s)
+                ..maskFilter = MaskFilter.blur(BlurStyle.normal, 18 * s + 1));
+        }
         for (var i = 0; i < 6; i++) {
           final a = -_half + .2 + i * .9;
           c.drawPath(
@@ -1418,7 +1466,29 @@ class CourseMini extends GroupMini with _Others {
                 height: 26 * s),
             Paint()..color = const Color(0x55201A44));
         c.drawCircle(ball, 72 * s, Paint()..color = const Color(0xFF201A44));
-        c.drawCircle(ball, 64 * s, Paint()..color = const Color(0xFF7B4FD6));
+        c.drawCircle(
+            ball,
+            64 * s,
+            Paint()
+              ..color = const [
+                Color(0xFF7B4FD6),
+                Color(0xFFF0934A),
+                Color(0xFF4A5560)
+              ][look]);
+        if (look == 2) {
+          // Spikes all round it.
+          for (var i = 0; i < 10; i++) {
+            final d = Offset(math.cos(i * math.pi / 5 + clock),
+                math.sin(i * math.pi / 5 + clock));
+            c.drawLine(
+                ball + d * 60 * s,
+                ball + d * 88 * s,
+                Paint()
+                  ..color = const Color(0xFF201A44)
+                  ..strokeWidth = math.max(2, 14 * s)
+                  ..strokeCap = StrokeCap.round);
+          }
+        }
         c.drawCircle(ball - Offset(20 * s, 22 * s), 16 * s,
             Paint()..color = const Color(0x88FFFFFF));
       case Hurdle.star:
@@ -1440,19 +1510,38 @@ class CourseMini extends GroupMini with _Others {
 
   /// The player on the track: a little round craft that glides, in their
   /// colour and with their face on it. Nothing on it spins or flickers.
-  void _ball(Canvas c, Offset feet, double unit, Look look,
-      {bool flat = false,
+  void _ball(Canvas c, Offset feet0, double unit, Look look,
+      {double fold = 0,
       bool hurt = false,
       double stretch = 0,
       double alpha = 1}) {
+    var feet = feet0;
     final r = unit * .42;
+    // The accordion it rides on: tall when it stands, pressed flat to go
+    // under a bar, pulled long in a jump.
+    final tall = unit * (.62 * (1 - fold * .9) + stretch * .6);
+    const pleats = 5;
+    for (var i = 0; i < pleats; i++) {
+      final y0 = feet.dy - tall * i / pleats;
+      final wide = r * (i.isEven ? 1.5 : 1.05);
+      final ring = Rect.fromCenter(
+          center: Offset(feet.dx, y0 - tall / pleats / 2),
+          width: wide,
+          height: math.max(3, tall / pleats * 1.25));
+      c.drawRRect(
+          RRect.fromRectAndRadius(ring, Radius.circular(ring.height / 2)),
+          Paint()
+            ..color = (i.isEven ? const Color(0xFF3A3F47) : const Color(0xFF8E99A3))
+                .withAlpha((255 * alpha).round()));
+    }
+    feet = feet - Offset(0, tall);
     final colour = look.scooter;
     Color a(Color x) => x.withAlpha((x.a * 255 * alpha).round());
     final base =
         hurt ? Color.lerp(colour, const Color(0xFFE0483A), .6)! : colour;
     c.save();
     c.translate(feet.dx, feet.dy);
-    c.scale(flat ? 1.3 : 1 - stretch * .5, flat ? .55 : 1 + stretch);
+    c.scale(1 + fold * .12 - stretch * .3, 1 - fold * .12 + stretch * .5);
     final mid = Offset(0, -r);
     c.drawCircle(
         mid,
@@ -1538,15 +1627,14 @@ class CourseMini extends GroupMini with _Others {
       c.drawPath(
           _quad(_at(-_half, 0, z0), _at(_half, 0, z0), _at(_half, 0, z1),
               _at(-_half, 0, z1)),
-          Paint()
-            ..color = band ? const Color(0xFF2FB5A0) : const Color(0xFF27A08D));
+          Paint()..color = band ? _zones[_zone(zw)].$1 : _zones[_zone(zw)].$2);
       for (final side in [-1.0, 1.0]) {
         c.drawPath(
             _quad(_at(side * _half, 0, z0), _at(side * (_half + .28), 0, z0),
                 _at(side * (_half + .28), 0, z1), _at(side * _half, 0, z1)),
             Paint()
               ..color = zw.toInt().isEven
-                  ? const Color(0xFFE0483A)
+                  ? _zones[_zone(zw)].$3
                   : const Color(0xFFFFF3E4));
       }
       if (zw.toInt() % 3 != 0) {
@@ -1562,11 +1650,42 @@ class CourseMini extends GroupMini with _Others {
         c.drawPath(
             _quad(_at(-_half, 0, z0), _at(_half, 0, z0), _at(_half, -.5, z0),
                 _at(-_half, -.5, z0)),
-            Paint()..color = const Color(0xFF1B7A6C));
+            Paint()..color = _zones[_zone(zw)].$4);
       }
+    }
+    // The tunnels: ribs over the track and walls between them, the
+    // furthest first, with a line of lights along the top.
+    const rib = 6.0, parts = 10;
+    for (var zw = (dist / rib).floorToDouble() * rib + 78;
+        zw > dist - 3;
+        zw -= rib) {
+      if (!_tunnel(zw)) continue;
+      final z0 = zw - dist, z1 = z0 + rib;
+      final zone = _zones[_zone(zw)];
+      {
+        for (var k = 0; k < parts; k++) {
+          final f0 = k / parts, f1 = (k + 1) / parts;
+          c.drawPath(
+              _quad(_arch(f0, z0), _arch(f1, z0), _arch(f1, z1), _arch(f0, z1)),
+              Paint()
+                ..color = Color.lerp(zone.$4, const Color(0xFF14121E),
+                    (k + (zw ~/ rib)).isEven ? .55 : .7)!);
+        }
+      }
+      final glow = Paint()
+        ..color = zone.$3
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.5, 12 * _s(z0));
+      final hoop = Path()
+        ..addPolygon(
+            [for (var k = 0; k <= parts; k++) _arch(k / parts, z0)], false);
+      c.drawPath(hoop, glow);
+      c.drawCircle(_arch(.5, z0 + rib / 2), math.max(1.5, 14 * _s(z0)),
+          Paint()..color = const Color(0xFFFFF3B0));
     }
     // Flags along the sides, to feel the speed.
     for (var zw = (dist / 8).floorToDouble() * 8 + 72; zw > dist - 2; zw -= 8) {
+      if (_tunnel(zw)) continue;
       final z = zw - dist;
       for (final side in [-1.0, 1.0]) {
         final foot = _at(side * (_half + .6), 0, z);
@@ -1643,7 +1762,7 @@ class CourseMini extends GroupMini with _Others {
     // The player glides along: up for a jump, flat to duck, red for a
     // moment after a knock.
     _ball(c, feet, _unit, ctx.look,
-        flat: duck > 0 && y == 0,
+        fold: _fold,
         hurt: stumble > .45,
         stretch: (vy * .012).clamp(-.12, .16));
     // Not what is right at the eye: it would fill the screen.
