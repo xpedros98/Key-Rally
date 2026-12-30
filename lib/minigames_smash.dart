@@ -131,6 +131,9 @@ class SmashMini extends MiniGame {
   final _rings = <({Offset at, double born})>[];
   final _drips = <({Offset at, double born, double len})>[];
 
+  /// Bombs going off, no two alike.
+  final _blasts = <({Offset at, double born, int seed})>[];
+
   /// Flakes of ash on their way down.
   final _ash = <({Offset at, double born, double sway, double size})>[];
 
@@ -414,17 +417,11 @@ class SmashMini extends MiniGame {
           _knock(t, away * 520 * (1 - d.distance / 300) + const Offset(0, -220),
               2);
         }
-        _burst(at, 26, const Color(0xFFFF8F3F), 340);
-        _burst(at, 14, const Color(0xFF3A3A44), 260, 6);
-        for (var i = 0; i < 5; i++) {
-          _smoke.add((
-            at: at + Offset(rnd.nextDouble() * 60 - 30, rnd.nextDouble() * 30),
-            born: clock + i * .05,
-            steam: false
-          ));
-        }
-        _flash = .3;
-        _shake = .6;
+        _burst(at, 18, const Color(0xFF3A3A44), 300, 6);
+        _blasts.add((at: at, born: clock, seed: rnd.nextInt(1 << 20)));
+        if (_blasts.length > 5) _blasts.removeAt(0);
+        _flash = .12;
+        _shake = .7;
         _reward(4);
       case 7: // virus: the picture on the screen breaks up
         if (!_sheet.contains(at)) return;
@@ -569,6 +566,7 @@ class SmashMini extends MiniGame {
     if (_smoke.length > 60) _smoke.removeRange(0, _smoke.length - 60);
     _flames.removeWhere((f) => clock - f.born > f.life);
     _bits.removeWhere((b) => clock - b.born > .9);
+    _blasts.removeWhere((b) => clock - b.born > 2);
     _bolts.removeWhere((b) => clock - b.born > .3);
     // What has been knocked falls, bounces on the desk and comes to rest.
     for (final t in _things) {
@@ -750,6 +748,106 @@ class SmashMini extends MiniGame {
             _s(Colors.white.withAlpha((150 * t.ice).round()), wide)
               ..blendMode = BlendMode.srcATop);
       }
+    }
+  }
+
+  /// A bomb going off, [age] seconds ago: a flash with points, a wave that
+  /// runs outwards, a ball of fire that boils up and turns to smoke, and
+  /// burning splinters that leave a trail.
+  void _paintBlast(Canvas c, Offset at, double age, int seed) {
+    final r = math.Random(seed);
+    final big = .85 + r.nextDouble() * .4;
+    Offset to(double a, double d) => Offset(math.cos(a), math.sin(a)) * d;
+    double ease(double f) => 1 - math.pow(1 - f.clamp(0.0, 1.0), 3).toDouble();
+
+    // The light it throws on the room.
+    if (age < .7) {
+      final f = 1 - age / .7, wide = 300 * big;
+      c.drawCircle(
+          at,
+          wide,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(colors: [
+              const Color(0xFFFFA040).withAlpha((170 * f).round()),
+              const Color(0x00FF6A20)
+            ]).createShader(Rect.fromCircle(center: at, radius: wide)));
+    }
+
+    // The fire and its smoke: puffs thrown outwards, that slow down, swell
+    // and go up, each burning out in its own time. The late ones go behind.
+    const heat = [
+      Color(0xFFFFFBE0),
+      Color(0xFFFFD84A),
+      Color(0xFFFF8A24),
+      Color(0xFFC93A1C),
+      Color(0xFF4A3A36),
+      Color(0xFF38383C),
+    ];
+    for (var i = 0; i < 26; i++) {
+      final a = r.nextDouble() * math.pi * 2;
+      final far = (26 + 64 * r.nextDouble()) * big * (1 - i / 60);
+      final wide = (20 + 20 * r.nextDouble()) * big;
+      final life = 1.1 + r.nextDouble() * .8;
+      final f = age / life;
+      if (f >= 1) continue;
+      final puff =
+          at + to(a, far * ease(age / .4)) - Offset(0, 95 * f * f + 20 * f);
+      final size = wide * (.35 + .65 * ease(age / .25)) * (1 + .5 * f);
+      final hot = math.min(f * 1.9, 1.0) * (heat.length - 1);
+      final k = math.min(hot.floor(), heat.length - 2);
+      final colour = Color.lerp(heat[k], heat[k + 1], hot - k)!;
+      final fade = (255 * math.min(1, (1 - f) * 1.8)).round();
+      c.drawCircle(puff, size, _p(colour.withAlpha(fade * 4 ~/ 5)));
+      // Lit from inside while it is hot, from above when it is smoke.
+      c.drawCircle(
+          puff - Offset(size * .2, size * .28),
+          size * .55,
+          _p(Color.lerp(colour, Colors.white, hot < 3 ? .4 : .12)!
+              .withAlpha(fade ~/ 2)));
+    }
+
+    // The wave.
+    if (age < .5) {
+      final f = age / .5, wide = 240 * big * ease(f);
+      c.drawCircle(
+          at,
+          wide,
+          _s(Colors.white.withAlpha((190 * (1 - f)).round()),
+              2 + 16 * (1 - f)));
+      c.drawCircle(at, wide * .86,
+          _s(const Color(0xFFFFC27A).withAlpha((110 * (1 - f)).round()), 4));
+    }
+
+    // Splinters on fire, in arcs.
+    for (var i = 0; i < 20; i++) {
+      final a = r.nextDouble() * math.pi * 2;
+      final v = to(a, (190 + 330 * r.nextDouble()) * big) - const Offset(0, 90);
+      final life = .6 + r.nextDouble() * .7;
+      if (age >= life) continue;
+      Offset where(double t) => at + v * t + Offset(0, 330 * t * t);
+      final fade = (255 * (1 - age / life)).round();
+      final tail = where(math.max(0, age - .09)), tip = where(age);
+      c.drawLine(tail, tip, _s(const Color(0xFFFF7A24).withAlpha(fade), 5));
+      c.drawLine(Offset.lerp(tail, tip, .5)!, tip,
+          _s(const Color(0xFFFFF0B0).withAlpha(fade), 2.5));
+    }
+
+    // The flash itself: a star with uneven points.
+    if (age < .16) {
+      final f = age / .16;
+      final points = 9 + r.nextInt(5), turn = r.nextDouble() * math.pi;
+      final reach = (70 + 80 * f) * big;
+      Path star(double k) => Path()
+        ..addPolygon([
+          for (var i = 0; i < points * 2; i++)
+            at +
+                to(turn + i * math.pi / points,
+                    reach * k * (i.isEven ? 1 + .25 * (i % 3) : .45))
+        ], true);
+      final fade = (255 * (1 - f * f)).round();
+      c.drawPath(star(1), _p(const Color(0xFFFFC23A).withAlpha(fade)));
+      c.drawPath(star(.65), _p(Colors.white.withAlpha(fade)));
     }
   }
 
@@ -1442,6 +1540,9 @@ class SmashMini extends MiniGame {
           10 + f * 26,
           _p((s.steam ? const Color(0xFFFFFFFF) : const Color(0xFF3A3A3A))
               .withAlpha((110 * (1 - f)).round())));
+    }
+    for (final b in _blasts) {
+      _paintBlast(c, b.at, clock - b.born, b.seed);
     }
     for (final b in _bolts) {
       final a = (255 * (1 - (clock - b.born) / .3)).round().clamp(0, 255);
