@@ -1238,7 +1238,8 @@ class JumpMini extends MiniGame {
         case JumpKind.stack:
           // Coming down onto a log does nothing: only riding or jumping
           // up into it trips.
-          if (over && wasUp && vy <= 0) t.brushed = true;
+          // The same for a log reached just after landing.
+          if (over && ((wasUp && vy <= 0) || _landed < .3)) t.brushed = true;
           if (!safe && !t.hit && !t.brushed && over && y < t.h - 8) {
             t.hit = true;
             _crash(JumpFall.trip, const Color(0xFFB97B45));
