@@ -26,10 +26,10 @@ Paint _line(Color c, double w) => Paint()
 
 /// The ground of each scene, and the colour of its squares.
 const _ground = [
-  Color(0xFF8CCB6B), // coast: grass
+  Color(0xFF86C766), // coast: grass
   Color(0xFFE9C876), // desert: sand
-  Color(0xFFF1C9CF), // Asia: blossom
-  Color(0xFF8FA6B8), // Andes: rock and mist
+  Color(0xFF9CCFB4), // Asia: jade hills
+  Color(0xFFB4BEC8), // Andes: rock and snow
   Color(0xFF4A3836), // volcano: burnt rock
 ];
 const _stones = [
@@ -82,92 +82,175 @@ void _paintStill(Canvas c, BoardLayout l, String start, String end) {
   final sheet = RRect.fromRectAndRadius(all, Radius.circular(step * .32));
   c.save();
   c.clipRRect(sheet);
-  // An old map in the middle; each land spreads from its own squares.
-  c.drawRect(all, _fill(const Color(0xFFEADFC2)));
-  for (var pass = 0; pass < 2; pass++) {
-    for (var i = 0; i < n; i++) {
-      c.drawCircle(
-          l.stones[i],
-          step * (pass == 0 ? 1.9 : 1.25),
-          Paint()
-            ..color = _ground[_scene(l, i)].withAlpha(pass == 0 ? 150 : 255)
-            ..maskFilter =
-                MaskFilter.blur(BlurStyle.normal, step * (pass == 0 ? .7 : .3)));
+
+  // The sea all the lands lie in: deep at the edges, clear in the middle.
+  c.drawRect(
+      all,
+      Paint()
+        ..shader = const RadialGradient(
+                radius: .9,
+                colors: [Color(0xFF7FCDE0), Color(0xFF4FA6CB), Color(0xFF2E7BAA)],
+                stops: [0, .55, 1])
+            .createShader(all));
+  for (var i = 0; i < 90; i++) {
+    final at = Offset(all.left + all.width * _hash(i + 700),
+        all.top + all.height * _hash(i + 800));
+    c.drawArc(Rect.fromCenter(center: at, width: step * .3, height: step * .13),
+        math.pi, math.pi, false, _line(const Color(0x77FFFFFF), step * .028));
+  }
+
+  // Each land is the stretch of the path that crosses it, grown wide: one
+  // after another they make a ring of countries round the sea.
+  final lands = <Path>[];
+  for (var z = 0; z < scenes.length; z++) {
+    final mine = [
+      for (var i = 0; i < n; i++)
+        if (_scene(l, i) == z) l.stones[i]
+    ];
+    final p = Path();
+    if (mine.length == 1) {
+      p.addPolygon([mine.first, mine.first + const Offset(.1, 0)], false);
+    } else if (mine.isNotEmpty) {
+      p.addPolygon(mine, false);
+    }
+    lands.add(p);
+  }
+  final wide = step * 2.0;
+  // Capes and bays: every square pushes the shore out a little, each its
+  // own way, so that no coast runs straight.
+  final capes = [
+    for (var i = 0; i < n; i++)
+      (
+        l.stones[i] +
+            Offset(math.cos(_hash(i + 300) * 6.283),
+                    math.sin(_hash(i + 300) * 6.283)) *
+                step *
+                .5,
+        step * (.72 + _hash(i + 330) * .5),
+        _scene(l, i)
+      )
+  ];
+  // Foam where the sea breaks, then the wet sand, then a dark shoreline.
+  for (final (extra, colour) in [
+    (step * .5, const Color(0x44FFFFFF)),
+    (step * .3, const Color(0x88FFFFFF)),
+    (step * .16, const Color(0xFFF3E2B3)),
+    (step * .05, const Color(0xFF5B4630)),
+  ]) {
+    for (final p in lands) {
+      c.drawPath(p, _line(colour, wide + extra));
+    }
+    for (final (at, r, _) in capes) {
+      c.drawCircle(at, r + extra / 2, _fill(colour));
     }
   }
-  // The sea in the middle of the map, where the die is thrown.
-  if (l.wheel > 24) {
-    final sea = Rect.fromCenter(
-        center: l.wheels[1] + Offset(0, l.wheel * .35),
-        width: l.wheel * 6.4,
-        height: l.wheel * 2.5);
-    c.drawOval(
-        sea,
-        Paint()
-          ..color = const Color(0xFF8CC9DD)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, step * .25));
-    for (var i = 0; i < 16; i++) {
-      final at = Offset(sea.left + sea.width * (.12 + _hash(i) * .76),
-          sea.top + sea.height * (.2 + _hash(i + 40) * .6));
-      c.drawArc(Rect.fromCenter(center: at, width: step * .3, height: step * .14),
-          math.pi, math.pi, false, _line(const Color(0xAAFFFFFF), step * .03));
+  for (var z = 0; z < lands.length; z++) {
+    c.drawPath(lands[z], _line(_ground[z], wide));
+    for (final (at, r, of) in capes) {
+      if (of == z) c.drawCircle(at, r, _fill(_ground[z]));
     }
-    _compass(c, l.wheels[0] + Offset(-l.wheel * .2, l.wheel * .1), l.wheel * .42);
+    // Lighter towards the middle of the land, as if it rose a little.
+    c.drawPath(
+        lands[z],
+        _line(Color.lerp(_ground[z], Colors.white, z == 4 ? .08 : .2)!,
+            wide * .62));
+  }
+  // The borders between one land and the next: a dotted line.
+  for (var i = 1; i < n; i++) {
+    if (_scene(l, i) == _scene(l, i - 1)) continue;
+    final a = l.stones[i - 1], b = l.stones[i];
+    final mid = (a + b) / 2, d = (b - a) / (b - a).distance;
+    final across = Offset(-d.dy, d.dx);
+    for (var k = -5; k <= 5; k++) {
+      c.drawCircle(mid + across * (k * step * .19), step * .035,
+          _fill(const Color(0xAA5B4630)));
+    }
   }
 
   // The ground itself: tufts of grass, ripples of sand, fallen petals,
-  // patches of snow and embers, all over each land.
-  for (var k = 0; k < n * 9; k++) {
+  // patches of snow and embers, on each land.
+  for (var k = 0; k < n * 8; k++) {
     final i = k % n;
     final a = _hash(k + 501) * math.pi * 2;
     final at = l.stones[i] +
-        Offset(math.cos(a), math.sin(a)) * step * (.5 + _hash(k + 617) * 1.1);
+        Offset(math.cos(a), math.sin(a)) * step * (.45 + _hash(k + 617) * .27);
     if (!all.contains(at)) continue;
     _speck(c, _scene(l, i), at, step * .1, k);
   }
 
-  // What grows and stands in each land, wherever the path leaves room:
-  // the furthest back first, so that the nearer ones stand in front.
-  final things = <(Offset, int, double, int)>[];
-  for (var k = 0; k < n * 4; k++) {
-    final i = k % n;
-    if (i == n - 1) continue;
-    final a = _hash(k + 11) * math.pi * 2;
-    final at = l.stones[i] +
-        Offset(math.cos(a), math.sin(a)) * step * (.78 + _hash(k + 5) * .5);
-    if (!all.deflate(step * .3).contains(at)) continue;
-    if (l.stones.any((o) => (o - at).distance < step * .62)) continue;
-    if ((l.stones.last - at).distance < step * 1.5) continue;
-    if (things.any((t) => (t.$1 - at).distance < step * .34)) continue;
-    things.add((at, _scene(l, i), step * (.3 + _hash(k + 3) * .14), k));
+  if (l.wheel > 24) {
+    _compass(c, l.wheels[0] + Offset(-l.wheel * .2, l.wheel * .1), l.wheel * .42);
   }
-  things.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
-  for (final (at, z, size, k) in things) {
-    // A soft shadow under each one, to sit it on the ground.
-    c.drawOval(
-        Rect.fromCenter(
-            center: at + Offset(0, size * .5),
-            width: size * 1.3,
-            height: size * .3),
-        _fill(const Color(0x22000000)));
-    if (_hash(k + 77) < .42) {
-      _landmark(c, z, at, size, k);
-    } else {
-      _thing(c, z, at, size, k);
+
+  // The path: a road of pale earth, with its edges marked.
+  final trail = Path()..addPolygon(l.stones, false);
+  c.drawPath(trail, _line(const Color(0x66201810), step * .5));
+  c.drawPath(trail, _line(const Color(0xFFF1E3BF), step * .4));
+  for (var i = 1; i < n; i++) {
+    final a = l.stones[i - 1], b = l.stones[i];
+    for (final f in const [.38, .5, .62]) {
+      c.drawCircle(Offset.lerp(a, b, f)!, step * .03,
+          _fill(const Color(0x885B4630)));
     }
   }
 
-  // The path: trodden earth under the squares.
-  final trail = Path()..addPolygon(l.stones, false);
-  c.drawPath(trail, _line(const Color(0x44201810), step * .56));
-  c.drawPath(trail, _line(const Color(0x88F4E6C4), step * .4));
+  // What stands in each land, on both sides of the path: the furthest
+  // back first, so that the nearer ones stand in front.
+  final things = <(Offset, int, double, int)>[];
+  for (var i = 1; i < n - 1; i++) {
+    final d = l.stones[i + 1] - l.stones[i - 1];
+    final across = Offset(-d.dy, d.dx) / d.distance;
+    for (final side in const [-1.0, 1.0]) {
+      final k = i * 2 + (side > 0 ? 1 : 0);
+      final at = l.stones[i] +
+          across * side * step * (.8 + _hash(k + 5) * .12) +
+          Offset(d.dx, d.dy) / d.distance * step * (_hash(k + 9) - .5) * .5;
+      if (!all.deflate(step * .25).contains(at)) continue;
+      if (l.stones.any((o) => (o - at).distance < step * .66)) continue;
+      if ((l.stones.last - at).distance < step * 1.6) continue;
+      if (things.any((t) => (t.$1 - at).distance < step * .5)) continue;
+      // It belongs to the land painted under it: the last one to reach
+      // this far.
+      var z = _scene(l, i);
+      for (var j = 0; j < n; j++) {
+        if ((l.stones[j] - at).distance < step * .98 && _scene(l, j) > z) {
+          z = _scene(l, j);
+        }
+      }
+      for (final (o, r, of) in capes) {
+        if ((o - at).distance < r && of > z) z = of;
+      }
+      things.add((at, z, step * (.4 + _hash(k + 3) * .12), k));
+    }
+  }
+  things.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+  for (final (at, z, s, k) in things) {
+    c.drawOval(
+        Rect.fromCenter(
+            center: at + Offset(0, s * .5), width: s * 1.3, height: s * .3),
+        _fill(const Color(0x33000000)));
+    if (_hash(k + 77) < .45) {
+      _landmark(c, z, at, s, k);
+    } else {
+      _thing(c, z, at, s, k);
+    }
+  }
 
   // The volcano the journey ends on, behind its square.
-  _volcano(c, l.stones.last, step);
+  _volcano(c, l.stones.last, _cone(l));
 
   for (var i = 0; i < n; i++) {
     _square(c, l, i, start, end);
   }
+  // The corners a little darker, like an old chart.
+  c.drawRect(
+      all,
+      Paint()
+        ..shader = const RadialGradient(
+                radius: .95,
+                colors: [Color(0x00000000), Color(0x00000000), Color(0x55102030)],
+                stops: [0, .7, 1])
+            .createShader(all));
   c.restore();
   c.drawRRect(sheet, _line(const Color(0xFF6B4322), 6));
   c.drawRRect(sheet.deflate(3.5), _line(const Color(0xFFE9D3A3), 1.6));
@@ -222,7 +305,7 @@ void _speck(Canvas c, int z, Offset at, double s, int k) {
 /// llama or a pine, a dead tree or a pool of lava.
 void _landmark(Canvas c, int z, Offset at, double s, int k) {
   final ink = _line(_ink.withAlpha(170), math.max(1, s * .06));
-  final odd = k % 2 == 1;
+  final odd = _hash(k + 31) < .5;
   switch (z) {
     case 0:
       if (odd) {
@@ -556,6 +639,20 @@ void _thing(Canvas c, int z, Offset at, double s, int k) {
   }
 }
 
+/// The size the volcano is drawn at, as a step of the path: smaller on a
+/// short board, where the rows of squares lie close together.
+double _cone(BoardLayout l) {
+  var room = double.infinity;
+  // Only the squares above it are in its way: it rises from its own.
+  for (var i = 0; i < l.count - 4; i++) {
+    final d = l.stones[i] - l.stones.last;
+    if (d.dy < -l.step * .5 && d.dx.abs() < l.step * 1.6) {
+      room = math.min(room, d.distance);
+    }
+  }
+  return ((room - l.step * .35) / 1.7).clamp(l.step * .55, l.step);
+}
+
 void _volcano(Canvas c, Offset at, double step) {
   final w = step * 1.9, h = step * 1.7;
   final top = at - Offset(0, h * .95);
@@ -627,7 +724,7 @@ void _square(Canvas c, BoardLayout l, int i, String start, String end) {
 void _moving(Canvas c, BoardLayout l, double clock) {
   final step = l.step, size = l.size;
   // The volcano breathes: a glow in the crater and smoke going up.
-  final top = l.stones.last - Offset(0, step * 1.7 * .95);
+  final top = l.stones.last - Offset(0, _cone(l) * 1.7 * .95);
   final beat = .5 + .5 * math.sin(clock * 2.2);
   c.drawCircle(
       top,
@@ -659,8 +756,9 @@ void _moving(Canvas c, BoardLayout l, double clock) {
   if (l.wheel > 24) {
     // A little boat on the sea in the middle, back and forth.
     final sea = l.wheels[1] + Offset(0, l.wheel * .35);
-    final bx = math.sin(clock * .11) * l.wheel * 2.4;
-    final at = sea + Offset(bx, l.wheel * .7 + math.sin(clock * 1.6) * step * .03);
+    final bx = math.sin(clock * .11) * l.wheel * 1.5;
+    final at =
+        sea + Offset(bx, -l.wheel * .5 + math.sin(clock * 1.6) * step * .03);
     final s = step * .22, way = math.cos(clock * .11) >= 0 ? 1.0 : -1.0;
     c.save();
     c.translate(at.dx, at.dy);
