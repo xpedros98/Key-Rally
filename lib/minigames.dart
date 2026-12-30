@@ -11,6 +11,7 @@ import 'minigames_labels.dart';
 import 'minigames_group.dart';
 import 'minigames_live.dart';
 import 'minigames_density.dart';
+import 'minigames_paints.dart';
 import 'minigames_park.dart';
 import 'minigames_smash.dart';
 import 'minigames_water.dart';
@@ -297,6 +298,7 @@ final Map<String, MiniGame Function(int seed, MiniCtx ctx)> minis = {
   'smash': SmashMini.new,
   'density': DensityMini.new,
   'wires': WiresMini.new,
+  'paints': PaintsMini.new,
 };
 
 /// A sum and its answer: the tables and small numbers for the younger ones,
@@ -328,7 +330,7 @@ MiniGame makeMini(String id, int seed, MiniCtx ctx) =>
 const mouseGames = {
   'friend', 'stop', 'sea', 'draw', //
   'snake', 'labels', 'cans', 'feather', 'water', 'smash', 'density', //
-  'wires',
+  'wires', 'paints',
 };
 
 /// 1. The typing race: every right letter moves you along the road.

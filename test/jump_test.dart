@@ -35,6 +35,67 @@ void play(JumpMini g) {
   }
 }
 
+/// How long the rider can keep out of trouble from [y] and [vy], [t]
+/// seconds from now, up to [until], if every jump is well chosen; and
+/// whether that takes a jump right now. Only what comes at 9: logs, planks
+/// and birds.
+(double, bool) ahead(JumpMini g, double y, double vy, double t, double until) {
+  const me = 150.0, dt = .02;
+  var best = -1.0;
+  var first = false;
+  for (final jump in [false, true]) {
+    var h = y, v = jump ? 560.0 : vy, at = t, end = until;
+    while (at < until) {
+      at += dt;
+      double left(JumpThing o) =>
+          o.x - (g.speed + (o.kind == JumpKind.bird ? o.fly : 0)) * at;
+      var support = 0.0;
+      for (final o in g.things) {
+        if (o.kind == JumpKind.platform &&
+            me > left(o) - 12 &&
+            me < left(o) + o.w + 12 &&
+            h >= o.up - 1 &&
+            o.up > support) {
+          support = o.up;
+        }
+      }
+      v -= 1500 * dt;
+      h += v * dt;
+      if (h <= support) {
+        h = support;
+        v = 0;
+      }
+      final hit = g.things.any((o) =>
+          !o.hit &&
+          left(o) < me + 32 &&
+          left(o) + o.w > me - 32 &&
+          (o.kind == JumpKind.log && h < o.h - 7 ||
+              o.kind == JumpKind.bird &&
+                  h < o.up + o.h / 2 + 1 &&
+                  h + 73 > o.up));
+      if (hit) {
+        end = at;
+        break;
+      }
+      if (v == 0 && at - t >= .1) {
+        end = ahead(g, h, v, at, until).$1; // down: it can choose again
+        break;
+      }
+    }
+    if (end > best + .001) (best, first) = (end, jump);
+    if (best >= until) break;
+  }
+  return (best, first);
+}
+
+/// Someone of 9 who plays well: looks at what is coming, and jumps when
+/// not jumping would end badly.
+void playYoung(JumpMini g) {
+  if (g.fall == JumpFall.none && g.grounded && ahead(g, g.y, 0, 0, 1.4).$2) {
+    g.key(' ');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -110,7 +171,7 @@ void main() {
         final g = JumpMini(seed, MiniCtx(age: age));
         var was = JumpFall.none;
         for (var i = 0; i < 50 * 90; i++) {
-          play(g);
+          age == 13 ? play(g) : playYoung(g);
           g.tick(.02);
           if (g.fall != JumpFall.none && was == JumpFall.none) falls++;
           was = g.fall;

@@ -144,6 +144,7 @@ players in the games played together.
 | Park the car | A car park seen from above: drive to the green bay and stop straight. ↑ speeds up, ↓ brakes and reverses, ← → turn, Space stops |
 | The water bucket | Draw guides with the mouse so the water of the big bucket fills the small one: half of it is enough. The R key, or the button, starts the level again |
 | Light the bulbs | Click the cables to turn them and take the current from the batteries to every bulb. It opens with an example that plays itself; later there are switches, cables that split and pieces of wood and plastic, which stop the current |
+| The colour workshop | Click the pots to mix paint drop by drop, and paint each part of the picture the colour it asks for. It starts with the rainbow and the three primaries; then come other pictures, with white and black. A wrong mix says what is missing or left over, and the right ones are kept in a notebook |
 | Tin shooting | Click the tins as they fall: they are blown away. Golden ones drop coins that pile up on the floor; bombs go off and dirty the screen for a while |
 | The feather | Keep it up: move the bellows with ← → or the mouse and squeeze them with Space to blow |
 | Find your friend | Somebody from the class hides in the crowd: find them and click on them. With each friend found the place changes (park, beach, snow, a fair at night) and so does the way people move |
@@ -210,6 +211,7 @@ first minigame of a game lasts 60 seconds at most.
 | Fill in the gaps | vocabulary, naming the parts of a picture | 1 min 30 s |
 | The balance | density and weight | 2 min 15 s |
 | Light the bulbs | electricity: circuits, switches, conductors and insulators | 1 min 30 s |
+| The colour workshop | mixing colours: primaries, secondaries, proportions, white and black | 1 min 30 s |
 | The water bucket | gravity (borderline: also a game of drawing paths) | 1 min 30 s |
 | Colour lanterns | attention, colour against word (borderline) | 1 min 30 s |
 | Pairs | memory (borderline) | 1 min 30 s |
@@ -319,6 +321,7 @@ serious competition.
 | `lib/minigames_park.dart` | Park the car |
 | `lib/minigames_water.dart` | The water bucket |
 | `lib/minigames_wires.dart` | Light the bulbs |
+| `lib/minigames_paints.dart` | The colour workshop |
 | `lib/runner.dart` | A runner seen from behind that is no longer used |
 | `lib/tryout.dart` | Trying the minigames out from the teacher's page (the "Try the games" button in the waiting room): one by one, on this computer only, with computer players in the games played together |
 | `lib/sea_art.dart` | What Battleships is painted with: the steel board, the water and the radar, the ships, fire, splashes and the keys of the coordinates lesson |
