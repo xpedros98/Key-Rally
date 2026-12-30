@@ -48,9 +48,13 @@ class BoardLayout {
     // few rounds are enough for them to agree.
     step = math.min(w, h) / 8;
     late ui.PathMetric way;
+    // On a low, wide screen (a laptop's) the squares stop growing before
+    // the three rows of them touch: the path spreads them out instead, and
+    // the middle keeps its room.
+    final most = math.min(h / 6.2, w / 9);
     for (var i = 0; i < 12; i++) {
       way = _way(w, h, step).computeMetrics().first;
-      step = (step + way.length / (count - 1)) / 2;
+      step = math.min(most, (step + way.length / (count - 1)) / 2);
     }
     final gap = way.length / (count - 1);
     stones = [
@@ -891,7 +895,8 @@ void _stone(Canvas c, BoardLayout l, int i, String start, String end) {
           ? .74
           : first
               ? .56
-              : .47);
+              // No two alike: big flat stones and small ones.
+              : .38 + _hash(i * 7 + 23) * .14);
   final p = _blob(at, r, r * .93, i + 1);
   final base = last
       ? Meadow.gold
