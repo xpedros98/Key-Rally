@@ -255,11 +255,79 @@ class SmashMini extends MiniGame {
   /// is there goes a little darker all over.
   void _scorch(Offset at, double size) {
     final part = _part(at);
-    if (part == null) {
-      _mark(1, at, size);
-    } else {
-      _singe[part] = math.min(1, (_singe[part] ?? 0) + size / 400);
+    // Charred where the fire was, and the whole of it a touch darker.
+    _mark(1, at, size);
+    if (part != null) {
+      _singe[part] = math.min(1, (_singe[part] ?? 0) + size / 1000);
     }
+  }
+
+  /// Soft black and a warm brown edge, each made once on a circle of
+  /// radius one and stretched to wherever it is wanted.
+  static final _coal = Paint()
+    ..shader = const RadialGradient(
+            colors: [Color(0xE00E0B09), Color(0x8A14100C), Color(0x0014100C)],
+            stops: [.15, .55, 1])
+        .createShader(Rect.fromCircle(center: Offset.zero, radius: 1));
+  static final _singed = Paint()
+    ..shader = const RadialGradient(
+            colors: [Color(0x804A2E18), Color(0x4D4A2E18), Color(0x004A2E18)],
+            stops: [.4, .7, 1])
+        .createShader(Rect.fromCircle(center: Offset.zero, radius: 1));
+
+  /// What fire leaves at [m]: a browned edge, a cloud of black with no
+  /// clean outline, flecks of char and, where it [rises], streaks of soot
+  /// going up. [flat] squashes it on what lies down.
+  void _char(Canvas c, _Mark m, double flat, {bool rises = false}) {
+    final r = math.Random(m.seed);
+    final k = m.size;
+    void puff(Offset at, double rx, double ry, Paint p) {
+      c.save();
+      c.translate(at.dx, at.dy);
+      c.scale(rx, ry);
+      c.drawCircle(Offset.zero, 1, p);
+      c.restore();
+    }
+
+    puff(m.at, k * 1.45, k * 1.45 * flat, _singed);
+    puff(m.at, k * .78, k * .78 * flat, _coal);
+    for (var i = 0; i < 5; i++) {
+      final a = r.nextDouble() * math.pi * 2;
+      final d = k * (.3 + r.nextDouble() * .4);
+      final wide = k * (.32 + r.nextDouble() * .3);
+      puff(m.at + Offset(math.cos(a), math.sin(a) * flat) * d, wide,
+          wide * flat, _coal);
+    }
+    if (rises) {
+      for (var i = 0; i < 3; i++) {
+        final dx = (r.nextDouble() - .5) * k * 1.1;
+        final tall = k * (.8 + r.nextDouble() * .9);
+        puff(m.at + Offset(dx, -tall * .55), k * (.16 + r.nextDouble() * .12),
+            tall, _coal);
+      }
+    }
+    for (var i = 0; i < 7; i++) {
+      final a = r.nextDouble() * math.pi * 2;
+      final d = k * (.15 + r.nextDouble() * .95);
+      c.drawCircle(m.at + Offset(math.cos(a), math.sin(a) * flat) * d,
+          .7 + r.nextDouble() * 1.5, _p(const Color(0x8C0E0B09)));
+    }
+  }
+
+  /// Everything charred on [part], kept inside [clip] and all on one
+  /// layer, so that however much there is what is under still shows.
+  void _chars(Canvas c, String? part, RRect clip, double flat, int most) {
+    if (!_marks.any((m) => m.kind == 1)) return;
+    c.save();
+    c.clipRRect(clip);
+    c.saveLayer(clip.outerRect, _p(Color.fromARGB(most, 0, 0, 0)));
+    for (final m in _marks) {
+      if (m.kind == 1 && _part(m.at) == part) {
+        _char(c, m, flat, rises: part == null || part == 'frame');
+      }
+    }
+    c.restore();
+    c.restore();
   }
 
   /// The darkness over [part], at most [most] of it.
@@ -1607,6 +1675,7 @@ class SmashMini extends MiniGame {
     }
     c.drawRect(Rect.fromLTWH(0, _desk, w, 6), _p(const Color(0xFFD0A070)));
     c.drawRect(top, _soot('desk', .4));
+    _chars(c, 'desk', RRect.fromRectAndRadius(top, Radius.zero), .5, 0xC8);
     c.save();
     if (_shake > 0) {
       c.translate(math.sin(clock * 60) * 6 * _shake * 3,
@@ -1614,13 +1683,9 @@ class SmashMini extends MiniGame {
     }
     // Soot on the wall, behind everything: all of it on one layer, so that
     // however much there is the wall still shows through.
+    _chars(c, null, RRect.fromRectAndRadius(wall, Radius.zero), 1, 0xC8);
     c.save();
     c.clipRect(wall);
-    c.saveLayer(wall, _p(const Color(0xBF000000)));
-    for (final m in _marks) {
-      if (m.kind == 1) _paintMark(c, m);
-    }
-    c.restore();
     for (final line in _cuts) {
       c.drawPath(Path()..addPolygon([for (final q in line) q.p], false),
           _s(const Color(0xFF14100C), 5));
@@ -1692,6 +1757,9 @@ class SmashMini extends MiniGame {
           ..close(),
         _p(const Color(0x14FFFFFF)));
     c.restore();
+    // Charred over the frame and smoked over the glass.
+    _chars(c, 'frame',
+        RRect.fromRectAndRadius(frame, const Radius.circular(12)), 1, 0xA6);
     final keys = _keys;
     c.drawRRect(
         RRect.fromRectAndRadius(
@@ -1716,6 +1784,8 @@ class SmashMini extends MiniGame {
     }
     c.drawRRect(RRect.fromRectAndRadius(keys, const Radius.circular(6)),
         _soot('keys', .35));
+    _chars(c, 'keys',
+        RRect.fromRectAndRadius(keys, const Radius.circular(6)), .6, 0xB4);
     for (final t in _things.where((t) => !t.wall && !t.gone)) {
       _paintThing(c, t);
     }
@@ -2109,19 +2179,7 @@ class SmashMini extends MiniGame {
         c.drawCircle(m.at, m.size * .1, _p(const Color(0xCCE8F0F4)));
         c.drawCircle(m.at, m.size * .05, _p(const Color(0xFF14181C)));
       case 1:
-        c.drawCircle(
-            m.at,
-            m.size,
-            Paint()
-              ..shader = RadialGradient(colors: const [
-                Color(0xE61A1410),
-                Color(0x991A1410),
-                Color(0x001A1410),
-              ], stops: const [
-                .3,
-                .65,
-                1
-              ]).createShader(Rect.fromCircle(center: m.at, radius: m.size)));
+        _char(c, m, 1);
       case 2:
         c.drawCircle(m.at, m.size * .6, _p(m.colour));
         for (var i = 0; i < 9; i++) {
