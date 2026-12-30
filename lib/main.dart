@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'board.dart';
 import 'board_space.dart';
 import 'group_strings.dart';
+import 'key_caps.dart';
 import 'minigames.dart';
 import 'minigames_air.dart';
 import 'minigames_water.dart';
@@ -67,6 +68,7 @@ String tr(String lang, String key) =>
     wiresStrings[lang]?[key] ??
     paintsStrings[lang]?[key] ??
     tunnelStrings[lang]?[key] ??
+    keyStrings[lang]?[key] ??
     strings[lang]?[key] ??
     partyStrings['ca']?[key] ??
     key;
@@ -729,7 +731,9 @@ class StageView extends StatelessWidget {
                             : Vint.paperLight)),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
+            KeyCaps(s.game, t, frame, older: s.age >= 13),
+            const SizedBox(height: 14),
             Text(t('getready'), style: _starTitle.copyWith(fontSize: 28)),
             ValueListenableBuilder(
               valueListenable: frame,
@@ -1899,16 +1903,22 @@ class _TryScreenState extends State<TryScreen>
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: Text(
-                  [
-                    t('h_$game'),
-                    if (cpuCount(game) > 0)
-                      t('trycpu').replaceFirst('{}', '${cpuCount(game)}'),
-                  ].join('  ·  '),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: _starBody.copyWith(fontSize: 15)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                KeyCaps(game, t, frame, older: age >= 13, k: .42, words: false),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                      [
+                        t('h_$game'),
+                        if (cpuCount(game) > 0)
+                          t('trycpu').replaceFirst('{}', '${cpuCount(game)}'),
+                      ].join('  ·  '),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: _starBody.copyWith(fontSize: 15)),
+                ),
+              ]),
             ),
             Expanded(
               child: mini == null || r == null
