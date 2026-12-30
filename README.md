@@ -129,7 +129,7 @@ l'ordinador als jocs de grup.
 | --- | --- |
 | Càlcul llampec | Un camí de pedres: cada resultat és on comença l'operació següent. El teu personatge salta de pedra en pedra, i la pedra on ets i l'operació que toca es veuen ben destacades |
 | Pluja de lletres | Prem cada lletra abans que caigui. Comença amb les mans sobre el teclat i només dues lletres (F i J), i n'hi va afegint; les que cauen omplen la pantalla d'aigua |
-| Salta troncs | Espai per saltar. Als de 13 anys hi ha també basses, fustes penjades, piles de troncs i ocells (↓ per ajupir-se). Els altres hi corren al teu costat com a fantasmes |
+| Salta troncs | Espai per saltar. Hi ha fustes penjades per enfilar-s'hi, algunes amb un tronc a sobre, i ocells que hi volen. Als de 13 anys hi ha també basses, piles de troncs i ocells baixos (↓ per ajupir-se). Els altres hi corren al teu costat com a fantasmes |
 | La pagoda | Espai quan el pis és just a sobre: no té sostre, puja tant com aguanti |
 | Caça sols | Fletxes ← →: agafa sols, esquiva pedres amb punxes |
 | Lletres barrejades | Escriu la paraula amagada |

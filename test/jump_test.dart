@@ -77,7 +77,9 @@ void play(JumpMini g) {
         final x = left(o);
         if (o.hit || x >= me + 32 || x + o.w <= me - 32) return false;
         return switch (o.kind) {
-          JumpKind.log || JumpKind.stack => h < o.h - 7,
+          JumpKind.log ||
+          JumpKind.stack =>
+            o.up == 0 ? h < o.h - 7 : (h - o.up).abs() < 1,
           JumpKind.pond => h <= 0 && me > x + 12 && me < x + o.w - 12,
           JumpKind.bird => h < o.up + o.h / 2 + 1 && h + tall > o.up,
           _ => false,

@@ -1165,8 +1165,29 @@ class JumpMini extends MiniGame {
   /// lane, often on the middle one, now and then on the lowest.
   void _plank(int l) {
     const x = 1100.0;
-    final wide = 170 + rnd.nextDouble() * 170;
+    // Some have a log on them to jump, and those are longer: there is room
+    // to land before it.
+    final logged = clock > 4 && rnd.nextDouble() < (ctx.older ? .5 : .35);
+    final wide = 170 + rnd.nextDouble() * 170 + (logged ? 90 : 0);
     things.add(JumpThing(JumpKind.platform, x, wide, 14, up: lanes[l]));
+    if (logged) {
+      things.add(JumpThing(
+          JumpKind.log, x + wide * (.55 + rnd.nextDouble() * .2), 26,
+          24 + rnd.nextDouble() * 14,
+          up: lanes[l]));
+    }
+    // And birds that fly along over the planks. The younger ones cannot
+    // duck, so theirs only fly over the top lane: any lower and they would
+    // be in the face of whoever rides one plank up.
+    if (!logged && // no jumping and ducking at once
+        clock > 5 &&
+        rnd.nextDouble() < (ctx.older ? .22 : const [0.0, 0.0, .6][l])) {
+      final low = ctx.older && rnd.nextBool();
+      things.add(low
+          ? JumpThing(JumpKind.bird, x + wide, 40, 26, up: lanes[l] + 46)
+          : JumpThing(JumpKind.bird, x + wide, 36, 22,
+              up: lanes[l] + 118, look: 2, fly: 110));
+    }
     if (rnd.nextDouble() < const [.25, .6, 1.0][l]) {
       for (var sx = 45.0; sx < wide - 30; sx += l == 2 ? 62 : 96) {
         things.add(JumpThing(JumpKind.star, x + sx, 26, 26, up: lanes[l] + 58));
@@ -1244,12 +1265,15 @@ class JumpMini extends MiniGame {
           // up into it trips.
           // The same for a log reached just after landing.
           if (over && ((wasUp && vy <= 0) || _landed < .3)) t.brushed = true;
-          if (!safe && !t.hit && !t.brushed && over && y < t.h - 8) {
+          // One on a plank is only in the way of whoever rides along that
+          // plank, not of who goes by below or jumps up through it.
+          final level = t.up == 0 ? y < t.h - 8 : (y - t.up).abs() < .5;
+          if (!safe && !t.hit && !t.brushed && over && level) {
             t.hit = true;
             _crash(JumpFall.trip, const Color(0xFFB97B45));
           } else if (!t.hit && !t.passed && t.x + t.w < _me - 30) {
             t.passed = true;
-            _points += t.kind == JumpKind.stack ? 16 : 10;
+            if (y >= t.up) _points += t.kind == JumpKind.stack ? 16 : 10;
           }
         case JumpKind.pond:
           if (!safe &&
@@ -1331,7 +1355,7 @@ class JumpMini extends MiniGame {
       case JumpKind.stack:
         // A log that was hit goes over, the way it was pushed.
         c.save();
-        c.translate(t.x + t.w, _floor);
+        c.translate(t.x + t.w, _floor - t.up);
         c.rotate(Curves.easeOut.transform(t.tip) * math.pi / 2);
         final n = t.kind == JumpKind.stack ? 2 : 1;
         for (var i = 0; i < n; i++) {
