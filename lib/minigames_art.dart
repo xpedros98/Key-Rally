@@ -549,10 +549,10 @@ void _hauntedFarm(Canvas c, double w) {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF231536),
-              Color(0xFF4B2150),
-              Color(0xFF9C3B45),
-              Color(0xFFE8793C),
+              Color(0xFF38264F),
+              Color(0xFF65346A),
+              Color(0xFFB65059),
+              Color(0xFFF29150),
             ],
             stops: [
               0,
@@ -568,8 +568,8 @@ void _hauntedFarm(Canvas c, double w) {
   final side = (w - road) / 2;
   // Two rows of hills against the glow.
   for (final (y, tall, colour) in const [
-    (350.0, 26.0, Color(0xFF6B2A45)),
-    (385.0, 18.0, Color(0xFF3A1B38)),
+    (350.0, 26.0, Color(0xFF843C5A)),
+    (385.0, 18.0, Color(0xFF522C4F)),
   ]) {
     final hill = Path()..moveTo(0, h);
     for (var x = 0.0; x <= w + 10; x += 10) {
@@ -768,7 +768,7 @@ void farmNight(Canvas c, double w, double x0, double clock) {
   }
 }
 
-/// The burnt field of the fire fighter: a furrow for each lane, between
+/// The field of the fire fighter: bare earth with a furrow for each lane, between
 /// two fences, which slides under the rider.
 void farmLanes(Canvas c, double x0, double lw, int lanes, double slide) {
   const h = MiniGame.high;
@@ -776,35 +776,10 @@ void farmLanes(Canvas c, double x0, double lw, int lanes, double slide) {
   for (var l = 0; l < lanes; l++) {
     final r = Rect.fromLTWH(x0 + l * lw, 0, lw, h);
     c.drawRect(
-        r, _fill(l.isEven ? const Color(0xFF4A2B3E) : const Color(0xFF573347)));
+        r, _fill(l.isEven ? const Color(0xFF633F55) : const Color(0xFF724A60)));
     for (final f in const [.22, .5, .78]) {
       c.drawLine(Offset(r.left + lw * f, 0), Offset(r.left + lw * f, h),
-          _line(const Color(0x33200F20), 9));
-    }
-    // Cracks with the embers showing, and a few things in the soil.
-    for (var n = 0; n < 4; n++) {
-      final y = (slide + n * 150 + l * 67) % 600 - 60;
-      final x = r.left + lw * (.25 + .5 * _hash(l * 7 + n));
-      final crack = Path()
-        ..moveTo(x - 14, y - 7)
-        ..lineTo(x - 4, y + 2)
-        ..lineTo(x + 4, y - 4)
-        ..lineTo(x + 15, y + 6);
-      if ((n + l) % 2 == 0) {
-        c.drawPath(crack, _line(const Color(0x44FF7A2E), 8));
-        c.drawPath(crack, _line(const Color(0xAAE8743A), 2.4));
-      } else {
-        // A small skull, more funny than frightening.
-        final bone = _fill(const Color(0x77F3E3D0));
-        c.drawCircle(Offset(x, y), 10, bone);
-        c.drawRRect(
-            RRect.fromRectAndRadius(Rect.fromLTWH(x - 6, y + 8, 12, 7),
-                const Radius.circular(3)),
-            bone);
-        for (final d in const [-4.0, 4.0]) {
-          c.drawCircle(Offset(x + d, y), 2.8, _fill(const Color(0xCC2A1526)));
-        }
-      }
+          _line(const Color(0x2E200F20), 9));
     }
     if (l > 0) {
       c.drawLine(r.topLeft, r.bottomLeft, _line(const Color(0xAA2A1526), 4));

@@ -1648,6 +1648,10 @@ class Bale {
   /// The fires it has stopped that are still burning. Each needs its own
   /// water to go out.
   int flames = 0;
+
+  /// How high the fire is drawn: it goes after [flames] little by little,
+  /// so that it catches and dies down instead of coming and going at once.
+  double heat = 0;
 }
 
 /// 6. Balls of fire come down the lanes: keep out of their way, pick up
@@ -1677,8 +1681,15 @@ class DodgeMini extends MiniGame {
   int straw = 0;
   static const mostStraw = 2, _baleY = 214.0;
   final bales = <int, Bale>{};
+
+  /// The bales that have burnt down, falling to ashes.
+  final ashes = <({int lane, double t})>[];
   double _gotStraw = -9;
+  static const _ashTime = 1.1;
   int _dry = 0; // things since the last water
+
+  /// Everything goes a little slower for the small ones.
+  double get _pace => ctx.older ? 1.3 : .8;
 
   /// What comes down next: more water than fire to begin with, and never
   /// long without any.
@@ -1702,8 +1713,9 @@ class DodgeMini extends MiniGame {
   void _burn(double dt) {
     bales.removeWhere((lane, b) {
       b.life -= b.flames * dt;
+      b.heat += (b.flames - b.heat) * math.min(1.0, dt * 7);
       if (b.life > 0) return false;
-      booms.add((lane: lane, y: _baleY, t: clock));
+      ashes.add((lane: lane, t: clock));
       return true;
     });
   }
@@ -1714,6 +1726,7 @@ class DodgeMini extends MiniGame {
     hurt = math.max(0, hurt - dt);
     _reload = math.max(0, _reload - dt);
     booms.removeWhere((b) => clock - b.t > .6);
+    ashes.removeWhere((a) => clock - a.t > _ashTime);
     _burn(dt);
     for (var i = arrows.length - 1; i >= 0; i--) {
       final a = arrows[i];
@@ -1753,10 +1766,10 @@ class DodgeMini extends MiniGame {
     _points += 3 * dt;
     _wait -= dt;
     if (_wait <= 0) {
-      _wait = math.max(.26, .54 - clock * .0025);
+      _wait = math.max(.26, .54 - clock * .0025) / (ctx.older ? 1 : _pace);
       things.add((lane: rnd.nextInt(lanes), y: -30.0, what: _next()));
     }
-    final v = math.min(430.0, 190 + clock * 1.8) * (ctx.older ? 1.3 : 1);
+    final v = math.min(430.0, 190 + clock * 1.8) * _pace;
     for (var i = things.length - 1; i >= 0; i--) {
       final t = things[i];
       final y = t.y + v * dt;
@@ -1837,6 +1850,9 @@ class DodgeMini extends MiniGame {
         case Falls.fire:
           _fire(c, at, t.lane * 1.7);
       }
+    }
+    for (final a in ashes) {
+      _ash(c, Offset(mid(a.lane), _baleY), lw, (clock - a.t) / _ashTime);
     }
     bales.forEach((l, b) => _barrier(c, Offset(mid(l), _baleY), lw, l, b));
     // Where a shot from here would go: a dotted line up the lane, as far
@@ -1977,10 +1993,26 @@ class DodgeMini extends MiniGame {
     final k = math.min(1.35, (lw - 16) / 62);
     // It drops into place.
     final fall = math.max(0.0, 1 - (clock - b.placed) * 5);
-    _straw(c, at - Offset(0, fall * 40), k, left: .35 + .65 * left);
-    for (var i = 0; i < math.min(3, b.flames); i++) {
-      final dx = (i - (math.min(3, b.flames) - 1) / 2) * 24;
-      _fire(c, at + Offset(dx, -12), l * 1.7 + i * 2.3);
+    final stand = at - Offset(0, fall * 40);
+    final still = .35 + .65 * left; // how much of its height is there
+    final box = Rect.fromLTRB(stand.dx - 31 * k, stand.dy + (20 - 40 * still) * k,
+        stand.dx + 31 * k, stand.dy + 20 * k);
+    final heat = math.min(3.0, b.heat);
+    if (heat > .03) _blazeBehind(c, box, heat, l * 1.7);
+    _straw(c, stand, k, left: still);
+    if (left < 1) _charred(c, box, 1 - left, math.min(1.0, heat), k);
+    if (heat > .03) _blazeBefore(c, box, heat, l * 1.7);
+    // A face for each fire: that is how many shots of water it takes.
+    final faces = math.min(3, b.flames);
+    for (var i = 0; i < faces; i++) {
+      final phase = l * 1.7 + i * 2.3;
+      c.save();
+      c.translate(
+          box.center.dx + (i - (faces - 1) / 2) * 27 + math.sin(clock * 3 + phase),
+          box.top - 3 + math.sin(clock * 7 + phase) * 2);
+      c.scale(.72 * math.min(1.0, heat));
+      _fire(c, Offset.zero, phase, glow: false);
+      c.restore();
     }
     final bar = Rect.fromCenter(
         center: at + Offset(0, 20 * k + 13), width: lw * .66, height: 10);
@@ -1997,6 +2029,169 @@ class DodgeMini extends MiniGame {
               : left > .25
                   ? const Color(0xFFF2B01E)
                   : const Color(0xFFD9412F));
+  }
+
+  /// A row of [n] tongues of fire standing on [base], the ones in the
+  /// middle the tallest, each swaying and stretching at its own pace.
+  void _tongues(Canvas c, Rect base, int n, double tall, double phase,
+      List<(Color, double)> layers) {
+    final step = base.width / n;
+    for (final (colour, size) in layers) {
+      final p = Path();
+      for (var i = 0; i < n; i++) {
+        final s = phase + i * 2.4;
+        final x = base.left + (i + .5) * step;
+        final arch = .62 + .38 * math.sin((i + .5) / n * math.pi);
+        final beat = .78 +
+            .16 * math.sin(clock * 8.3 + s) +
+            .1 * math.sin(clock * 14.7 + s * 1.9);
+        final high = tall * arch * beat * size;
+        final half = step * .85 * size;
+        final sway = math.sin(clock * 5.2 + s * 1.3) * step * .45;
+        final foot = base.bottom, tip = foot - high;
+        p
+          ..moveTo(x - half, foot)
+          ..cubicTo(x - half * 1.15, foot - high * .45, x - half * .1 + sway * .2,
+              foot - high * .55, x + sway, tip)
+          ..cubicTo(x + half * .5 + sway * .5, foot - high * .6, x + half * 1.15,
+              foot - high * .4, x + half, foot)
+          ..close();
+      }
+      c.drawPath(p, Paint()..color = colour);
+    }
+  }
+
+  /// What burns behind a bale at [box]: its light, the smoke and the tall
+  /// flames.
+  void _blazeBehind(Canvas c, Rect box, double heat, double phase) {
+    final on = math.min(1.0, heat);
+    final at = box.topCenter;
+    final wide = 74 + heat * 8 + math.sin(clock * 9 + phase) * 4;
+    c.drawCircle(
+        at,
+        wide,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            const Color(0xFFFF9A3F).withAlpha((150 * on).round()),
+            const Color(0x00FF9A3F)
+          ]).createShader(Rect.fromCircle(center: at, radius: wide)));
+    for (var i = 0; i < 5; i++) {
+      final f = (clock * .55 + i / 5 + phase) % 1;
+      final fade = math.min(1.0, f * 4) * (1 - f);
+      c.drawCircle(
+          at +
+              Offset(math.sin(clock * 1.6 + i * 2.1 + phase) * 12 * (.4 + f),
+                  -34 - f * 78),
+          7 + f * 15,
+          Paint()
+            ..color = const Color(0xFFCDBBC4).withAlpha((95 * fade * on).round()));
+    }
+    _tongues(
+        c,
+        Rect.fromLTRB(box.left + 1, box.top, box.right - 1, box.top + 9),
+        5,
+        (38 + 11 * heat) * on,
+        phase,
+        const [
+          (Color(0xFFD9412F), 1),
+          (Color(0xFFFF8F3F), .76),
+          (Color(0xFFFFD25A), .48),
+        ]);
+  }
+
+  /// What burns in front of it: low flames along the top edge, and the
+  /// sparks that fly off.
+  void _blazeBefore(Canvas c, Rect box, double heat, double phase) {
+    final on = math.min(1.0, heat);
+    _tongues(
+        c,
+        Rect.fromLTRB(box.left + 3, box.top, box.right - 3, box.top + 11),
+        7,
+        (17 + 3 * heat) * on,
+        phase + 4,
+        const [
+          (Color(0xFFFF8F3F), 1),
+          (Color(0xFFFFE27A), .6),
+        ]);
+    final sparks = (5 + heat * 3).round();
+    for (var i = 0; i < sparks; i++) {
+      final own = i * .618 % 1;
+      final f = (clock * (.8 + own * .6) + own * 7 + phase) % 1;
+      c.drawCircle(
+          Offset(
+              box.left +
+                  box.width * (i * .381 % 1) +
+                  math.sin(clock * 4 + i * 1.7) * 9 * f,
+              box.top - f * (62 + own * 34)),
+          (2.6 - f * 1.6) * on,
+          Paint()
+            ..color = Color.lerp(
+                    const Color(0xFFFFE27A), const Color(0xFFFF6A2E), f)!
+                .withAlpha((255 * (1 - f) * on).round()));
+    }
+  }
+
+  /// The burnt part of a bale at [box], [gone] of it from 0 to 1: black from
+  /// the top down, with embers that glow while there is fire ([on]).
+  void _charred(Canvas c, Rect box, double gone, double on, double k) {
+    c.save();
+    c.clipRRect(RRect.fromRectAndRadius(box, Radius.circular(7 * k)));
+    c.drawRect(
+        box,
+        Paint()
+          ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [Color(0xE62A1710), Color(0x002A1710)],
+              stops: [gone * .45, math.min(1.0, .3 + gone)]).createShader(box));
+    for (var i = 0; i < 9; i++) {
+      final glow = (.5 + .5 * math.sin(clock * 6 + i * 2.6)) * on;
+      final at = Offset(box.left + box.width * (.06 + i * .618 % 1 * .88),
+          box.top + box.height * (.12 + i * .381 % 1 * .7 * gone));
+      c.drawLine(
+          at,
+          at + Offset(7 * k, (i.isEven ? 2 : -2) * k),
+          Paint()
+            ..color = const Color(0xFFFF7A2E).withAlpha((230 * glow).round())
+            ..strokeWidth = 2.4 * k
+            ..strokeCap = StrokeCap.round);
+    }
+    c.restore();
+  }
+
+  /// A bale that has burnt down, [f] of the way from 0 to 1: a last puff of
+  /// smoke, embers thrown about and a heap of ash that fades away.
+  void _ash(Canvas c, Offset at, double lw, double f) {
+    final k = math.min(1.35, (lw - 16) / 62);
+    final floor = at + Offset(0, 18 * k);
+    final fade = 1 - f;
+    final low = 1 - math.pow(1 - math.min(1.0, f * 3), 2) * 1.0;
+    final heap = Rect.fromCenter(
+        center: floor, width: (54 + 14 * low) * k, height: (26 - 14 * low) * k);
+    c.drawOval(heap,
+        Paint()..color = const Color(0xFF2A1A18).withAlpha((230 * fade).round()));
+    for (var i = 0; i < 6; i++) {
+      c.drawCircle(
+          floor +
+              Offset((i - 2.5) * 10 * k + math.sin(f * 5 + i) * 5,
+                  -8 - f * (46 + i % 3 * 16)),
+          9 + f * 17,
+          Paint()
+            ..color = const Color(0xFFB9A8B0).withAlpha((120 * fade).round()));
+    }
+    for (var i = 0; i < 14; i++) {
+      final own = i * .618 % 1;
+      final far = (i / 13 - .5) * 2;
+      c.drawCircle(
+          floor +
+              Offset(far * (14 + 44 * f) * k,
+                  -(30 + own * 70) * f + 70 * f * f * (1 - own * .5)),
+          2.8 - f * 1.6,
+          Paint()
+            ..color = Color.lerp(
+                    const Color(0xFFFFD25A), const Color(0xFFD9412F), f)!
+                .withAlpha((255 * fade).round()));
+    }
   }
 
   /// The bales in store, up the right edge, and the key that puts one
@@ -2048,14 +2243,16 @@ class DodgeMini extends MiniGame {
   }
 
   /// A ball of fire coming down: flames that lick upwards behind it.
-  void _fire(Canvas c, Offset at, double phase) {
-    c.drawCircle(
-        at,
-        44,
-        Paint()
-          ..shader = const RadialGradient(
-                  colors: [Color(0x88FF8F3F), Color(0x00FF8F3F)])
-              .createShader(Rect.fromCircle(center: at, radius: 44)));
+  void _fire(Canvas c, Offset at, double phase, {bool glow = true}) {
+    if (glow) {
+      c.drawCircle(
+          at,
+          44,
+          Paint()
+            ..shader = const RadialGradient(
+                    colors: [Color(0x88FF8F3F), Color(0x00FF8F3F)])
+                .createShader(Rect.fromCircle(center: at, radius: 44)));
+    }
     for (final (colour, k) in const [
       (Color(0xFFD9412F), 1.0),
       (Color(0xFFFF8F3F), .72),
