@@ -3,6 +3,7 @@
 // is lost. The same water falls differently on the Earth, the Moon and
 // Jupiter.
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -30,6 +31,7 @@ const waterStrings = <String, Map<String, String>>{
     'p_earth': 'la Terra',
     'p_moon': 'la Lluna',
     'p_jupiter': 'Júpiter',
+    'p_mars': 'Mart',
   },
   'es': {
     'm_water': 'El cubo de agua',
@@ -48,6 +50,7 @@ const waterStrings = <String, Map<String, String>>{
     'p_earth': 'la Tierra',
     'p_moon': 'la Luna',
     'p_jupiter': 'Júpiter',
+    'p_mars': 'Marte',
   },
   'en': {
     'm_water': 'The water bucket',
@@ -66,6 +69,7 @@ const waterStrings = <String, Map<String, String>>{
     'p_earth': 'the Earth',
     'p_moon': 'the Moon',
     'p_jupiter': 'Jupiter',
+    'p_mars': 'Mars',
   },
 };
 
@@ -93,10 +97,11 @@ const planets = <Planet>[
   (key: 'earth', g: '9,8', pull: 620),
   (key: 'moon', g: '1,6', pull: 150),
   (key: 'jupiter', g: '24,8', pull: 1300),
+  (key: 'mars', g: '3,7', pull: 250),
 ];
 
 /// The order they come in: home first and in between.
-const _tour = [0, 1, 0, 2];
+const _tour = [0, 1, 0, 3, 0, 2];
 
 class Drop {
   Drop(this.x, this.y, this.vx, this.vy);
@@ -126,8 +131,15 @@ class WaterMini extends MiniGame {
   /// The spout, the small bucket, which way it lies and a rock in between.
   double sx = 0, tx = 0;
   int dir = 1;
-  Offset? rock;
+  final rocks = <Offset>[];
   static const _rockSize = 24.0;
+
+  /// From the seventh level on the small bucket does not keep still.
+  double _home = 0;
+  bool get sliding => level >= 6;
+
+  /// Water that missed: it stays on the ground, in puddles.
+  final puddle = <({double x, double t})>[];
 
   final strokes = <List<Offset>>[];
   double ink = 0;
@@ -167,15 +179,26 @@ class WaterMini extends MiniGame {
     dir = sx < _w / 2 ? 1 : -1;
     tx = (sx + dir * (170 + rnd.nextDouble() * 150))
         .clamp(70.0, math.max(70.0, _w - 70));
-    final stone = rnd.nextDouble();
-    rock = level >= 2 || ctx.older
-        ? Offset((sx + tx) / 2 + (stone - .5) * 40, 215 + stone * 60)
-        : null;
+    _home = tx;
+    puddle.clear();
+    // A rock in the way from the third level, two from the fifth.
+    rocks.clear();
+    final n = level >= 4
+        ? 2
+        : level >= 2 || ctx.older
+            ? 1
+            : 0;
+    for (var i = 0; i < n; i++) {
+      final stone = rnd.nextDouble();
+      rocks.add(Offset(
+          sx + (tx - sx) * (n == 1 ? .5 : .33 + i * .34) + (stone - .5) * 40,
+          200 + stone * 70 + i * 40));
+    }
   }
 
   void _finish(bool ok) {
     won = ok;
-    _end = 2;
+    _end = 2.8;
     if (ok) add(60);
   }
 
@@ -233,8 +256,7 @@ class WaterMini extends MiniGame {
       for (final (a, b) in walls) {
         _bounce(d, a, b);
       }
-      final r = rock;
-      if (r != null) {
+      for (final r in rocks) {
         final n = Offset(d.x, d.y) - r;
         final dist = n.distance;
         if (dist < _rockSize + 4 && dist > .001) {
@@ -249,14 +271,29 @@ class WaterMini extends MiniGame {
         }
       }
       if (d.y > _bucketTop + 10 && (d.x - tx).abs() < m - 2) {
-        drops.removeAt(i);
-        got++;
-        _hit = .18;
-        if (_end <= 0 || won) score++;
+        if (got < need) {
+          drops.removeAt(i);
+          got++;
+          _hit = .18;
+          score++;
+        } else {
+          // Full to the brim: what comes now runs over the side.
+          final side = d.x < tx ? -1.0 : 1.0;
+          d
+            ..x = tx + side * (m + _reach + 1)
+            ..y = _bucketTop - 2
+            ..vx = side * (50 + rnd.nextDouble() * 50)
+            ..vy = -60;
+        }
       } else if (d.y > floor || d.x < -20 || d.x > _w + 20) {
         drops.removeAt(i);
         lost++;
-        if (d.y > floor) splashes.add((x: d.x, t: clock));
+        if (d.y > floor) {
+          // It does not vanish: it stays where it fell.
+          splashes.add((x: d.x, t: clock));
+          puddle.add((x: d.x, t: clock));
+          if (puddle.length > 140) puddle.removeAt(0);
+        }
       }
     }
   }
@@ -268,6 +305,10 @@ class WaterMini extends MiniGame {
       _lay();
     }
     dt = math.min(dt, .05);
+    if (sliding && _end <= 0) {
+      tx = (_home + math.sin(clock * .9) * 46)
+          .clamp(50.0, math.max(50.0, _w - 50));
+    }
     splashes.removeWhere((s) => clock - s.t > .4);
     _hit = math.max(0, _hit - dt);
     final tip = wait > 0
@@ -353,6 +394,7 @@ class WaterMini extends MiniGame {
     final colours = switch (planet.key) {
       'moon' => const [Color(0xFF0E1430), Color(0xFF2B3358)],
       'jupiter' => const [Color(0xFFCFA277), Color(0xFFE3CFAE)],
+      'mars' => const [Color(0xFFC98A6A), Color(0xFFE6C3A0)],
       _ => const [Color(0xFFA3C4D1), Color(0xFFE6DDCA)],
     };
     c.drawRect(
@@ -396,6 +438,7 @@ class WaterMini extends MiniGame {
     final ground = switch (planet.key) {
       'moon' => const Color(0xFFB4B7C2),
       'jupiter' => const Color(0xFF9A5B3A),
+      'mars' => const Color(0xFFB5532F),
       _ => const Color(0xFF8FC25A),
     };
     c.drawRect(Rect.fromLTWH(0, floor, w, h - floor), _p(ground));
@@ -450,8 +493,7 @@ class WaterMini extends MiniGame {
     final fg = dark ? Vint.paperLight : Vint.ink;
 
     // The rock in the way.
-    final r = rock;
-    if (r != null) {
+    for (final r in rocks) {
       c.drawCircle(r, _rockSize, _p(const Color(0xFF8D8478)));
       c.drawCircle(r + const Offset(-7, -8), 8, _p(const Color(0x55FFFFFF)));
       c.drawCircle(r, _rockSize, _s(Vint.ink, 3));
@@ -468,10 +510,48 @@ class WaterMini extends MiniGame {
     }
 
     // The water.
+    // Drops that touch run into one another, as water does: they are
+    // painted soft and the edge is made sharp again, so that a stream is a
+    // stream and not a string of beads. The puddles go in with them.
+    final all = Rect.fromLTWH(0, 0, w, MiniGame.high);
+    c.saveLayer(
+        all,
+        Paint()
+          ..colorFilter = const ColorFilter.matrix(<double>[
+            1, 0, 0, 0, 0, //
+            0, 1, 0, 0, 0, //
+            0, 0, 1, 0, 0, //
+            0, 0, 0, 24, -2300,
+          ]));
+    c.saveLayer(
+        all, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4));
+    const water = Color(0xFF3D9BE9);
     for (final d in drops) {
-      c.drawCircle(Offset(d.x, d.y), 4.5, _p(const Color(0xDD3D9BE9)));
+      // Stretched along the way it is going.
+      final v = Offset(d.vx, d.vy);
+      final long = (v.distance / 90).clamp(0.0, 9.0);
+      final u = v.distance < 1 ? Offset.zero : v / v.distance;
+      c.drawLine(Offset(d.x, d.y) - u * long, Offset(d.x, d.y) + u * long,
+          _s(water, 13));
+    }
+    for (final q in puddle) {
+      final f = ((clock - q.t) / .5).clamp(0.0, 1.0);
+      c.drawOval(
+          Rect.fromCenter(
+              center: Offset(q.x, floor - 2), width: 14 + f * 16, height: 12),
+          _p(water));
+    }
+    c.restore();
+    c.restore();
+    // The light on it.
+    for (var i = 0; i < drops.length; i += 3) {
+      final d = drops[i];
       c.drawCircle(
-          Offset(d.x - 1.2, d.y - 1.4), 1.4, _p(const Color(0xAAFFFFFF)));
+          Offset(d.x - 1.6, d.y - 2), 1.6, _p(const Color(0xCCFFFFFF)));
+    }
+    for (var i = 0; i < puddle.length; i += 3) {
+      c.drawLine(Offset(puddle[i].x - 5, floor - 3),
+          Offset(puddle[i].x + 3, floor - 3), _s(const Color(0x88FFFFFF), 1.5));
     }
     for (final s in splashes) {
       final f = (clock - s.t) / .4;
@@ -564,20 +644,24 @@ class WaterMini extends MiniGame {
     } else if (wait > 0) {
       label(c, '${_say(ctx, 'waterin')} ${wait.ceil()}',
           Offset(sx.clamp(110.0, math.max(110.0, w - 110)), 112), 22, fg);
-      if (strokes.isEmpty) {
-        label(c, _say(ctx, 'waterdraw'), Offset(w / 2, 170), 26, fg,
-            maxWidth: math.max(80.0, w - 60));
-        label(c, _say(ctx, 'waterwhy'), Offset(w / 2, 204), 18, fg,
-            font: 'Rubik',
-            weight: FontWeight.w800,
-            maxWidth: math.max(80.0, w - 60));
-      }
-      if (level == 0) {
-        label(c, _say(ctx, 'waterkeys'), Offset(w / 2, 238), 17, fg,
-            font: 'Rubik',
-            weight: FontWeight.w800,
-            maxWidth: math.max(80.0, w - 60));
-      }
+    }
+    // What to do, in a strip along the bottom edge, out of the way of
+    // the drawing; and why, small, under the gravity at the top.
+    final strip = Rect.fromLTRB(330, 402, w - 170, 442);
+    if (level == 0 && _end <= 0 && strip.width > 180) {
+      card(c, strip, const Color(0xE6FBF1DA), radius: 12, edge: 2, drop: 2);
+      label(c, _say(ctx, 'waterdraw'), strip.center - const Offset(0, 9), 13,
+          Vint.ink,
+          font: 'Rubik', weight: FontWeight.w800, maxWidth: strip.width - 14);
+      label(c, _say(ctx, 'waterkeys'), strip.center + const Offset(0, 9), 11,
+          Vint.inkSoft,
+          font: 'Rubik', weight: FontWeight.w700, maxWidth: strip.width - 14);
+    }
+    if (wait > 0 && strokes.isEmpty) {
+      label(c, _say(ctx, 'waterwhy'), Offset(w / 2, 78), 13, fg,
+          font: 'Rubik',
+          weight: FontWeight.w700,
+          maxWidth: math.max(80.0, w - 360));
     }
   }
 }
