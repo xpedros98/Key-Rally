@@ -276,7 +276,7 @@ Path _both(Path a, Path b) => Path.combine(PathOperation.union, a, b);
 Path _within(Path a, Path b) => Path.combine(PathOperation.intersect, a, b);
 
 Picture _rainbow() {
-  const at = Offset(0, 105), out = 240.0, wide = 25.0;
+  const at = Offset(0, 112), out = 250.0, wide = 33.0;
   return Picture([
     for (var i = 0; i < 7; i++)
       Path()
@@ -482,10 +482,10 @@ class PaintsMini extends MiniGame {
   // The layout: x from the middle of the sheet, y as on the sheet.
   static const _middle = Offset(0, 185);
   static const _potsY = 365.0;
-  Offset get _blob =>
-      level == 0 ? const Offset(0, 250) : const Offset(340, 240);
+  // Beside the picture: the rainbow fills its own middle.
+  Offset get _blob => const Offset(340, 240);
   Offset _drop(int i) =>
-      _blob + Offset((i - (drops.length - 1) / 2) * 22, level == 0 ? 56 : 68);
+      _blob + Offset((i - (drops.length - 1) / 2) * 22, 68);
   Offset potAt(int i) => Offset((i - (potCount - 1) / 2) * 76 - 36, _potsY);
   Offset get glassAt => Offset(potCount * 38 + 14, _potsY);
   Offset tagAt(int i) => _middle + patches[i].tag;

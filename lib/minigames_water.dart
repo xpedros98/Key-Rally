@@ -17,50 +17,53 @@ const waterStrings = <String, Map<String, String>>{
   'ca': {
     'm_water': "El cubell d'aigua",
     'h_water':
-        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran esquivi els obstacles i ompli el petit sense perdre'n gaire.",
+        "La gravetat estira l'aigua cap avall. Dibuixa guies amb el ratolí perquè l'aigua del cubell gran esquivi els obstacles i ompli el petit. Quan deixes anar el llapis, surt l'aigua!",
     'waterdraw': "Dibuixa amb el ratolí un camí per a l'aigua",
-    'waterkeys': "ESPAI aboca ja · ESBORRA treu l'última guia",
+    'waterkeys':
+        "Quan deixes anar el llapis, surt l'aigua · ESBORRA treu l'última guia",
     'waterwhy': "L'aigua només baixa, i com més cau més de pressa va",
     'waterin': "L'aigua cau en",
     'waterg': 'Gravetat',
-    'waterredo': 'Reinicia (R)',
+    'waterredo': 'Torna a començar (R)',
     'waterink': 'Llapis',
     'waterlost': 'Perduda',
     'waterfull': 'Ple!',
-    'waterspill': "S'ha perdut massa aigua",
+    'waterspill': "Massa aigua perduda: torna-hi!",
     'waterlevel': 'Nivell',
   },
   'es': {
     'm_water': 'El cubo de agua',
     'h_water':
-        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande esquive los obstáculos y llene el pequeño sin perder mucha.',
+        'La gravedad tira del agua hacia abajo. Dibuja guías con el ratón para que el agua del cubo grande esquive los obstáculos y llene el pequeño. ¡Cuando sueltas el lápiz, sale el agua!',
     'waterdraw': 'Dibuja con el ratón un camino para el agua',
-    'waterkeys': 'ESPACIO vierte ya · BORRAR quita la última guía',
+    'waterkeys':
+        'Cuando sueltas el lápiz, sale el agua · BORRAR quita la última guía',
     'waterwhy': 'El agua solo baja, y cuanto más cae más deprisa va',
     'waterin': 'El agua cae en',
     'waterg': 'Gravedad',
-    'waterredo': 'Reinicia (R)',
+    'waterredo': 'Volver a empezar (R)',
     'waterink': 'Lápiz',
     'waterlost': 'Perdida',
     'waterfull': '¡Lleno!',
-    'waterspill': 'Se ha perdido demasiada agua',
+    'waterspill': 'Demasiada agua perdida: ¡otra vez!',
     'waterlevel': 'Nivel',
   },
   'en': {
     'm_water': 'The water bucket',
     'h_water':
-        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket gets past the obstacles and fills the small one without losing much.',
+        'Gravity pulls water down. Draw guides with the mouse so the water from the big bucket gets past the obstacles and fills the small one. When you let go of the pencil, the water comes out!',
     'waterdraw': 'Draw a path for the water with the mouse',
-    'waterkeys': 'SPACE pours now · BACKSPACE removes the last guide',
+    'waterkeys':
+        'Let go of the pencil and the water comes out · BACKSPACE removes the last guide',
     'waterwhy':
         'Water only runs down, and the further it falls the faster it goes',
     'waterin': 'The water falls in',
     'waterg': 'Gravity',
-    'waterredo': 'Restart (R)',
+    'waterredo': 'Start again (R)',
     'waterink': 'Pencil',
     'waterlost': 'Lost',
     'waterfull': 'Full!',
-    'waterspill': 'Too much water was lost',
+    'waterspill': 'Too much water lost: try again!',
     'waterlevel': 'Level',
   },
 };
@@ -154,39 +157,64 @@ class WaterMini extends MiniGame {
   final drops = <Drop>[];
   final splashes = <({double x, double t})>[];
   int poured = 0, got = 0, lost = 0;
+
+  /// The water waits for the pencil: it comes out a moment after the first
+  /// guide is let go of.
+  bool released = false;
   double wait = 0, _spawn = 0, _after = 0, _end = 0;
+
+  /// Goes at this level that have gone wrong. It is the same one again
+  /// each time, but nobody is stuck in one for ever.
+  int misses = 0;
+  static const _goes = 4;
   bool won = false;
 
-  bool get pouring => wait <= 0 && poured < total;
+  bool get pouring => released && wait <= 0 && poured < total;
+
+  /// The colour of the guides: like nothing else there is on the sheet.
+  static const _pencil = Color(0xFFFF2E93);
   static const _tall = 46.0; // the small bucket
   double get _bucketTop => floor - _tall;
 
   double _tilt = .25; // how far the big bucket is tipped
   double _hit = 0; // seconds since water last fell into the small one
+  bool _over = false; // the mouse is on that button
   Rect _redo = Rect.zero; // the button that starts the level again
 
-  /// The same level again, laid out afresh: for when the guides went
-  /// wrong and there is no pencil left to mend them.
+  /// The same level again, just as it was but with no guides and the big
+  /// bucket full.
   void restart() {
-    if (_end > 0) return;
-    _lay();
-    wait = math.max(wait, 4);
+    if (_end > 0 && won) return;
+    _clear();
   }
 
-  void _lay() {
+  void _clear() {
     strokes.clear();
     drops.clear();
     ink = 0;
     poured = got = lost = 0;
     _spawn = _after = _end = 0;
     _drawing = false;
-    wait = level == 0 ? 9 : (ctx.older ? 5 : 6.5);
+    released = false;
+    wait = 0;
+    puddle.clear();
+    splashes.clear();
+  }
+
+  void _pour() {
+    if (released) return;
+    released = true;
+    wait = .3;
+  }
+
+  void _lay() {
+    _clear();
+    misses = 0;
     sx = 80 + rnd.nextDouble() * (_w - 160);
     dir = sx < _w / 2 ? 1 : -1;
     tx = (sx + dir * (170 + rnd.nextDouble() * 150))
         .clamp(70.0, math.max(70.0, _w - 70));
     _home = tx;
-    puddle.clear();
     // What stands in the way, a little worse each level. None of it lies
     // flat, so no water is left standing on it, and there is always a way
     // over or under that the pencil can reach.
@@ -230,7 +258,11 @@ class WaterMini extends MiniGame {
   void _finish(bool ok) {
     won = ok;
     _end = 2.8;
-    if (ok) add(60);
+    if (ok) {
+      add(60);
+    } else {
+      misses++;
+    }
   }
 
   /// The small bucket's two sides: water that hits them from outside
@@ -346,7 +378,7 @@ class WaterMini extends MiniGame {
     }
     splashes.removeWhere((s) => clock - s.t > .4);
     _hit = math.max(0, _hit - dt);
-    final tip = wait > 0
+    final tip = !released || wait > 0
         ? .25
         : poured < total
             ? 1.75
@@ -355,10 +387,16 @@ class WaterMini extends MiniGame {
     if (_end > 0) {
       _end -= dt;
       if (_end <= 0) {
-        level++;
-        _lay();
+        if (won || misses >= _goes) {
+          level++;
+          _lay();
+        } else {
+          _clear();
+        }
         return;
       }
+    } else if (!released) {
+      // Nothing yet: there is all the time in the world to draw.
     } else if (wait > 0) {
       wait -= dt;
     } else if (poured < total) {
@@ -379,10 +417,13 @@ class WaterMini extends MiniGame {
       _step(dt / n);
     }
     if (_end <= 0 && got >= need) _finish(true);
+    // Not enough left to fill it: no need to watch the rest go by.
+    if (_end <= 0 && lost > total - need) _finish(false);
   }
 
   @override
   void key(String k) {
+    if (k == 'r') restart();
     if (_end > 0) return;
     if (k == 'back' && strokes.isNotEmpty) {
       final s = strokes.removeLast();
@@ -392,19 +433,18 @@ class WaterMini extends MiniGame {
       ink = math.max(0, ink);
       _drawing = false;
     } else if (k == ' ' || k == 'enter') {
-      wait = 0;
-    } else if (k == 'r') {
-      restart();
+      _pour();
     }
   }
 
   @override
   void pointer(String kind, Offset at) {
-    if (_end > 0) return;
-    if (kind == 'down' && _redo.contains(at)) {
+    _over = _redo.contains(at);
+    if (kind == 'down' && _over) {
       restart();
       return;
     }
+    if (_end > 0) return;
     final p = Offset(
         at.dx.clamp(4.0, math.max(4.0, _w - 4)), at.dy.clamp(_top, floor - 4));
     switch (kind) {
@@ -418,8 +458,11 @@ class WaterMini extends MiniGame {
         strokes.last.add(p);
         ink += d;
       case 'up':
+        if (!_drawing) return;
         _drawing = false;
         if (strokes.isNotEmpty && strokes.last.length < 2) strokes.removeLast();
+        // A slip of the hand is not a guide yet.
+        if (ink >= 40) _pour();
     }
   }
 
@@ -487,6 +530,34 @@ class WaterMini extends MiniGame {
     }
   }
 
+  /// The button to start the level again. It beats when that is the only
+  /// thing left to do: no pencil and the bucket not filling.
+  void _drawRedo(Canvas c, Offset at) {
+    final stuck = _end > 0 ? !won : ink > inkMax - 12 && _hit <= 0;
+    final k = (_over ? 1.05 : 1.0) + (stuck ? .05 * math.sin(clock * 8) : 0.0);
+    _redo = Rect.fromCenter(center: at, width: 240, height: 44);
+    c.save();
+    c.translate(at.dx, at.dy);
+    c.scale(k);
+    final r = Rect.fromCenter(center: Offset.zero, width: 240, height: 44);
+    card(c, r, Vint.red, radius: 22, edge: 3, drop: 4);
+    // An arrow that goes round.
+    const o = Offset(-97, 0);
+    c.drawArc(Rect.fromCircle(center: o, radius: 10), -.6, -4.9, false,
+        _s(Colors.white, 4));
+    final tip = o + Offset.fromDirection(-.6, 10);
+    c.drawPath(
+        Path()
+          ..moveTo(tip.dx + 5, tip.dy - 7)
+          ..lineTo(tip.dx + 4, tip.dy + 6)
+          ..lineTo(tip.dx - 8, tip.dy + 2)
+          ..close(),
+        _p(Colors.white));
+    label(c, _say(ctx, 'waterredo'), const Offset(14, 0), 17, Colors.white,
+        font: 'Rubik', weight: FontWeight.w800, maxWidth: 200);
+    c.restore();
+  }
+
   @override
   void draw(Canvas c, double w) {
     _w = w;
@@ -533,8 +604,9 @@ class WaterMini extends MiniGame {
       for (final p in s.skip(1)) {
         path.lineTo(p.dx, p.dy);
       }
-      c.drawPath(path, _s(Vint.ink, 9));
-      c.drawPath(path, _s(const Color(0xFFD9A35B), 5));
+      c.drawPath(path, _s(Colors.white, 13));
+      c.drawPath(path, _s(Vint.ink, 10));
+      c.drawPath(path, _s(_pencil, 6.5));
     }
 
     // The water.
@@ -600,7 +672,7 @@ class WaterMini extends MiniGame {
     // It empties as it pours.
     _bucket(c, 64, 56, .85 * (1 - poured / total));
     c.restore();
-    if (wait <= 0 && poured < total) {
+    if (pouring) {
       // The stream out of it, never quite the same width.
       c.drawLine(Offset(sx - dir * 4, 70), Offset(sx, 86),
           _s(const Color(0xDD3D9BE9), 8 + math.sin(clock * 22) * 1.5));
@@ -622,23 +694,25 @@ class WaterMini extends MiniGame {
     label(c, '${(100 * got / need).clamp(0, 100).round()}%',
         Offset(tx, _bucketTop - 20), 24, fg);
 
-    // Which way gravity pulls, and how hard here.
+    // In the top corner away from the big bucket: the button that starts
+    // the level again, and under it which way gravity pulls.
+    final corner = dir > 0 ? w - 135 : 135.0;
+    _drawRedo(c, Offset(corner, 31));
     label(
         c,
         '${_say(ctx, 'waterlevel')} ${level + 1} · ${_say(ctx, 'waterg')}: 9,8 m/s²',
-        // In the top corner away from the big bucket, not in the middle.
-        Offset(dir > 0 ? w - 150 : 150, 22),
-        18,
+        Offset(corner + 12, 76),
+        15,
         fg,
-        maxWidth: 280);
-    final arrow = Offset(dir > 0 ? w - 150 : 150, 40);
-    const long = 30.0;
-    c.drawLine(arrow, arrow + Offset(0, long), _s(Vint.red, 4));
+        maxWidth: 230);
+    final arrow = Offset(corner - 112, 64);
+    const long = 16.0;
+    c.drawLine(arrow, arrow + const Offset(0, long), _s(Vint.red, 4));
     c.drawPath(
         Path()
-          ..moveTo(arrow.dx - 8, arrow.dy + long - 2)
-          ..lineTo(arrow.dx + 8, arrow.dy + long - 2)
-          ..lineTo(arrow.dx, arrow.dy + long + 10)
+          ..moveTo(arrow.dx - 7, arrow.dy + long - 2)
+          ..lineTo(arrow.dx + 7, arrow.dy + long - 2)
+          ..lineTo(arrow.dx, arrow.dy + long + 8)
           ..close(),
         _p(Vint.red));
 
@@ -653,14 +727,9 @@ class WaterMini extends MiniGame {
             Rect.fromLTWH(bar.left, bar.top,
                 bar.width * (1 - ink / inkMax).clamp(0.0, 1.0), bar.height),
             const Radius.circular(6)),
-        _p(const Color(0xFFD9A35B)));
+        _p(_pencil));
     c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(6)),
         _s(Vint.ink, 2));
-    // Start the level again, with the mouse or the R key.
-    _redo = const Rect.fromLTWH(184, 408, 132, 30);
-    card(c, _redo, Vint.paperLight, radius: 15, edge: 2, drop: 3);
-    label(c, _say(ctx, 'waterredo'), _redo.center, 16, Vint.ink,
-        font: 'Rubik', weight: FontWeight.w800);
     if (lost > 0) {
       label(c, '${_say(ctx, 'waterlost')}: $lost', Offset(w - 90, 426), 18,
           lost > total - need ? Vint.red : Vint.ink,
@@ -678,26 +747,22 @@ class WaterMini extends MiniGame {
             won ? Colors.white : Vint.ink,
             maxWidth: band.width - 20);
       }
-    } else if (wait > 0) {
-      // The countdown, beside the big bucket and out of the water's way.
-      label(c, '${wait.ceil()}', Offset(sx - dir * 84, 62), 34, fg);
     }
     // What to do, in a strip along the bottom edge, out of the way of
     // the drawing; and why, small, under the gravity at the top.
-    final strip = Rect.fromLTRB(330, 402, w - 170, 442);
-    if (level == 0 && _end <= 0 && strip.width > 180) {
+    final strip = Rect.fromLTRB(190, 419, w - 170, 447);
+    if ((level == 0 || !released) && _end <= 0 && strip.width > 180) {
       card(c, strip, const Color(0xE6FBF1DA), radius: 12, edge: 2, drop: 2);
-      label(c, _say(ctx, 'waterdraw'), strip.center - const Offset(0, 9), 13,
+      label(c, _say(ctx, 'waterdraw'), strip.center - const Offset(0, 6), 13,
           Vint.ink,
           font: 'Rubik', weight: FontWeight.w800, maxWidth: strip.width - 14);
-      label(c, _say(ctx, 'waterkeys'), strip.center + const Offset(0, 9), 11,
+      label(c, _say(ctx, 'waterkeys'), strip.center + const Offset(0, 7), 11,
           Vint.inkSoft,
           font: 'Rubik', weight: FontWeight.w700, maxWidth: strip.width - 14);
     }
-    if (wait > 0 && strokes.isEmpty) {
-      label(
-          c, _say(ctx, 'waterwhy'), Offset(dir > 0 ? w - 150 : 150, 98), 12, fg,
-          font: 'Rubik', weight: FontWeight.w700, maxWidth: 280);
+    if (!released && strokes.isEmpty) {
+      label(c, _say(ctx, 'waterwhy'), Offset(corner, 104), 12, fg,
+          font: 'Rubik', weight: FontWeight.w700, maxWidth: 250);
     }
   }
 }

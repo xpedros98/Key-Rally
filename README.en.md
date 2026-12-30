@@ -142,7 +142,7 @@ players in the games played together.
 | Pairs | Turn cards over and find the pairs |
 | The lost letter | Which letter is missing from the word? |
 | Park the car | A car park seen from above: drive to the green bay and stop straight. ↑ speeds up, ↓ brakes and reverses, ← → turn, Space stops |
-| The water bucket | Draw guides with the mouse so the water of the big bucket fills the small one: half of it is enough. The R key, or the button, starts the level again |
+| The water bucket | Draw guides with the mouse so the water of the big bucket fills the small one: half of it is enough. The water comes out when the pencil is let go of. The R key, or the red button, starts the same level again, and so does losing too much water |
 | Light the bulbs | Click the cables to turn them and take the current from the batteries to every bulb. It opens with an example that plays itself; later there are switches, cables that split and pieces of wood and plastic, which stop the current |
 | The colour workshop | Click the pots to mix paint drop by drop, and paint each part of the picture the colour it asks for. It starts with the rainbow and the three primaries; then come other pictures, with white and black. A wrong mix says what is missing or left over, and the right ones are kept in a notebook |
 | The endless tunnel | A futuristic tunnel that never ends, with eight lanes in a circle: ← → goes round the floor, the walls and the ceiling. All there is to do is dodge what comes (blocks, blocks that slide and lasers, sometimes in a spiral), faster and faster. The others show as ghosts |

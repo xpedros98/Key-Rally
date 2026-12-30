@@ -142,7 +142,7 @@ l'ordinador als jocs de grup.
 | Parelles | Gira cartes i troba les parelles |
 | La lletra perduda | Quina lletra falta a la paraula? |
 | Aparca el cotxe | Un pàrquing vist des de dalt: porta el cotxe a la plaça verda i atura'l recte. ↑ accelera, ↓ frena i fa marxa enrere, ← → gira, Espai frena |
-| El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. La tecla R, o el botó, torna a començar el nivell |
+| El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. L'aigua surt quan deixes anar el llapis. La tecla R, o el botó vermell, torna a començar el mateix nivell, i si es perd massa aigua es repeteix sol |
 | Encén les bombetes | Clica els cables per girar-los i porta el corrent de les piles a totes les bombetes. Comença amb un exemple que es fa sol; després hi ha interruptors, cables que es divideixen i peces de fusta i plàstic, que no deixen passar el corrent |
 | El taller de colors | Clica els pots per barrejar pintura gota a gota i pinta cada part del dibuix del color que demana. Comença amb l'arc de Sant Martí i els tres primaris; després hi ha altres dibuixos, amb blanc i negre. Si la barreja no és la bona, diu què hi falta o què hi sobra, i les bones queden apuntades en una llibreta |
 | El túnel infinit | Un túnel futurista que no s'acaba mai, amb vuit carrils en cercle: ← → fa la volta per terra, parets i sostre. Només s'ha d'esquivar el que ve (blocs, blocs que llisquen i làsers, de vegades en espiral), cada cop més de pressa. Els altres s'hi veuen com a fantasmes |
