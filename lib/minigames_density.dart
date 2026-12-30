@@ -438,13 +438,10 @@ class DensityMini extends MiniGame {
         final box = Rect.fromLTWH(
             foot.dx - b.width / 2, footY - b.height, b.width, b.height);
         _samples.add((r: box, i: i));
-        if (_byKeys && i == pick) {
-          c.drawRRect(
-              RRect.fromRectAndRadius(box.inflate(6), const Radius.circular(6)),
-              _p(Vint.mustard.withAlpha(150)));
-        }
         _piece(c, foot, p, k);
-        label(c, '${_kg(p.hg)} kg', Offset(x + slot / 2, footY + 22), 16, Vint.ink,
+        // With the arrows, the one picked has its kilos in red.
+        label(c, '${_kg(p.hg)} kg', Offset(x + slot / 2, footY + 22), 16,
+            _byKeys && i == pick ? Vint.red : Vint.ink,
             font: 'Rubik', weight: FontWeight.w800, maxWidth: slot + gap * k - 2);
         x += slot + gap * k;
       }
