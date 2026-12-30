@@ -8,7 +8,7 @@ when the teacher gives the start two teams are made at random. Each round is
 a minigame (typing, sums, memory, reflexes...) that everyone plays on their
 own screen; the team with the better average keeps the square it was
 played for. The first team to reach the end wins; a game usually has about
-19 short minigames and lasts about an hour.
+30 short minigames and lasts a little over an hour.
 
 The game opens in Catalan. The flag button changes the language:
 Català → Español → English.
@@ -99,8 +99,9 @@ Every planet holds a minigame. In each round:
 
 The number is decided on the teacher's page. The teacher can roll for
 someone, and the die rolls by itself after 25 seconds (4 if that player is
-disconnected). The rounds are a **maximum** (30 by default): a game usually
-has about 19 minigames of a minute and a half, close to an hour.
+disconnected). The rounds are set in the waiting room, from 2 to 40 (30
+by default, a little over an hour). Each is a minigame, and the END can
+only be reached in the last one.
 
 A team's score in each minigame is the **average** of its players, so
 having one more player is no advantage.

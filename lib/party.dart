@@ -494,7 +494,7 @@ class PartyHost extends ChangeNotifier {
   bool _dirty = false;
   double _rest = 0; // seconds until the next player can roll
   double _auto = 0; // seconds until the game goes on by itself
-  int _home = 0; // where the team that rolled came from
+  bool _early = false; // the die was pressed before it could be rolled
   double _away = 0; // seconds that the one who should roll has been away
   GroupRules? _rules; // of the minigame, if it is one played together
   final _keys = <String, String>{}; // each player's key, once heard
@@ -638,7 +638,9 @@ class PartyHost extends ChangeNotifier {
     if (m['roll'] != null) {
       // Only whoever's turn it is, and only once.
       if (state.rolling && m['id'] == state.roller && m['turn'] == _turn) {
-        roll();
+        // Pressed while the pawns still take their places: it rolls as
+        // soon as they have, with no need to press again.
+        _rest > 0 ? _early = true : roll();
       }
       return;
     }
@@ -678,9 +680,11 @@ class PartyHost extends ChangeNotifier {
     _dirty = true;
   }
 
+  /// Two at least: the opening minigame counts as one, and there would be
+  /// no roll of the die and no winner.
   void setRounds(int n) {
     if (state.phase != Phase.lobby) return;
-    state.rounds = n.clamp(1, 40);
+    state.rounds = n.clamp(2, 40);
     _push();
   }
 
@@ -1046,6 +1050,7 @@ class PartyHost extends ChangeNotifier {
     s.rollers[s.rollTeam] = who;
     s.left = rollSeconds;
     _away = 0;
+    _early = false;
     _load();
   }
 
@@ -1086,7 +1091,6 @@ class PartyHost extends ChangeNotifier {
     _due = '';
     s.members[s.rollers[t]]?.rolls++;
     s.over = -1;
-    _home = s.pos[t];
     s
       ..dice = [0, 0]
       ..steps = [0, 0]
@@ -1118,12 +1122,15 @@ class PartyHost extends ChangeNotifier {
             ? 1
             : 2;
     final r = s.claim, at = s.target;
+    // Where the team that rolled came from: in the state, so that it is
+    // still known if this page is reloaded during the minigame.
+    final home = r < 0 ? 0 : s.from[r];
     s.from = List.of(s.pos);
     if (r < 0) {
       s.first = s.win < 2 ? s.win : _random.nextInt(2);
     } else {
       if (s.win == 1 - r) {
-        s.pos[r] = _home;
+        s.pos[r] = home;
         if (at > s.pos[s.win]) s.pos[s.win] = at;
       }
       s.first = 1 - r; // a team each time
@@ -1146,7 +1153,8 @@ class PartyHost extends ChangeNotifier {
     s.game = '';
     // On to the next roll, unless that was the end of the game.
     s.rolled = s.lastRoundDone ? 2 : 0;
-    _rest = 2.8; // the pawns take their places
+    // The pawns take their places, if any has to move.
+    _rest = listEquals(s.from, s.pos) ? .5 : 2.8;
     _auto = 6;
   }
 
@@ -1246,7 +1254,8 @@ class PartyHost extends ChangeNotifier {
     } else if (s.rolling) {
       if (_rest > 0) {
         _rest -= dt;
-        if (_rest <= 0) _push(); // the next one can roll
+        if (_rest > 0) return;
+        _early ? roll() : _push(); // the next one can roll
         return;
       }
       s.left -= dt;

@@ -8,7 +8,7 @@ personatge, i quan el mestre dona la sortida es formen dos equips a l'atzar.
 Cada ronda és un minijoc (mecanografia, càlcul, memòria, reflexos...) que
 cadascú juga a la seva pantalla; l'equip que treu més bona mitjana avança
 la casella que s'hi jugava. Guanya el primer equip que arriba a la meta;
-una partida sol tenir uns 19 minijocs curts i durar prop d'una hora.
+una partida sol tenir uns 30 minijocs curts i durar una mica més d'una hora.
 
 El joc s'obre en català. El botó de la bandera canvia l'idioma:
 Català → Español → English.
@@ -99,8 +99,9 @@ en fila d'un planeta a l'altre. Cada planeta té un minijoc. A cada ronda:
 
 El número del dau es decideix a la pàgina del mestre. El mestre pot tirar
 per algú, i el dau es tira sol al cap de 25 segons (4 si aquell jugador
-s'ha desconnectat). Les rondes són un **màxim** (30 per defecte): una
-partida sol tenir uns 19 minijocs d'un minut i mig, prop d'una hora.
+s'ha desconnectat). Les rondes es trien a la sala d'espera, de 2 a
+40 (30 per defecte, una mica més d'una hora). Cadascuna és un minijoc, i a
+la META només s'hi pot arribar a l'última.
 
 La puntuació d'un equip a cada minijoc és la **mitjana** dels seus
 jugadors, de manera que tenir un jugador més no dona avantatge.
