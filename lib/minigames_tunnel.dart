@@ -265,9 +265,21 @@ class TunnelMini extends MiniGame {
   static double _light(double z) =>
       (1 - (z - _me) / (_far - _me)).clamp(0.0, 1.0).toDouble();
 
-  Color _neon([double turn = 0, double value = 1]) => HSVColor.fromAHSV(
-          1, (235 + 65 * math.sin(clock * .08 - .7) + turn) % 360, .75, value)
-      .toColor();
+  /// The colours of the tunnel, stretch after stretch: the next one is seen
+  /// coming from the end. No orange or red, which are for the hazards.
+  static const _hues = [235.0, 175.0, 290.0, 130.0, 325.0, 200.0, 62.0];
+  static const _stretch = 110.0;
+
+  /// The colour at [along] from the start of the tunnel.
+  Color _neon(double along, [double turn = 0, double value = 1]) {
+    final s = math.max(0.0, along) / _stretch, i = s.floor();
+    Color of(int n) =>
+        HSVColor.fromAHSV(1, (_hues[n % _hues.length] + turn) % 360, .75, value)
+            .toColor();
+    // It blends into the next over the last bit.
+    final f = ((s - i - .85) / .15).clamp(0.0, 1.0);
+    return f == 0 ? of(i) : Color.lerp(of(i), of(i + 1), f)!;
+  }
 
   static const _night = Color(0xFF070918);
 
@@ -291,7 +303,7 @@ class TunnelMini extends MiniGame {
         c.drawPath(
             path,
             _p(Color.lerp(
-                _night, _neon(0, odd ? .34 : .22), .25 + .75 * light)!));
+                _night, _neon(n * long, 0, odd ? .5 : .32), .25 + .75 * light)!));
       }
       // Every fourth joint is a hoop of light.
       final hoop = n % 4 == 0;
@@ -300,12 +312,12 @@ class TunnelMini extends MiniGame {
         final o = _axis(near), r = _wall * _size(near);
         if (hoop) {
           c.drawCircle(
-              o, r, _s(_neon(50).withAlpha(a ~/ 4), 14 * _size(near) + 1));
+              o, r, _s(_neon(n * long, 25).withAlpha(a ~/ 4), 14 * _size(near) + 1));
         }
         c.drawCircle(
             o,
             r,
-            _s(_neon(hoop ? 50 : 0).withAlpha(a),
+            _s(_neon(n * long, hoop ? 25 : 0).withAlpha(a),
                 (hoop ? 4 : 2) * _size(near)));
       }
     }
@@ -329,27 +341,29 @@ class TunnelMini extends MiniGame {
         final at = _point(d, l + .5);
         if (was != null) {
           final a = (190 * _light(d)).round();
+          final colour = _neon(gone + d - _me, 12);
           c.drawLine(
               was,
               at,
-              _s(_neon(25).withAlpha(a ~/ 3), 7 * _size(d) + 1,
+              _s(colour.withAlpha(a ~/ 3), 7 * _size(d) + 1,
                   StrokeCap.butt));
           c.drawLine(was, at,
-              _s(_neon(25).withAlpha(a), 2.4 * _size(d) + .5, StrokeCap.butt));
+              _s(colour.withAlpha(a), 2.4 * _size(d) + .5, StrokeCap.butt));
         }
         was = at;
       }
     }
     // The light at the end that never gets any nearer.
     final end = _axis(_far), r = _wall * _size(_far);
+    final glow = _neon(gone + _far, 20);
     c.drawCircle(
         end,
         r * 5,
         Paint()
           ..shader = RadialGradient(colors: [
             Colors.white.withAlpha(230),
-            _neon(40).withAlpha(130),
-            _neon(40).withAlpha(0)
+            glow.withAlpha(130),
+            glow.withAlpha(0)
           ], stops: const [
             .12,
             .3,
@@ -419,7 +433,7 @@ class TunnelMini extends MiniGame {
     final at = _point(z, l, _wall * .8), k = _size(z);
     if (ghost) {
       c.saveLayer(Rect.fromCircle(center: at, radius: 90 * k),
-          _p(Colors.white.withAlpha((120 * _light(z)).round())));
+          _p(Colors.white.withAlpha(z < _me ? 85 : (165 * _light(z)).round())));
     } else {
       c.save();
     }
@@ -465,6 +479,29 @@ class TunnelMini extends MiniGame {
     c.restore();
   }
 
+  /// Where a rival [ahead] points in front is drawn: always in sight, next
+  /// to the pod when level, further down the tunnel the more points they
+  /// have, and nearer than the pod when they are behind.
+  static double _ghostAt(double ahead) => ahead >= 0
+      ? _me + 1.5 + 21 * (1 - math.exp(-ahead / 45))
+      : _me + 1.5 - 3 * (1 - math.exp(ahead / 45));
+
+  /// The nearest few in points: more would hide what comes.
+  List<Rival> _seen() {
+    double off(Rival r) => (_ghosts[r.id]?.ahead ?? 9999).abs();
+    return ([..._rivals]..sort((a, b) => off(a).compareTo(off(b))))
+        .take(8)
+        .toList();
+  }
+
+  void _drawGhost(Canvas c, Rival r, double l, double z) {
+    _drawPod(c, r.look, l, z, ghost: true);
+    // The name, upright, on the side of the middle of the tunnel.
+    label(c, r.name, _point(z, l, _wall * .8 - 66),
+        (15 * _size(z)).clamp(11.0, 16.0), Colors.white.withAlpha(220),
+        font: 'Rubik', weight: FontWeight.w800, maxWidth: 110);
+  }
+
   /// For the first seconds: two arrows round the tunnel, one each way.
   void _drawArrows(Canvas c) {
     final a = clock < 5 ? 1.0 : math.max(0.0, 6 - clock);
@@ -505,14 +542,12 @@ class TunnelMini extends MiniGame {
               }
             }
           ),
-      for (final r in _rivals)
+      for (final r in _seen())
         if (_ghosts[r.id] case final g?)
-          if (g.ahead > 1 && g.ahead < 28)
-            (
-              _me + g.ahead * 2.2,
-              () =>
-                  _drawPod(c, r.look, g.lane, _me + g.ahead * 2.2, ghost: true)
-            ),
+          (
+            _ghostAt(g.ahead),
+            () => _drawGhost(c, r, g.lane, _ghostAt(g.ahead))
+          ),
       (
         _me,
         () {
