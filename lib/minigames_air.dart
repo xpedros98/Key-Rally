@@ -16,7 +16,7 @@ const airStrings = <String, Map<String, String>>{
   'ca': {
     'm_cans': 'Tir a les llaunes',
     'h_cans':
-        "Clica les llaunes que cauen abans que toquin a terra. Les daurades valen més. Les bombes, ni tocar-les! La caixa verda et dona una metralleta: mantén el botó premut. Les dianes que s'aixequen posen la càmera lenta.",
+        "Clica les llaunes que cauen abans que toquin a terra. Les daurades valen més. Les bombes, ni tocar-les! La caixa verda et dona una metralleta: mantén el botó premut. Les dianes que s'aixequen posen la càmera lenta: com més al centre, més dura.",
     'canshint': 'Apunta amb el ratolí i clica',
     'm_feather': 'La ploma',
     'h_feather':
@@ -26,7 +26,7 @@ const airStrings = <String, Map<String, String>>{
   'es': {
     'm_cans': 'Tiro a las latas',
     'h_cans':
-        'Haz clic en las latas que caen antes de que toquen el suelo. Las doradas valen más. ¡Las bombas, ni tocarlas! La caja verde te da una ametralladora: mantén el botón pulsado. Las dianas que se levantan ponen la cámara lenta.',
+        'Haz clic en las latas que caen antes de que toquen el suelo. Las doradas valen más. ¡Las bombas, ni tocarlas! La caja verde te da una ametralladora: mantén el botón pulsado. Las dianas que se levantan ponen la cámara lenta: cuanto más al centro, más dura.',
     'canshint': 'Apunta con el ratón y haz clic',
     'm_feather': 'La pluma',
     'h_feather':
@@ -36,7 +36,7 @@ const airStrings = <String, Map<String, String>>{
   'en': {
     'm_cans': 'Tin shooting',
     'h_cans':
-        'Click the tins as they fall, before they reach the ground. Golden ones are worth more. Leave the bombs alone! The green crate gives you a machine gun: hold the button down. The targets that pop up bring slow motion.',
+        'Click the tins as they fall, before they reach the ground. Golden ones are worth more. Leave the bombs alone! The green crate gives you a machine gun: hold the button down. The targets that pop up bring slow motion: the nearer the middle, the longer it lasts.',
     'canshint': 'Aim with the mouse and click',
     'm_feather': 'The feather',
     'h_feather':
@@ -99,6 +99,18 @@ class CansMini extends MiniGame {
   /// they pile up there for the rest of the game.
   final _coins = <_Coin>[];
   final _piles = <int, int>{};
+  static const _coinsEach = 22, _pileMost = 32;
+
+  /// The strip where a coin that comes down on [strip] ends up: it rolls
+  /// down the sides of the pile, so that they grow as heaps, not towers.
+  int _settle(int strip, int first, int last) {
+    int tall(int s) => s < first || s > last ? 9999 : _piles[s] ?? 0;
+    for (var at = strip;;) {
+      final next = tall(at - 1) <= tall(at + 1) ? at - 1 : at + 1;
+      if (tall(at) - tall(next) < 3) return at;
+      at = next;
+    }
+  }
   Offset _blastAt = Offset.zero;
   double _wait = .8, _w = 900;
   Offset aim = const Offset(450, 220);
@@ -120,11 +132,58 @@ class CansMini extends MiniGame {
   bool _held = false;
   double _next = 0, _rattle = 0;
 
+  /// What a burst leaves in the air: bullets on their way, empty shells,
+  /// smoke from the muzzle and the marks where they strike.
+  final _fx = math.Random();
+  final _tracers = <({Offset from, Offset to, double t})>[];
+  final _shells = <({Offset at, Offset v, double t})>[];
+  final _smoke = <({Offset at, double t})>[];
+  final _strikes = <({Offset at, double turn, double t})>[];
+  static const _tracerLife = .1, _shellLife = .9, _smokeLife = .6;
+  static const _strikeLife = .22, _barrel = 78.0;
+
+  /// The gun stands on the counter and turns towards the sights.
+  Offset get _mount => Offset(_w / 2, _floor + 12);
+  double get _gunTurn {
+    final d = aim - _mount;
+    return math.atan2(math.min(d.dy, -24), d.dx);
+  }
+
+  Offset get _muzzle => _mount + Offset.fromDirection(_gunTurn, _barrel);
+
+  void _burstFx() {
+    double off(double r) => (_fx.nextDouble() - .5) * 2 * r;
+    final to = aim + Offset(off(9), off(9));
+    _tracers.add((from: _muzzle, to: to, t: clock));
+    _strikes.add((at: to, turn: off(math.pi), t: clock));
+    _smoke.add((at: _muzzle + Offset(off(5), off(5)), t: clock));
+    // Shells jump out to the side away from the shot.
+    final side = aim.dx > _mount.dx ? -1.0 : 1.0;
+    _shells.add((
+      at: _mount + Offset.fromDirection(_gunTurn, 14),
+      v: Offset(side * (130 + off(50)), -270 + off(60)),
+      t: clock
+    ));
+  }
+
   /// Targets that pop up from the counter, as at the fair: each one hit
-  /// adds seconds of slow motion, with more tins falling.
+  /// adds seconds of slow motion, with more tins falling. The nearer the
+  /// middle, the more seconds.
   final pops = <({double x, double at})>[];
-  static const popSeconds = 3.2, slowEach = 4.0, mostSlow = 16.0;
+  static const popSeconds = 3.2, mostSlow = 16.0;
   double slow = 0, _popWait = 5;
+
+  /// The rings of a target from the middle out: how far each reaches, the
+  /// seconds it gives and its points.
+  static const rings = [
+    (r: 11.0, seconds: 8.0, points: 30),
+    (r: 22.0, seconds: 5.0, points: 20),
+    (r: 33.0, seconds: 3.0, points: 15),
+    (r: 44.0, seconds: 1.5, points: 10),
+  ];
+
+  /// The seconds just won, shown for a moment where the target was.
+  final _won = <({Offset at, double seconds, double t})>[];
 
   /// How far up a target is, from 0 to 1.
   double _risen(({double x, double at}) p) {
@@ -133,7 +192,7 @@ class CansMini extends MiniGame {
   }
 
   Offset _popAt(({double x, double at}) p) =>
-      Offset(p.x, _floor - 78 * _risen(p));
+      Offset(p.x, _floor + 48 - 148 * _risen(p));
 
   @override
   void update(double dt) {
@@ -141,13 +200,17 @@ class CansMini extends MiniGame {
     _blast = math.max(0, _blast - dt);
     for (final k in _coins) {
       k.vy += 900 * dt;
-      k.x = (k.x + k.vx * dt).clamp(12.0, _w - 12);
+      // Inside the stall, where the curtains do not hide them.
+      k.x = (k.x + k.vx * dt).clamp(_from - 20, _from + _wide + 20);
       k.y += k.vy * dt;
       final strip = k.x ~/ 18;
       final top = _floor - 3 - (_piles[strip] ?? 0) * 5.0;
       if (k.y >= top) {
         k.landed = true;
-        if ((_piles[strip] ?? 0) < 14) _piles[strip] = (_piles[strip] ?? 0) + 1;
+        final to =
+            _settle(strip, (_from - 20) ~/ 18, (_from + _wide + 20) ~/ 18);
+        final n = _piles[to] ?? 0;
+        if (n < _pileMost) _piles[to] = n + 1;
       }
     }
     _coins.removeWhere((k) => k.landed);
@@ -160,7 +223,7 @@ class CansMini extends MiniGame {
     _popWait -= dt;
     if (_popWait <= 0) {
       _popWait = 6 + rnd.nextDouble() * 5;
-      pops.add((x: _from + 30 + rnd.nextDouble() * (_wide - 60), at: clock));
+      pops.add((x: _from + 46 + rnd.nextDouble() * (_wide - 92), at: clock));
     }
     if (_held && ammo > 0) {
       _next -= dt;
@@ -168,6 +231,7 @@ class CansMini extends MiniGame {
         _next = .09;
         ammo--;
         _rattle = .12;
+        _burstFx();
         _fire(aim, burst: true);
       }
     }
@@ -208,6 +272,11 @@ class CansMini extends MiniGame {
         t.x > _w + 80 ||
         (!t.hit && t.y > _floor));
     _sparks.removeWhere((p) => clock - p.t > .35);
+    _won.removeWhere((x) => clock - x.t > 1.2);
+    _tracers.removeWhere((x) => clock - x.t > _tracerLife);
+    _shells.removeWhere((x) => clock - x.t > _shellLife);
+    _smoke.removeWhere((x) => clock - x.t > _smokeLife);
+    _strikes.removeWhere((x) => clock - x.t > _strikeLife);
   }
 
   @override
@@ -235,8 +304,10 @@ class CansMini extends MiniGame {
   /// A shot at [at]. One of a [burst] of the machine gun does not break
   /// the streak when it misses.
   void _fire(Offset at, {bool burst = false}) {
-    _bang = .22;
-    _bangAt = at;
+    if (!burst) {
+      _bang = .22;
+      _bangAt = at;
+    }
     // The nearest one under the sights.
     Tin? best;
     var near = reach;
@@ -250,12 +321,15 @@ class CansMini extends MiniGame {
     // A target standing up comes first: slow motion, and the more of
     // them, the longer it lasts.
     for (final p in pops) {
-      if (_risen(p) > .6 && (_popAt(p) - at).distance < 30) {
+      final off = (_popAt(p) - at).distance;
+      if (_risen(p) > .6 && off <= rings.last.r) {
+        final ring = rings.firstWhere((x) => off <= x.r);
         pops.remove(p);
-        slow = math.min(mostSlow, slow + slowEach);
-        add(15);
-        for (var i = 0; i < 8; i++) {
-          final a = i * math.pi / 4;
+        slow = math.min(mostSlow, slow + ring.seconds);
+        _won.add((at: _popAt(p), seconds: ring.seconds, t: clock));
+        add(ring.points);
+        for (var i = 0; i < 12; i++) {
+          final a = i * math.pi / 6;
           _sparks.add((
             at: _popAt(p),
             v: Offset(math.cos(a), math.sin(a)) * 220,
@@ -313,9 +387,9 @@ class CansMini extends MiniGame {
     }
     if (best.kind == 1) {
       // A golden one is full of coins: out they come.
-      for (var i = 0; i < 7; i++) {
-        _coins.add(_Coin(best.x, best.y, (rnd.nextDouble() - .5) * 260,
-            -120 - rnd.nextDouble() * 220));
+      for (var i = 0; i < _coinsEach; i++) {
+        _coins.add(_Coin(best.x, best.y, (rnd.nextDouble() - .5) * 340,
+            -100 - rnd.nextDouble() * 330));
       }
     }
     shot++;
@@ -335,6 +409,111 @@ class CansMini extends MiniGame {
     c.drawRect(const Rect.fromLTWH(-12, 5, 9, 16), dark);
     c.drawRect(const Rect.fromLTWH(2, 5, 8, 20), _p(const Color(0xFFE9B949)));
     c.restore();
+  }
+
+  /// The machine gun at work: the gun on its stand, kicking back with each
+  /// bullet, the flash at its muzzle, the bullets, and what they strike.
+  void _burst(Canvas c) {
+    // 1 just after a bullet, 0 when it is still.
+    final kick = (_rattle / .12).clamp(0.0, 1.0);
+    for (final x in _strikes) {
+      final f = ((clock - x.t) / _strikeLife).clamp(0.0, 1.0);
+      final a = (255 * (1 - f)).round();
+      c.drawCircle(x.at, 8 + f * 18,
+          _p(const Color(0xFFF3E6CC).withAlpha((a * .45).round())));
+      for (var i = 0; i < 5; i++) {
+        final d = Offset.fromDirection(x.turn + i * math.pi * .4);
+        c.drawLine(x.at + d * (6 + f * 20), x.at + d * (14 + f * 30),
+            _s(const Color(0xFFFFC23A).withAlpha(a), 3));
+      }
+      c.drawCircle(x.at, 7 * (1 - f), _p(const Color(0xFFFFFBE6)));
+    }
+    for (final x in _tracers) {
+      // A streak that runs from the muzzle to where it strikes.
+      final f = ((clock - x.t) / _tracerLife).clamp(0.0, 1.0);
+      final head = Offset.lerp(x.from, x.to, math.min(1, f * 1.3 + .25))!;
+      final tail = Offset.lerp(x.from, x.to, math.max(0, f * 1.3 - .3))!;
+      c.drawLine(tail, head, _s(const Color(0x66FF9A2E), 11));
+      c.drawLine(tail, head, _s(const Color(0xFFFFD35A), 5));
+      c.drawLine(tail, head, _s(const Color(0xFFFFFBE6), 2));
+    }
+    for (final x in _smoke) {
+      final f = ((clock - x.t) / _smokeLife).clamp(0.0, 1.0);
+      c.drawCircle(x.at + Offset(math.sin(x.t * 40) * 10 * f, -46 * f),
+          5 + 13 * f, _p(Colors.white.withAlpha((100 * (1 - f)).round())));
+    }
+    if (ammo > 0 || _rattle > 0) {
+      final dark = _p(const Color(0xFF23262B)), grey = _p(const Color(0xFF4A5058));
+      // The stand, and the gun turned towards the sights.
+      final m = _mount;
+      for (final d in const [-1.0, 1.0]) {
+        c.drawLine(m, m + Offset(d * 26, 40), _s(const Color(0xFF23262B), 7));
+      }
+      c.save();
+      c.translate(m.dx, m.dy);
+      c.rotate(_gunTurn);
+      // Upright whichever side it looks at.
+      if (aim.dx < m.dx) c.scale(1, -1);
+      c.translate(-7 * kick, 0);
+      c.drawRect(const Rect.fromLTWH(-6, 6, 20, 20), _p(const Color(0xFF55723F)));
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              const Rect.fromLTWH(-34, -10, 62, 20), const Radius.circular(5)),
+          dark);
+      c.drawRect(const Rect.fromLTWH(-26, -6, 40, 4), grey);
+      c.drawRect(const Rect.fromLTWH(28, -6, 38, 12), grey);
+      for (var x = 32.0; x < 64; x += 8) {
+        c.drawRect(Rect.fromLTWH(x, -6, 3, 12), dark);
+      }
+      c.drawRect(const Rect.fromLTWH(66, -4, 12, 8), dark);
+      c.drawCircle(Offset.zero, 6, _p(const Color(0xFFE9B949)));
+      if (kick > .35) {
+        // The flash, another shape for every bullet.
+        final big = kick * (ammo.isEven ? 1.0 : .78);
+        c.translate(_barrel, 0);
+        c.drawCircle(
+            Offset.zero,
+            52 * big,
+            Paint()
+              ..shader = const RadialGradient(
+                      colors: [Color(0xAAFFC23A), Color(0x00FFC23A)])
+                  .createShader(
+                      Rect.fromCircle(center: Offset.zero, radius: 52 * big)));
+        for (final (col, k) in const [
+          (Color(0xFFFF8F2E), 1.0),
+          (Color(0xFFFFE27A), .68),
+          (Color(0xFFFFFBE6), .36),
+        ]) {
+          final flame = Path()..moveTo(0, -6 * k);
+          final spikes = [(-.9, 20.0), (-.4, 32.0), (0.0, 50.0), (.4, 30.0), (.9, 22.0)];
+          for (final (i, (turn, far)) in spikes.indexed) {
+            final tip = Offset.fromDirection(
+                turn, far * k * big * ((i + ammo) % 2 == 0 ? 1.1 : .85));
+            final dip = Offset.fromDirection(turn + .22, 13 * k * big);
+            flame
+              ..lineTo(tip.dx, tip.dy)
+              ..lineTo(dip.dx, dip.dy);
+          }
+          c.drawPath(
+              flame
+                ..lineTo(0, 6 * k)
+                ..close(),
+              _p(col));
+        }
+      }
+      c.restore();
+    }
+    for (final x in _shells) {
+      final t = clock - x.t;
+      final at = x.at + x.v * t + Offset(0, 450 * t * t);
+      c.save();
+      c.translate(at.dx, at.dy);
+      c.rotate(t * 17 + x.t * 9);
+      const shell = Rect.fromLTWH(-6, -2.5, 12, 5);
+      c.drawRect(shell, _p(const Color(0xFFE9B949)));
+      c.drawRect(shell, _s(const Color(0xFF8A5A1C), 1));
+      c.restore();
+    }
   }
 
   void _tin(Canvas c, Tin t) {
@@ -448,16 +627,16 @@ class CansMini extends MiniGame {
     // The targets of the fair, up on their sticks.
     for (final p in pops) {
       final at = _popAt(p);
-      c.drawLine(Offset(p.x, _floor), at, _s(const Color(0xFF7A5230), 6));
-      for (final (r, col) in const [
-        (26.0, Color(0xFFFFFFFF)),
-        (19.0, Color(0xFFD12F2F)),
-        (12.0, Color(0xFFFFFFFF)),
-        (5.5, Color(0xFFD12F2F)),
-      ]) {
-        c.drawCircle(at, r, _p(col));
+      c.save();
+      // It comes up from behind the counter.
+      c.clipRect(Rect.fromLTWH(0, 0, w, _floor));
+      c.drawLine(Offset(p.x, _floor), at, _s(const Color(0xFF7A5230), 9));
+      for (var i = rings.length - 1; i >= 0; i--) {
+        c.drawCircle(at, rings[i].r,
+            _p(i.isEven ? const Color(0xFFD12F2F) : const Color(0xFFFFFFFF)));
       }
-      c.drawCircle(at, 26, _s(Vint.ink, 2.5));
+      c.drawCircle(at, rings.last.r, _s(Vint.ink, 3));
+      c.restore();
     }
     for (final t in tins) {
       _tin(c, t);
@@ -477,11 +656,7 @@ class CansMini extends MiniGame {
             side == 0 ? r.bottomRight : r.bottomLeft, _s(Vint.ink, 3));
       }
     }
-    if (_rattle > 0) {
-      // The burst: a line of fire from the counter to the sights.
-      c.drawLine(Offset(w / 2, _floor), aim,
-          _s(const Color(0xAAFFE08A), 3));
-    }
+    _burst(c);
     for (final p in _sparks) {
       final f = (clock - p.t) / .35;
       final at = p.at + p.v * (clock - p.t);
@@ -515,8 +690,10 @@ class CansMini extends MiniGame {
           _p(const Color(0xFFE0483A).withAlpha((255 * (1 - f)).round())));
     }
     // The sights.
-    c.drawCircle(aim, 22, _s(Vint.ink, 3));
-    c.drawCircle(aim, 22, _s(Vint.red, 1.5));
+    // They open a little with each bullet of a burst.
+    final open = 22 + 50 * _rattle;
+    c.drawCircle(aim, open, _s(Vint.ink, 3));
+    c.drawCircle(aim, open, _s(Vint.red, 1.5));
     for (var i = 0; i < 4; i++) {
       final d = Offset(math.cos(i * math.pi / 2), math.sin(i * math.pi / 2));
       c.drawLine(aim + d * 12, aim + d * 32, _s(Vint.ink, 3));
@@ -553,6 +730,14 @@ class CansMini extends MiniGame {
           _p(const Color(0xFFE9B949)));
       c.drawRect(full, _s(Vint.ink, 2));
       label(c, '$ammo', Offset(box.right - 22, box.center.dy), 20, Vint.ink);
+    }
+    for (final x in _won) {
+      final f = (clock - x.t) / 1.2;
+      final top = x.seconds == rings.first.seconds;
+      final secs = x.seconds.toStringAsFixed(x.seconds % 1 == 0 ? 0 : 1);
+      label(c, '+$secs s', x.at - Offset(0, 20 + 46 * f), top ? 40 : 28,
+          (top ? Vint.red : Vint.ink)
+              .withAlpha((255 * math.min(1.0, (1 - f) * 2)).round()));
     }
     if (slow > 0) {
       // Slow motion: a clock that empties.
