@@ -215,7 +215,7 @@ class WaterMini extends MiniGame {
             Bar(on(.5, 240), 50, back, slide: const Offset(55, 0), pace: 1.1));
       case 6: // a seesaw
         bars.add(Bar(on(.45, 225), 58, 0, rock: .45, pace: 1.3));
-        rock(.8, 290);
+        rock(.6, 285);
       case 7: // two steps, both the wrong way
         bars.add(Bar(on(.33, 190), 45, back));
         bars.add(Bar(on(.72, 285), 45, back));
@@ -224,7 +224,7 @@ class WaterMini extends MiniGame {
         bars.add(Bar(Offset(tx, 296), 56, dir * .22, ride: true));
     }
     // The second time round, a rock more.
-    if (stage > 8) rock(.25, 160);
+    if (stage > 8) rock(.6, 160);
   }
 
   void _finish(bool ok) {
