@@ -43,7 +43,7 @@ const Map<String, Map<String, String>> extraStrings = {
         'Prem espai quan el pis estigui just a sobre de la torre. No té sostre: puja tant com aguanti!',
     'm_ttower': 'La pagoda per equips',
     'h_ttower':
-        "Prem espai quan el pis estigui just a sobre de la torre. Cada pis que poses puja també a la gran pagoda del teu equip: guanya l'equip que la fa més alta!",
+        "Tot l'equip construeix la mateixa pagoda: prem espai quan el teu pis estigui just a sobre. Qui arriba primer, posa primer; si falles, cau el teu pis i el de sota. Guanya l'equip que la fa més alta!",
     'm_pairs': 'Parelles',
     'h_pairs':
         'Mou-te amb les fletxes i gira les cartes amb espai. Troba les parelles!',
@@ -78,7 +78,7 @@ const Map<String, Map<String, String>> extraStrings = {
         'Pulsa espacio cuando el piso esté justo encima de la torre. No tiene techo: ¡sube mientras aguante!',
     'm_ttower': 'La pagoda por equipos',
     'h_ttower':
-        'Pulsa espacio cuando el piso esté justo encima de la torre. Cada piso que pones sube también a la gran pagoda de tu equipo: ¡gana el equipo que la hace más alta!',
+        'Todo el equipo construye la misma pagoda: pulsa espacio cuando tu piso esté justo encima. Quien llega primero, pone primero; si fallas, cae tu piso y el de debajo. ¡Gana el equipo que la hace más alta!',
     'm_pairs': 'Parejas',
     'h_pairs':
         'Muévete con las flechas y gira las cartas con espacio. ¡Encuentra las parejas!',
@@ -113,7 +113,7 @@ const Map<String, Map<String, String>> extraStrings = {
         'Press space when the floor is right above the tower. It has no roof: climb for as long as it holds!',
     'm_ttower': 'The team pagoda',
     'h_ttower':
-        "Press space when the floor is right above the tower. Every floor you place also goes on your team's big pagoda: the team that builds it highest wins!",
+        "The whole team builds the same pagoda: press space when your floor is right above it. First to get there goes first; miss, and your floor falls with the one under it. The team that builds it highest wins!",
     'm_pairs': 'Pairs',
     'h_pairs':
         'Move with the arrows and turn the cards with space. Find the pairs!',
@@ -1420,6 +1420,13 @@ class TowerMini extends StyledMini {
     _t = 0;
     _side = rnd.nextBool() ? 1 : -1;
   }
+
+  /// The next floor comes in from one side: for the game played in teams.
+  void again() => _again();
+
+  /// Where the tower stands and how tall a floor is, for whoever paints
+  /// around it.
+  static const baseY = _base, floorH = _floor;
 
   double _top(int i) => _base - (i + 1) * _floor;
 

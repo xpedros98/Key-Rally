@@ -33,54 +33,197 @@ final Map<String, GroupRules Function(int seed, PartyState party)> liveRules = {
   'ttower': TowerRules.new,
 };
 
-/// The team pagoda: floors placed.
-class TowerRules extends ProgressRules {
-  TowerRules(int seed, PartyState party)
-      : super(seed, party, most: 3, worth: 25);
+/// The team pagoda: one tower for each team, and everyone in the team
+/// drops floors on it. Who goes first when two drop at once:
+///
+///  1. Floors are taken in the order they reach the teacher's page.
+///  2. Each lands on the top as it is at that moment, as wide as that top,
+///     even if its player was aiming at a floor that has since been
+///     covered by a teammate's.
+///  3. One that lands badly falls off, and the floor under it crumbles
+///     with it; so the tower gets wider again.
+///  4. Unless a teammate got in first and moved the top: then the one who
+///     came second loses the floor, but nothing crumbles and no points go.
+class TowerRules extends GroupRules {
+  TowerRules(super.seed, super.party) {
+    for (var t = 0; t < 2; t++) {
+      floors.add([(x: 0.0, w: first)]);
+      by.add(['']);
+    }
+  }
+
+  /// How wide the tower starts, and how many floors a view carries.
+  double get first => older ? 150 : 200;
+  static const shown = 10;
+
+  final floors = <List<({double x, double w})>>[];
+  final by = <List<String>>[]; // who put each floor there
+  final _done = <String, int>{};
+
+  /// Where a floor dropped at [x] ends up on [top]: itself, cut to what
+  /// rests on it, or nothing if too little does.
+  static ({double x, double w, bool exact})? land(
+      ({double x, double w}) top, double x, double first, bool big) {
+    final off = x - top.x;
+    if (off.abs() <= (big ? 6 : 10)) {
+      return (x: top.x, w: math.min(first, top.w + 8), exact: true);
+    }
+    final keep = top.w - off.abs();
+    if (keep < 14) return null;
+    return (x: top.x + off / 2, w: keep, exact: false);
+  }
+
+  @override
+  void tick(double dt) {}
+
+  @override
+  void move(Member who, Map<String, dynamic> m) {
+    final k = intOf(m['k']), x = m['d'], aimed = intOf(m['h']);
+    if (k == null || x is! num || !x.isFinite) return;
+    if (k <= (_done[who.id] ?? 0)) return;
+    // Nobody drops floors faster than they come.
+    if (allow(who, 2, 5) == 0) return;
+    _done[who.id] = k;
+    dirty = true;
+    final t = who.team.clamp(0, 1);
+    final tower = floors[t];
+    final got =
+        land(tower.last, x.toDouble().clamp(-400.0, 400.0), first, older);
+    if (got == null) {
+      final beaten = aimed != null && aimed < tower.length - 1;
+      if (beaten) return;
+      add(who, -10);
+      if (tower.length > 1) {
+        tower.removeLast();
+        by[t].removeLast();
+      }
+      return;
+    }
+    tower.add((x: got.x, w: got.w));
+    by[t].add(who.id);
+    add(who, got.exact ? 30 : 18);
+    // Every ten floors, a prize for the whole team.
+    if ((tower.length - 1) % 10 == 0) {
+      for (final mate in team(t)) {
+        add(mate, 25);
+      }
+    }
+  }
+
+  @override
+  Map<String, dynamic> view() => {
+        // The top of each tower: where the part sent begins, then x and
+        // width of each floor.
+        't': [
+          for (final tower in floors)
+            [
+              math.max(0, tower.length - shown),
+              for (final f in tower.skip(math.max(0, tower.length - shown)))
+                ...[(f.x * 10).round() / 10, (f.w * 10).round() / 10],
+            ]
+        ],
+        'by': [
+          for (final ids in by) ids.skip(math.max(0, ids.length - 3)).toList()
+        ],
+        'k': _done,
+      };
 }
 
-/// The team pagoda: everyone builds a pagoda of their own, as in the one
-/// played alone, and every floor placed also goes on the big pagoda of
-/// their team, one each side of the screen.
+/// The team pagoda: the whole team drops its floors on the same tower.
+/// Each player has a floor of their own sliding by; whichever comes down
+/// first is the next floor, and the others land on top of that.
 class TeamTowerMini extends GroupMini {
   TeamTowerMini(int seed, MiniCtx ctx) : super(seed, ctx) {
     inner = _TeamTower(seed, ctx, this);
   }
 
   late final _TeamTower inner;
-  int _told = 0;
-  double _since = 0;
+  int _k = 0;
 
-  /// Floors each team has put on its big pagoda, this player's own count
-  /// the freshest.
-  int teamFloors(int t) {
-    final p = v['p'];
-    var n = 0;
-    for (final m in mates(t)) {
-      n += m.id == me
-          ? inner.built
-          : p is Map
-              ? ((p[m.id] as num?) ?? 0).round()
-              : 0;
+  /// Floors dropped here that the teacher's page has not counted yet:
+  /// shown at once, as if they had landed.
+  final _waiting = <({int k, double x})>[];
+
+  double get _first => inner.big ? 150 : 200;
+
+  /// The tower of team [t] as the teacher's page has it: floor 0 is the
+  /// base. Those too far down to be sent are filled in as plain ones.
+  List<({double x, double w})> tower(int t) {
+    final all = v['t'];
+    final list = all is List && t < all.length ? all[t] : null;
+    if (list is! List || list.isEmpty) return [(x: 0, w: _first)];
+    final start = intOf(list[0]) ?? 0;
+    return [
+      for (var i = 0; i < start; i++) (x: 0, w: _first),
+      for (var i = 1; i + 1 < list.length; i += 2)
+        (
+          x: (list[i] as num?)?.toDouble() ?? 0,
+          w: (list[i + 1] as num?)?.toDouble() ?? _first
+        ),
+    ];
+  }
+
+  /// Who put the last floors of this team's tower, the newest last.
+  List<String> get lastHands {
+    final all = v['by'];
+    final list = all is List && team < all.length ? all[team] : null;
+    return list is List ? [for (final id in list) '$id'] : const [];
+  }
+
+  /// This team's tower with the floors still on their way on top.
+  void _show() {
+    final done = v['k'];
+    final seen = done is Map ? intOf(done[me]) ?? 0 : 0;
+    _waiting.removeWhere((p) => p.k <= seen);
+    final now = tower(team);
+    for (final p in _waiting) {
+      final got = TowerRules.land(now.last, p.x, _first, inner.big);
+      if (got != null) now.add((x: got.x, w: got.w));
     }
-    return n;
+    final was = inner.floors.length;
+    inner.floors
+      ..clear()
+      ..addAll(now);
+    inner.width = now.last.w;
+    if (now.length < was && inner.fallen <= 0) {
+      // It crumbled, by this hand or another: a floor comes down.
+      inner.chips.add((
+        x: now.last.x + 30,
+        w: now.last.w,
+        y: TowerMini.baseY - (now.length + 1) * TowerMini.floorH,
+        at: inner.clock
+      ));
+    }
+  }
+
+  /// This player's floor comes down at [x].
+  void drop(double x) {
+    final top = inner.floors.last;
+    final got = TowerRules.land(top, x, _first, inner.big);
+    _k++;
+    send({
+      'k': _k,
+      'd': (x * 10).round() / 10,
+      'h': inner.floors.length - 1,
+    }, now: true);
+    if (got == null) {
+      inner.chips.add((
+        x: x,
+        w: inner.width,
+        y: TowerMini.baseY - (inner.floors.length + 1) * TowerMini.floorH,
+        at: inner.clock
+      ));
+      inner.fallen = .6;
+    }
+    _waiting.add((k: _k, x: x));
+    _show();
   }
 
   @override
-  void step(double dt) {
-    inner.tick(dt);
-    _since += dt;
-    if (_since >= .4 && inner.built > _told) {
-      _since = 0;
-      _told = inner.built;
-      send({'x': inner.built});
-    }
-  }
+  void heard() => _show();
 
   @override
-  void finish() {
-    if (inner.built > _told) send({'x': inner.built});
-  }
+  void step(double dt) => inner.tick(dt);
 
   @override
   void key(String k) => inner.key(k);
@@ -96,35 +239,64 @@ class _TeamTower extends TowerMini {
   _TeamTower(super.seed, super.ctx, this.game);
   final TeamTowerMini game;
 
+  // Many hands make it grow fast: it speeds up more gently than alone.
+  @override
+  double get speed => math.min(big ? 520.0 : 380.0,
+      (big ? 300.0 : 200.0) + (floors.length - 1) * (big ? 9 : 6));
+
+  @override
+  int? get show => null;
+
+  @override
+  void key(String k) {
+    if (k != ' ' || fallen > 0) return;
+    game.drop(x);
+    again();
+  }
+
   @override
   void behind(Canvas c, double w) {
-    // The two big pagodas, in the teams' colours, and how many floors.
-    final a = game.teamFloors(0), b = game.teamFloors(1);
-    // Who is ahead goes by floors a player, as the round does: teams may
-    // not be the same size.
-    double each(int t, int n) => n / math.max(1, game.mates(t).length);
-    for (var t = 0; t < 2; t++) {
-      final n = t == 0 ? a : b;
-      final gx = t == 0 ? math.max(70.0, w * .12) : math.min(w - 70, w * .88);
-      final lead = each(t, n) > each(1 - t, t == 0 ? b : a);
-      ghostPagoda(c, gx, n, null, Vint.teams[t],
-          scale: .55, alpha: t == game.team ? 235 : 170, count: true);
-      if (lead) {
-        // The one ahead wears a little crown above its number.
-        final top = Offset(gx, 150);
-        c.drawPath(
-            Path()
-              ..moveTo(top.dx - 16, top.dy)
-              ..lineTo(top.dx - 16, top.dy - 14)
-              ..lineTo(top.dx - 8, top.dy - 6)
-              ..lineTo(top.dx, top.dy - 18)
-              ..lineTo(top.dx + 8, top.dy - 6)
-              ..lineTo(top.dx + 16, top.dy - 14)
-              ..lineTo(top.dx + 16, top.dy)
-              ..close(),
-            Paint()..color = const Color(0xFFF2B632));
-      }
+    // The other team's pagoda, small and to one side, and how tall it is.
+    final other = 1 - game.team;
+    final theirs = game.tower(other).length - 1, ours = floors.length - 1;
+    final gx = math.min(w - 70, w * .88);
+    ghostPagoda(c, gx, theirs, null, Vint.teams[other],
+        scale: .5, alpha: 190, count: true);
+    if (theirs > ours) _crown(c, Offset(gx, 150));
+    if (ours > theirs) _crown(c, Offset(w / 2, 26));
+    // Whose hands put the last floors: their faces beside them.
+    final hands = game.lastHands;
+    final climb = math.max(0, floors.length - 9) * TowerMini.floorH;
+    final k = math.min(1.0, w / TowerMini.field);
+    for (var i = 0; i < hands.length; i++) {
+      final at = floors.length - hands.length + i;
+      if (at < 1 || at >= floors.length) continue;
+      final m = game.party?.members[hands[i]];
+      if (m == null) continue;
+      final f = floors[at];
+      final spot = Offset(w / 2 + (f.x + f.w / 2) * k + 34,
+          TowerMini.baseY - (at + 1) * TowerMini.floorH + climb + 14);
+      c.drawCircle(spot, 13, Paint()..color = Vint.teams[m.team.clamp(0, 1)]);
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: spot, radius: 11)));
+      c.translate(spot.dx - 13, spot.dy - 11);
+      FaceIcon(lookOf(m.look, m.color, m.ride)).paint(c, const Size(26, 22));
+      c.restore();
     }
+  }
+
+  void _crown(Canvas c, Offset top) {
+    c.drawPath(
+        Path()
+          ..moveTo(top.dx - 16, top.dy)
+          ..lineTo(top.dx - 16, top.dy - 14)
+          ..lineTo(top.dx - 8, top.dy - 6)
+          ..lineTo(top.dx, top.dy - 18)
+          ..lineTo(top.dx + 8, top.dy - 6)
+          ..lineTo(top.dx + 16, top.dy - 14)
+          ..lineTo(top.dx + 16, top.dy)
+          ..close(),
+        Paint()..color = const Color(0xFFF2B632));
   }
 }
 

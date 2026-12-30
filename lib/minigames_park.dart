@@ -10,8 +10,10 @@ const parkStrings = <String, Map<String, String>>{
   'ca': {
     'm_park': 'Aparca el cotxe',
     'h_park':
-        "Porta el cotxe fins a la plaça verda i atura'l ben recte. ↑ accelera, ↓ frena i fa marxa enrere, ← → gira, ESPAI frena del tot.",
-    'parkkeys': '↑ accelera · ↓ frena / enrere · ← → gira · ESPAI frena',
+        "Porta el cotxe fins a la plaça verda i atura'l ben recte. Els petits: el cotxe va cap on apunta la fletxa, i la mateixa fletxa un altre cop el fa córrer. Els grans: ↑ puja de marxa, ↓ baixa i fa marxa enrere, ← → gira. ESPAI frena.",
+    'parkkeys': '↑ més marxa · ↓ menys / enrere · ← → gira · ESPAI frena',
+    'parkeasy':
+        'El cotxe va cap on apunta la fletxa · la mateixa fletxa un altre cop: més de pressa · ESPAI frena',
     'parked': 'Aparcat!',
     'straighten': 'Posa-el recte!',
     'crash': 'Compte!',
@@ -19,8 +21,10 @@ const parkStrings = <String, Map<String, String>>{
   'es': {
     'm_park': 'Aparca el coche',
     'h_park':
-        'Lleva el coche hasta la plaza verde y páralo bien recto. ↑ acelera, ↓ frena y da marcha atrás, ← → gira, ESPACIO frena del todo.',
-    'parkkeys': '↑ acelera · ↓ frena / atrás · ← → gira · ESPACIO frena',
+        'Lleva el coche hasta la plaza verde y páralo bien recto. Los pequeños: el coche va hacia donde apunta la flecha, y la misma flecha otra vez lo hace correr. Los mayores: ↑ sube de marcha, ↓ baja y da marcha atrás, ← → gira. ESPACIO frena.',
+    'parkkeys': '↑ más marcha · ↓ menos / atrás · ← → gira · ESPACIO frena',
+    'parkeasy':
+        'El coche va hacia donde apunta la flecha · la misma flecha otra vez: más deprisa · ESPACIO frena',
     'parked': '¡Aparcado!',
     'straighten': '¡Ponlo recto!',
     'crash': '¡Cuidado!',
@@ -28,8 +32,10 @@ const parkStrings = <String, Map<String, String>>{
   'en': {
     'm_park': 'Park the car',
     'h_park':
-        'Drive the car to the green bay and stop it nice and straight. ↑ speeds up, ↓ brakes and reverses, ← → turn, SPACE stops dead.',
-    'parkkeys': '↑ faster · ↓ brake / reverse · ← → turn · SPACE stops',
+        'Drive the car to the green bay and stop it nice and straight. The younger ones: the car goes where the arrow points, and the same arrow again makes it run. The older ones: ↑ gear up, ↓ down and reverse, ← → turn. SPACE stops.',
+    'parkkeys': '↑ gear up · ↓ down / reverse · ← → turn · SPACE stops',
+    'parkeasy':
+        'The car goes where the arrow points · the same arrow again: faster · SPACE stops',
     'parked': 'Parked!',
     'straighten': 'Straighten it!',
     'crash': 'Careful!',
@@ -85,8 +91,13 @@ class ParkMini extends MiniGame {
 
   /// The speeds of the gearbox, from reverse to the fastest.
   List<double> get _gears =>
-      // Gentle: one easy pace forward, and a second one at 13.
-      ctx.older ? const [-55, 0, 60, 100] : const [-45, 0, 55];
+      // At 13 a gearbox with three paces forward. The younger ones have
+      // two: an easy one, and a quick one for crossing the car park.
+      ctx.older ? const [-70, 0, 70, 140, 220] : const [-45, 0, 110, 210];
+
+  /// For the younger ones the car simply goes where the arrow points:
+  /// this is the way it has been told to face.
+  double _aim = 0;
 
   double x = 0, y = 0, heading = 0; // 0 is nose up; it turns clockwise
   int gear = 1;
@@ -153,6 +164,7 @@ class ParkMini extends MiniGame {
     y = MiniGame.high / 2;
     heading = rnd.nextBool() ? math.pi / 2 : -math.pi / 2;
     gear = 1;
+    _aim = heading;
     _shown = 0;
     _since = 0;
   }
@@ -226,6 +238,15 @@ class ParkMini extends MiniGame {
       return;
     }
     _since += dt;
+    if (!ctx.older) {
+      // It swings round to where the arrow points, the short way.
+      var d = (_aim - heading) % (2 * math.pi);
+      if (d > math.pi) d -= 2 * math.pi;
+      if (d.abs() > .001) {
+        final by = d.abs() < dt * 7 ? d : d.sign * dt * 7;
+        if (!_hits(x, y, heading + by) || _hits(x, y)) heading += by;
+      }
+    }
     // Quick on the pedal: the car is at its gear's speed almost at once.
     _shown += (_gears[gear] - _shown) * math.min(1.0, dt * 16);
     final nx = x + math.sin(heading) * _shown * dt;
@@ -263,7 +284,12 @@ class ParkMini extends MiniGame {
     // A helping hand once the car is inside the green bay: it drifts to the
     // middle and straightens itself as it goes slowly.
     final b = bay(target);
-    if (b.contains(Offset(x, y)) && _shown.abs() < 80) {
+    if (!ctx.older && b.contains(Offset(x, y))) {
+      // In the bay it stands the bay's way and stops by itself.
+      _aim = (heading / math.pi).roundToDouble() * math.pi;
+      if ((b.center.dy - y).abs() < 16) gear = 1;
+    }
+    if (b.contains(Offset(x, y)) && (_shown.abs() < 80 || !ctx.older)) {
       final pull = math.min(1.0, dt * 2.5);
       final nx2 = x + (b.center.dx - x) * pull;
       if (!_hits(nx2, y)) x = nx2;
@@ -301,6 +327,24 @@ class ParkMini extends MiniGame {
       }
     }
 
+    if (!ctx.older) {
+      final to = switch (k) {
+        'up' => 0.0,
+        'right' => math.pi / 2,
+        'down' => math.pi,
+        'left' => -math.pi / 2,
+        _ => null,
+      };
+      if (to != null) {
+        // The same arrow again while it is going: faster.
+        final same = math.cos(to - _aim) > .99;
+        gear = same && gear >= 2 ? 3 : 2;
+        _aim = to;
+      } else if (k == ' ') {
+        gear = 1;
+      }
+      return;
+    }
     switch (k) {
       case 'left':
         steer(-turn);
@@ -384,7 +428,7 @@ class ParkMini extends MiniGame {
             : inBay && !straight
                 ? 'straighten'
                 : clock < 9
-                    ? 'parkkeys'
+                    ? (ctx.older ? 'parkkeys' : 'parkeasy')
                     : '';
     if (say.isNotEmpty) {
       final text = (parkStrings[ctx.lang] ?? parkStrings['ca']!)[say] ?? say;
@@ -395,9 +439,9 @@ class ParkMini extends MiniGame {
       card(
           c, tag, _done > 0 ? const Color(0xFF3FAE5A) : const Color(0xE6FBF1DA),
           radius: 17, edge: 2, drop: 3);
-      label(c, text, tag.center, say == 'parkkeys' ? 16 : 22,
+      label(c, text, tag.center, say.startsWith('park') && say != 'parked' ? 16 : 22,
           _done > 0 ? Colors.white : (_bump > 0 ? Vint.red : Vint.ink),
-          font: say == 'parkkeys' ? 'Rubik' : 'Lilita',
+          font: say.startsWith('park') && say != 'parked' ? 'Rubik' : 'Lilita',
           weight: FontWeight.w800,
           maxWidth: tag.width - 16);
     }
