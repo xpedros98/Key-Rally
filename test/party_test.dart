@@ -63,9 +63,10 @@ void main() {
     final s = pupils.last.state!;
     expect((s.team(0).length - s.team(1).length).abs(), 1);
     expect(s.team(0).length + s.team(1).length, 7);
-    // A minigame on every square, all of them somewhere on the board.
+    // A minigame on every square, all of them somewhere on the board,
+    // but for the one kept for the end.
     expect(s.picked.length, boardSquares);
-    expect(s.picked.toSet(), minis.keys.toSet());
+    expect(s.picked.toSet(), minis.keys.toSet()..remove(finaleGame));
   });
 
   test('a whole game: the opening, rounds on the board, a winner', () async {
