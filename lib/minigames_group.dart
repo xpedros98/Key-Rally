@@ -99,6 +99,14 @@ class FriendMini extends MiniGame {
 
   Look get look => crowd[wanted].look;
 
+  /// Every other time there is no name and no picture: only what to look
+  /// for, in words. The animal, what it rides and the colour of it.
+  bool get clue => found.isOdd;
+
+  /// Things to walk behind, and be lost from sight for a moment: where
+  /// each stands, x from 0 to 1.
+  final hides = <({double x, double y})>[];
+
   /// Where they all are this time, and what they are up to there: the
   /// park, the beach, the snow or the fair at night. It changes with every
   /// friend found.
@@ -121,7 +129,17 @@ class FriendMini extends MiniGame {
       name = f.name;
     }
     crowd.clear();
-    final n = math.min(22, (ctx.older ? 11 : 7) + found);
+    // Few to begin with, and two more for every friend found.
+    final n = math.min(24, (ctx.older ? 9 : 6) + found * 2);
+    hides
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < 3; i++)
+          (
+            x: .2 + i * .3 + (rnd.nextDouble() - .5) * .12,
+            y: _top + 40 + rnd.nextDouble() * (_floor - _top - 40)
+          )
+      ]);
     while (crowd.length < n) {
       final o = crowd.isEmpty ? who : any();
       // Nobody else may pass for the one wanted. For the older ones, the
@@ -131,7 +149,7 @@ class FriendMini extends MiniGame {
           (!ctx.older || o.scooter == who.scooter)) {
         continue;
       }
-      final speed = (.03 + rnd.nextDouble() * .05) *
+      final speed = (.04 + rnd.nextDouble() * .06) *
           (1 + math.min(found, 15) * .06) *
           (rnd.nextBool() ? 1 : -1);
       crowd.add((
@@ -139,7 +157,7 @@ class FriendMini extends MiniGame {
         x: .06 + rnd.nextDouble() * .88,
         y: _top + rnd.nextDouble() * (_floor - _top),
         vx: speed,
-        vy: (rnd.nextDouble() - .5) * 26,
+        vy: (rnd.nextDouble() - .5) * 44,
       ));
     }
     crowd.sort((a, b) => a.y.compareTo(b.y));
@@ -287,8 +305,15 @@ class FriendMini extends MiniGame {
     _place(c, w);
     final order = List.generate(crowd.length, (i) => i)
       ..sort((a, b) => crowd[a].y.compareTo(crowd[b].y));
+    final cover = [...hides]..sort((a, b) => a.y.compareTo(b.y));
+    var next = 0;
     for (final i in order) {
       final o = crowd[i];
+      // Whatever stands nearer than this one goes on top of those before.
+      while (next < cover.length && cover[next].y + 6 < o.y) {
+        _hide(c, Offset(cover[next].x * w, cover[next].y));
+        next++;
+      }
       c.save();
       c.translate(o.x * w, o.y);
       if (o.vx < 0) c.scale(-1, 1);
@@ -297,16 +322,53 @@ class FriendMini extends MiniGame {
           style: CharStyle.vintage);
       c.restore();
     }
+    for (; next < cover.length; next++) {
+      _hide(c, Offset(cover[next].x * w, cover[next].y));
+    }
     // Who to look for.
     final box = Rect.fromCenter(
         center: Offset(w / 2, 58), width: math.min(w - 16, 460), height: 96);
     card(c, box, _miss > 0 ? const Color(0xFFF0B7A6) : Vint.paperLight);
+    if (clue) {
+      // Only words, and the colour to look for: read, then look.
+      final ride = look.scooter;
+      c.drawCircle(Offset(box.left + 56, box.center.dy), 26,
+          Paint()..color = ride);
+      c.drawCircle(Offset(box.left + 56, box.center.dy), 26, _ink(3));
+      _fit(c, '${ctx.t(look.id)} · ${ctx.t(look.vehicle)}',
+          box.center + const Offset(40, 0), 34, Vint.ink, box.width - 130);
+      return;
+    }
     // In the same paints as the crowd, or the colours would not match.
     drawRider(
         c, look, box.left + 66, box.bottom - 9, .5, 0, .3, RideMood.normal,
         style: CharStyle.vintage);
     _fit(c, _say(ctx, 'find', name), box.center + const Offset(54, 0), 34,
         Vint.ink, box.width - 140);
+  }
+
+  /// Something big enough to pass behind: a bush in the park, a dune on
+  /// the beach, a heap of snow, a tent at the fair.
+  void _hide(Canvas c, Offset at) {
+    final (body, light) = switch (place) {
+      1 => (const Color(0xFFDDBE7C), const Color(0xFFEBD49B)),
+      2 => (const Color(0xFFE3EDF4), Colors.white),
+      3 => (const Color(0xFF4A3F6B), const Color(0xFF6A5C92)),
+      _ => (const Color(0xFF4F8F4A), const Color(0xFF6FAE62)),
+    };
+    final p = Paint()..color = body;
+    c.drawOval(Rect.fromCenter(center: at, width: 130, height: 22),
+        Paint()..color = const Color(0x33000000));
+    for (final (dx, dy, r) in const [
+      (-34.0, -24.0, 30.0),
+      (30.0, -26.0, 32.0),
+      (0.0, -46.0, 38.0),
+    ]) {
+      c.drawCircle(at + Offset(dx, dy), r, p);
+    }
+    c.drawRect(Rect.fromLTRB(at.dx - 62, at.dy - 26, at.dx + 62, at.dy), p);
+    c.drawCircle(at + const Offset(-10, -56), 16, Paint()..color = light);
+    c.drawCircle(at + const Offset(26, -36), 10, Paint()..color = light);
   }
 }
 
