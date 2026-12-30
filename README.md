@@ -109,7 +109,7 @@ jugadors, de manera que tenir un jugador més no dona avantatge.
 
 A cada ronda, la casella on s'atura l'equip decideix el minijoc, de manera
 que cada partida en juga uns de diferents i en un ordre diferent, sense
-repetir-ne mentre en quedin d'altres. Amb 30 rondes o més surten tots; en una
+repetir-ne mentre en quedin d'altres. Amb 35 rondes o més surten tots; en una
 partida més curta, els que no han sortit passen davant a la següent. La
 majoria es juguen amb el teclat i uns quants amb el ratolí.
 
@@ -145,6 +145,7 @@ l'ordinador als jocs de grup.
 | El cubell d'aigua | Dibuixa guies amb el ratolí perquè l'aigua del cubell gran ompli el petit: amb la meitat n'hi ha prou. La tecla R, o el botó, torna a començar el nivell |
 | Encén les bombetes | Clica els cables per girar-los i porta el corrent de les piles a totes les bombetes. Comença amb un exemple que es fa sol; després hi ha interruptors, cables que es divideixen i peces de fusta i plàstic, que no deixen passar el corrent |
 | El taller de colors | Clica els pots per barrejar pintura gota a gota i pinta cada part del dibuix del color que demana. Comença amb l'arc de Sant Martí i els tres primaris; després hi ha altres dibuixos, amb blanc i negre. Si la barreja no és la bona, diu què hi falta o què hi sobra, i les bones queden apuntades en una llibreta |
+| El túnel infinit | Un túnel futurista que no s'acaba mai, amb vuit carrils en cercle: ← → fa la volta per terra, parets i sostre. Només s'ha d'esquivar el que ve (blocs, blocs que llisquen i làsers, de vegades en espiral), cada cop més de pressa. Els altres s'hi veuen com a fantasmes |
 | Tir a les llaunes | Clica les llaunes que cauen: surten disparades. Les daurades deixen anar monedes que s'apilen a terra; les bombes exploten i embruten la pantalla una estona |
 | La ploma | Que no caigui: mou la manxa amb ← → o el ratolí i prem-la amb Espai per bufar |
 | Troba el company | Algú de la classe s'amaga entre la gent: troba'l i clica-hi. A cada company trobat canvia l'escenari (parc, platja, neu, fira de nit) i com es mou la gent |
@@ -223,6 +224,7 @@ el primer de la partida, dura 60 segons com a molt.
 | Salta troncs | reflexos | 1 min 30 s |
 | Apaga focs | reflexos | 1 min 30 s |
 | Cursa d'obstacles | reflexos, tots alhora | 1 min 30 s |
+| El túnel infinit | reflexos | 1 min 30 s |
 | Tir a les llaunes | punteria amb el ratolí | 1 min 30 s |
 | La ploma | habilitat | 1 min 30 s |
 | La pagoda | precisió | 1 min 30 s |
@@ -323,6 +325,7 @@ bé per a una classe, no per a una competició seriosa.
 | `lib/minigames_water.dart` | «El cubell d'aigua» |
 | `lib/minigames_wires.dart` | «Encén les bombetes» |
 | `lib/minigames_paints.dart` | «El taller de colors» |
+| `lib/minigames_tunnel.dart` | «El túnel infinit» |
 | `lib/runner.dart` | Un corredor vist d'esquena que ja no es fa servir |
 | `lib/tryout.dart` | La prova dels minijocs des de la pàgina del mestre (botó «Prova els jocs» a la sala d'espera): un per un, només en aquest ordinador, amb jugadors de l'ordinador als jocs de grup |
 | `lib/sea_art.dart` | Amb què es pinta «Tocat i enfonsat»: el tauler d'acer, l'aigua i el radar, els vaixells, el foc, els esquitxos i les tecles de la lliçó de coordenades |

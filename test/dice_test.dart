@@ -339,7 +339,7 @@ void main() {
       () async {
     final all = minis.keys.toSet();
     for (var seed = 0; seed < 20; seed++) {
-      for (final (rounds, games) in [(30, 1), (40, 1), (20, 2), (10, 6)]) {
+      for (final (rounds, games) in [(35, 1), (40, 1), (20, 2), (10, 6)]) {
         String? kept;
         final seen = <String>{};
         for (var n = 0; n < games; n++) {

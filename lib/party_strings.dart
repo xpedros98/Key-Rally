@@ -117,7 +117,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Prem ESPAI per saltar els troncs. Cada cop va més de pressa, i els altres corren al teu costat com a fantasmes!',
     'm_dodge': 'Apaga focs',
     'h_dodge':
-        "Mou-te amb les fletxes ← →. Esquiva les boles de foc, recull les gotes d'aigua per carregar la pistola i apaga el foc disparant amb l'ESPAI!",
+        "Mou-te amb ← → i esquiva el foc. Recull gotes i apaga'l disparant amb l'ESPAI. Recull bales de palla i posa-les amb ↑ per tallar el pas: cremen 4 segons, però l'aigua les salva!",
     'm_anagram': 'Lletres barrejades',
     'h_anagram':
         'Les lletres estan desordenades: escriu la paraula que amaguen.',
@@ -240,7 +240,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Pulsa ESPACIO para saltar los troncos. ¡Cada vez va más rápido, y los demás corren a tu lado como fantasmas!',
     'm_dodge': 'Apaga fuegos',
     'h_dodge':
-        "Muévete con las flechas ← →. Esquiva las bolas de fuego, recoge las gotas de agua para cargar la pistola ¡y apaga el fuego disparando con el ESPACIO!",
+        "Muévete con ← → y esquiva el fuego. Recoge gotas y apágalo disparando con el ESPACIO. Recoge balas de paja y ponlas con ↑ para cortar el paso: arden 4 segundos, ¡pero el agua las salva!",
     'm_anagram': 'Letras revueltas',
     'h_anagram':
         'Las letras están desordenadas: escribe la palabra que esconden.',
@@ -362,7 +362,7 @@ const Map<String, Map<String, String>> partyStrings = {
         'Press SPACE to jump the logs. It keeps getting faster, and the others ride beside you as ghosts!',
     'm_dodge': 'Fire fighter',
     'h_dodge':
-        "Move with the ← → arrows. Keep away from the balls of fire, pick up the drops of water to load the pistol, and put the fire out by shooting with SPACE!",
+        "Move with ← → and keep away from the fire. Pick up drops and put it out by shooting with SPACE. Pick up bales of straw and drop them with ↑ to close a lane: they burn for 4 seconds, but water saves them!",
     'm_anagram': 'Jumbled letters',
     'h_anagram': 'The letters are in a muddle: type the word they hide.',
     'm_quiz': 'Quick question',

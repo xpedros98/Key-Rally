@@ -5,7 +5,7 @@ part of 'minigames_extra.dart';
 //   maths    an Egyptian papyrus
 //   rain     a Japanese print
 //   jump     naive countryside
-//   dodge    the Andean desert, with its giant drawings
+//   dodge    a haunted farm by night, all embers and pumpkins
 //   anagram  a Greek vase
 //   quiz     a naive village fair
 
@@ -57,7 +57,7 @@ final Map<String, void Function(Canvas c, double w)> _paintings = {
   'maths': _egypt,
   'rain': _rainyPrint,
   'jump': _countryside,
-  'dodge': _desert,
+  'dodge': _hauntedFarm,
   'anagram': _vase,
   'quiz': _fair,
 };
@@ -77,7 +77,12 @@ void paintArt(String id, Canvas c, double w) {
     _artOf = id;
     _artWidth = w;
   }
-  calmLayer(c, w, () => c.drawPicture(_art!));
+  // The night of the haunted farm is dark enough as it is.
+  if (id == 'dodge') {
+    c.drawPicture(_art!);
+  } else {
+    calmLayer(c, w, () => c.drawPicture(_art!));
+  }
 }
 
 /// The backgrounds of the minigames, toned down: less colour, a touch less
@@ -532,67 +537,288 @@ void tileSign(Canvas c, Rect r) {
   c.drawRRect(inner, _line(Art.navy, 3));
 }
 
-// ------------------------------------------------------------------ the desert
-
-void _desert(Canvas c, double w) {
+/// The background of the fire fighter: a farm on the edge of hell, by
+/// night. Spooky, but soft: round shapes, and everything has a smile.
+void _hauntedFarm(Canvas c, double w) {
+  const h = MiniGame.high;
+  final all = Rect.fromLTWH(0, 0, w, h);
   c.drawRect(
-      Rect.fromLTWH(0, 0, w, MiniGame.high), _fill(const Color(0xFFB4552F)));
-  for (var i = 0; i < 160; i++) {
-    c.drawCircle(Offset(_hash(i) * w, _hash(i + 300) * MiniGame.high),
-        1 + _hash(i + 600) * 2.4, _fill(const Color(0x40601F10)));
+      all,
+      Paint()
+        ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF231536),
+              Color(0xFF4B2150),
+              Color(0xFF9C3B45),
+              Color(0xFFE8793C),
+            ],
+            stops: [
+              0,
+              .4,
+              .68,
+              .86
+            ]).createShader(all));
+  for (var i = 0; i < 50; i++) {
+    c.drawCircle(Offset(_hash(i) * w, _hash(i + 300) * 190),
+        .8 + _hash(i + 600) * 1.3, _fill(const Color(0x99FFE9C9)));
   }
-  final p = _line(_Inca.wool.withAlpha(215), 3.4);
-  // A hummingbird and a spiral, drawn on the ground with one line, to be
-  // seen from the sky.
-  void bird(Offset o, double s, int flip) {
-    Offset at(double x, double y) => o + Offset(x * s * flip, y * s);
+  final road = math.min(600.0, w - 40);
+  final side = (w - road) / 2;
+  // Two rows of hills against the glow.
+  for (final (y, tall, colour) in const [
+    (350.0, 26.0, Color(0xFF6B2A45)),
+    (385.0, 18.0, Color(0xFF3A1B38)),
+  ]) {
+    final hill = Path()..moveTo(0, h);
+    for (var x = 0.0; x <= w + 10; x += 10) {
+      hill.lineTo(x, y + math.sin(x / 47 + y) * tall * .5 - tall * .5);
+    }
+    c.drawPath(
+        hill
+          ..lineTo(w, h)
+          ..close(),
+        _fill(colour));
+  }
+  if (side < 60) return;
+  final k = (side / 200).clamp(.45, 1.15);
+
+  // The moon, asleep, at the top right.
+  final moon = Offset(w - side * .5, 58);
+  for (final (r, a) in const [(66.0, 26), (52.0, 40)]) {
+    c.drawCircle(moon, r * k, _fill(const Color(0xFFFFE2A8).withAlpha(a)));
+  }
+  c.drawCircle(moon, 38 * k, _fill(const Color(0xFFFFE2A8)));
+  c.drawCircle(moon + Offset(16, 14) * k, 7 * k, _fill(const Color(0x33B5703A)));
+  c.drawCircle(moon + Offset(-20, 16) * k, 5 * k, _fill(const Color(0x33B5703A)));
+  final sleepy = _line(const Color(0xFF7A4630), 2.6 * k);
+  for (final dx in const [-12.0, 12.0]) {
+    c.drawArc(
+        Rect.fromCenter(
+            center: moon + Offset(dx, -4) * k, width: 13 * k, height: 9 * k),
+        .2,
+        math.pi - .4,
+        false,
+        sleepy);
+  }
+  c.drawArc(
+      Rect.fromCenter(
+          center: moon + Offset(0, 9) * k, width: 16 * k, height: 11 * k),
+      .3,
+      math.pi - .6,
+      false,
+      sleepy);
+
+  const dark = Color(0xFF1D1026);
+  // A bare, twisted tree on the left, with an owl.
+  final foot = Offset(side * .74, h);
+  Offset t(double x, double y) => foot + Offset(x, y) * k;
+  void branch(List<Offset> p, double wide) {
     c.drawPath(
         Path()
-          ..addPolygon([
-            at(0, -95), at(2, -40), at(10, -30), at(8, -14), //
-            at(70, -34), at(12, -4), at(66, -10), at(12, 6),
-            at(56, 14), at(8, 18), at(16, 60), at(4, 34), at(0, 70),
-            at(-4, 34), at(-16, 60), at(-8, 18), at(-56, 14), at(-12, 6),
-            at(-66, -10), at(-12, -4), at(-70, -34), at(-8, -14),
-            at(-10, -30), at(-2, -40),
-          ], true),
-        p);
+          ..moveTo(p[0].dx, p[0].dy)
+          ..cubicTo(p[1].dx, p[1].dy, p[2].dx, p[2].dy, p[3].dx, p[3].dy),
+        _line(dark, wide * k));
   }
 
-  void spiral(Offset o, double r) {
-    final path = Path();
-    for (var i = 0; i <= 90; i++) {
-      final a = i * .22, d = r * i / 90;
-      final q = o + Offset(math.cos(a), math.sin(a)) * d;
-      i == 0 ? path.moveTo(q.dx, q.dy) : path.lineTo(q.dx, q.dy);
+  branch([t(0, 6), t(14, -110), t(-22, -190), t(4, -290)], 24);
+  branch([t(-4, -170), t(-10, -230), t(-60, -220), t(-66, -330)], 13);
+  branch([t(2, -240), t(4, -320), t(34, -320), t(30, -385)], 11);
+  branch([t(3, -285), t(0, -340), t(-26, -345), t(-24, -400)], 9);
+  branch([t(-52, -262), t(-70, -270), t(-92, -285), t(-104, -330)], 7);
+  final owl = t(-6, -196);
+  c.drawOval(Rect.fromCenter(center: owl, width: 34 * k, height: 44 * k),
+      _fill(const Color(0xFF8A5A78)));
+  for (final d in const [-1.0, 1.0]) {
+    c.drawPath(
+        Path()
+          ..moveTo(owl.dx + d * 15 * k, owl.dy - 12 * k)
+          ..lineTo(owl.dx + d * 14 * k, owl.dy - 30 * k)
+          ..lineTo(owl.dx + d * 3 * k, owl.dy - 20 * k)
+          ..close(),
+        _fill(const Color(0xFF8A5A78)));
+    c.drawCircle(owl + Offset(d * 8, -8) * k, 8 * k, _fill(const Color(0xFFFFE27A)));
+    c.drawCircle(owl + Offset(d * 7, -8) * k, 3.6 * k, _fill(dark));
+  }
+  c.drawPath(
+      Path()
+        ..moveTo(owl.dx - 4 * k, owl.dy - 1 * k)
+        ..lineTo(owl.dx + 4 * k, owl.dy - 1 * k)
+        ..lineTo(owl.dx, owl.dy + 7 * k)
+        ..close(),
+      _fill(const Color(0xFFF2A03A)));
+
+  // The barn on the right: two windows for eyes and a door with teeth.
+  final b = Offset(w - side * .5, h);
+  Offset q(double x, double y) => b + Offset(x, y) * k;
+  Path poly(List<Offset> p) => Path()..addPolygon(p, true);
+  c.drawPath(
+      poly([q(-66, 4), q(-62, -78), q(-44, -112), q(3, -132), q(47, -110), //
+        q(62, -76), q(66, 4)]),
+      _fill(const Color(0xFF7E2B3A)));
+  for (final x in const [-44.0, -22.0, 0.0, 22.0, 44.0]) {
+    c.drawLine(q(x, 0), q(x, -100), _line(const Color(0x44200A18), 2 * k));
+  }
+  c.drawPath(
+      Path()
+        ..addPolygon([q(-74, -72), q(-48, -118), q(3, -140), q(52, -116), //
+          q(74, -70)], false),
+      _line(dark, 10 * k));
+  for (final d in const [-1.0, 1.0]) {
+    c.drawPath(
+        poly([q(d * 42, -68), q(d * 40, -92), q(d * 12, -78), q(d * 14, -62)]),
+        _fill(const Color(0xFFFFC04A)));
+    c.drawCircle(q(d * 26, -73), 4.5 * k, _fill(dark));
+  }
+  final door = Path()
+    ..moveTo(q(-34, 4).dx, q(-34, 4).dy)
+    ..lineTo(q(-34, -26).dx, q(-34, -26).dy)
+    ..quadraticBezierTo(
+        q(0, -60).dx, q(0, -60).dy, q(34, -26).dx, q(34, -26).dy)
+    ..lineTo(q(34, 4).dx, q(34, 4).dy)
+    ..close();
+  c.drawPath(door, _fill(const Color(0xFFFF9A3C)));
+  c.save();
+  c.clipPath(door);
+  for (var i = -2; i <= 2; i++) {
+    c.drawPath(
+        poly([q(i * 16 - 7, -52), q(i * 16 + 7, -52), q(i * 16, -26)]),
+        _fill(const Color(0xFFFFF1D0)));
+  }
+  c.restore();
+  c.drawPath(door, _line(dark, 4 * k));
+
+  // Pumpkins in the bottom left corner.
+  void pumpkin(Offset o, double r) {
+    c.drawOval(
+        Rect.fromCenter(center: o, width: r * 2.5, height: r * 1.9),
+        _fill(const Color(0xFFD9652A)));
+    for (final x in const [1.5, .7]) {
+      c.drawOval(
+          Rect.fromCenter(center: o, width: r * x, height: r * 1.9),
+          _line(const Color(0x66A03A18), r * .09));
     }
-    c.drawPath(path, p);
+    c.drawLine(o - Offset(0, r * .9), o - Offset(-r * .25, r * 1.35),
+        _line(const Color(0xFF55703A), r * .24));
+    for (final d in const [-1.0, 1.0]) {
+      c.drawCircle(o + Offset(d * r * .45, -r * .15), r * .2,
+          _fill(const Color(0xFFFFE27A)));
+    }
+    final grin = Path()
+      ..moveTo(o.dx - r * .62, o.dy + r * .2)
+      ..quadraticBezierTo(
+          o.dx, o.dy + r * .95, o.dx + r * .62, o.dy + r * .2)
+      ..quadraticBezierTo(
+          o.dx, o.dy + r * .5, o.dx - r * .62, o.dy + r * .2);
+    c.drawPath(grin, _fill(const Color(0xFFFFE27A)));
   }
 
-  final side = (w - math.min(600.0, w - 40)) / 2;
-  final s = (side / 190).clamp(.0, 1.25);
-  if (s > .25) {
-    bird(Offset(side / 2, 145), s, 1);
-    spiral(Offset(side / 2, 325), 62 * s);
-    spiral(Offset(w - side / 2, 125), 62 * s);
-    bird(Offset(w - side / 2, 310), s, -1);
+  pumpkin(Offset(side * .2, h - 22 * k), 25 * k);
+  pumpkin(Offset(side * .47, h - 13 * k), 16 * k);
+}
+
+/// What moves in the haunted farm, at both sides of the road at [x0]:
+/// bats, sparks going up and eyes that blink in the dark.
+void farmNight(Canvas c, double w, double x0, double clock) {
+  if (x0 < 60) return;
+  for (var i = 0; i < 16; i++) {
+    final f = (clock * (.07 + _hash(i) * .06) + _hash(i + 40)) % 1;
+    final x = _hash(i + 80) * (x0 - 12) + math.sin(clock * 1.5 + i) * 6;
+    c.drawCircle(
+        Offset(i.isEven ? x : w - x, MiniGame.high * (1 - f)),
+        1.4 + _hash(i + 20) * 1.8,
+        _fill(const Color(0xFFFFB347).withAlpha((210 * (1 - f)).round())));
+  }
+  for (var i = 0; i < 3; i++) {
+    // Each goes to and fro in its own corner of the sky.
+    final mid = i == 1 ? w - x0 * .55 : x0 * (i == 0 ? .35 : .7);
+    final at = Offset(mid + math.sin(clock * .7 + i * 2) * x0 * .24,
+        36 + i * 13 + math.sin(clock * 1.9 + i) * 9);
+    final flap = math.sin(clock * 11 + i * 2) * 7;
+    final wings = Path()..moveTo(at.dx, at.dy + 5);
+    for (final d in const [-1.0, 1.0]) {
+      wings
+        ..moveTo(at.dx, at.dy - 3)
+        ..quadraticBezierTo(
+            at.dx + d * 10, at.dy - 9 - flap, at.dx + d * 23, at.dy - flap)
+        ..quadraticBezierTo(
+            at.dx + d * 14, at.dy - flap * .3, at.dx, at.dy + 6)
+        ..close();
+    }
+    final body = _fill(const Color(0xFF140A1C));
+    c.drawPath(wings, body);
+    c.drawCircle(at, 6, body);
+    for (final d in const [-1.0, 1.0]) {
+      c.drawCircle(
+          at + Offset(d * 2.4, -1), 1.5, _fill(const Color(0xFFFFE27A)));
+    }
+  }
+  for (var i = 0; i < 4; i++) {
+    if ((clock * .45 + _hash(i + 7)) % 1 > .72) continue; // shut
+    final x = 14 + _hash(i + 11) * (x0 - 50);
+    final at = Offset(x, 384 + _hash(i + 15) * 14);
+    for (final d in const [-6.0, 6.0]) {
+      c.drawOval(
+          Rect.fromCenter(center: at + Offset(d, 0), width: 7, height: 9),
+          _fill(const Color(0xFFFFE27A)));
+      c.drawCircle(
+          at + Offset(d, 1), 1.8, _fill(const Color(0xFF1D1026)));
+    }
   }
 }
 
-/// The woven road of the dodge, which slides under the rider.
-void wovenLanes(Canvas c, double x0, double lw, int lanes, double slide) {
-  final road = Rect.fromLTWH(x0, 0, lw * lanes, MiniGame.high);
-  c.drawRect(road.inflate(8), _fill(_Inca.gold));
+/// The burnt field of the fire fighter: a furrow for each lane, between
+/// two fences, which slides under the rider.
+void farmLanes(Canvas c, double x0, double lw, int lanes, double slide) {
+  const h = MiniGame.high;
+  const post = Color(0xFF8A5A3C), edge = Color(0xFF1D1026);
   for (var l = 0; l < lanes; l++) {
-    final r = Rect.fromLTWH(x0 + l * lw, 0, lw, MiniGame.high);
+    final r = Rect.fromLTWH(x0 + l * lw, 0, lw, h);
     c.drawRect(
-        r, _fill(l.isEven ? const Color(0xFFEBCF9B) : const Color(0xFFF6E3BC)));
-    for (var y = slide % 90 - 90; y < MiniGame.high + 20; y += 90) {
-      c.drawPath(_chakana(Offset(r.center.dx, y + (l.isEven ? 0 : 45)), 15),
-          _fill(_Inca.all[l % 4].withAlpha(46)));
+        r, _fill(l.isEven ? const Color(0xFF4A2B3E) : const Color(0xFF573347)));
+    for (final f in const [.22, .5, .78]) {
+      c.drawLine(Offset(r.left + lw * f, 0), Offset(r.left + lw * f, h),
+          _line(const Color(0x33200F20), 9));
+    }
+    // Cracks with the embers showing, and a few things in the soil.
+    for (var n = 0; n < 4; n++) {
+      final y = (slide + n * 150 + l * 67) % 600 - 60;
+      final x = r.left + lw * (.25 + .5 * _hash(l * 7 + n));
+      final crack = Path()
+        ..moveTo(x - 14, y - 7)
+        ..lineTo(x - 4, y + 2)
+        ..lineTo(x + 4, y - 4)
+        ..lineTo(x + 15, y + 6);
+      if ((n + l) % 2 == 0) {
+        c.drawPath(crack, _line(const Color(0x44FF7A2E), 8));
+        c.drawPath(crack, _line(const Color(0xAAE8743A), 2.4));
+      } else {
+        // A small skull, more funny than frightening.
+        final bone = _fill(const Color(0x77F3E3D0));
+        c.drawCircle(Offset(x, y), 10, bone);
+        c.drawRRect(
+            RRect.fromRectAndRadius(Rect.fromLTWH(x - 6, y + 8, 12, 7),
+                const Radius.circular(3)),
+            bone);
+        for (final d in const [-4.0, 4.0]) {
+          c.drawCircle(Offset(x + d, y), 2.8, _fill(const Color(0xCC2A1526)));
+        }
+      }
     }
     if (l > 0) {
-      c.drawLine(r.topLeft, r.bottomLeft, _line(_Inca.clay.withAlpha(150), 3));
+      c.drawLine(r.topLeft, r.bottomLeft, _line(const Color(0xAA2A1526), 4));
+    }
+  }
+  for (final x in [x0 - 4, x0 + lw * lanes + 4]) {
+    c.drawLine(Offset(x, 0), Offset(x, h), _line(edge, 9));
+    c.drawLine(Offset(x, 0), Offset(x, h), _line(post, 4));
+    for (var y = slide % 60 - 60; y < h + 20; y += 60) {
+      final plank = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: 13, height: 24),
+          const Radius.circular(5));
+      c.drawRRect(plank, _fill(post));
+      c.drawRRect(plank, _line(edge, 2.5));
     }
   }
 }

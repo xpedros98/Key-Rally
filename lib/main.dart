@@ -15,6 +15,7 @@ import 'minigames_air.dart';
 import 'minigames_water.dart';
 import 'minigames_wires.dart';
 import 'minigames_paints.dart';
+import 'minigames_tunnel.dart';
 import 'minigames_extra.dart';
 import 'minigames_labels.dart';
 import 'minigames_density.dart';
@@ -65,6 +66,7 @@ String tr(String lang, String key) =>
     waterStrings[lang]?[key] ??
     wiresStrings[lang]?[key] ??
     paintsStrings[lang]?[key] ??
+    tunnelStrings[lang]?[key] ??
     strings[lang]?[key] ??
     partyStrings['ca']?[key] ??
     key;

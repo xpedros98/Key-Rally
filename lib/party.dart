@@ -38,7 +38,7 @@ const sceneGames = <String, Set<String>>{
   'desert': {'maths', 'anagram', 'quiz', 'labels', 'cans', 'paints'},
   'asia': {'ink', 'tower', 'ttower', 'gap', 'rain', 'draw'},
   'andes': {'density', 'wires', 'maze', 'pairs', 'dodge'},
-  'volcano': {'smash', 'stop', 'wall'},
+  'volcano': {'smash', 'stop', 'wall', 'tunnel'},
 };
 
 /// The rounds that teach, by kind: the keyboard, the blanks to fill in and
