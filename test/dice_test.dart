@@ -146,12 +146,24 @@ void main() {
     expect(host.state.rolled, 2); // it rolled by itself
     round(host);
     host.tick(3);
-    // This one goes away: a short wait is enough.
-    pupils.firstWhere((p) => p.canRoll).close();
+    // This one goes away: after a short wait a teammate rolls instead.
+    final gone = pupils.firstWhere((p) => p.canRoll)..close();
     for (var t = 0.0; t < leaveSeconds + awaySeconds + .5; t += .5) {
       host.tick(.5);
     }
-    expect(host.state.rolled, 2);
+    final s = host.state;
+    expect(s.rolling, isTrue);
+    expect(s.roller, isNot(gone.id));
+    expect(s.members[s.roller]!.team, s.members[gone.id]!.team);
+    expect(s.members[gone.id]!.turns, 0); // still theirs when they are back
+  });
+
+  test('a turn missed once comes back, but not for ever', () {
+    final m = Member('a');
+    expect((m..missed = 1).turns, 0);
+    expect((m..missed = 2).turns, 1);
+    expect(roundsForAll(6), 7);
+    expect(roundsForAll(7), 9);
   });
 
   test('a reload of the teacher\'s page keeps the turn', () async {

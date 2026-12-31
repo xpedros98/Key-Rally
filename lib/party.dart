@@ -17,6 +17,10 @@ const boardSquares = 40;
 /// gets a short path, so that the end can be reached.
 int squaresFor(int rounds) => (rounds * 4 / 3).round().clamp(14, boardSquares);
 
+/// The rounds it takes for each of [players] to roll the die once: the
+/// opening one has no roll, and then the teams take turns.
+int roundsForAll(int players) => ((players + 1) ~/ 2 * 2 + 1).clamp(2, 40);
+
 /// The scenes the path goes through, in order, from the start to the end.
 const scenes = ['coast', 'desert', 'asia', 'andes', 'volcano'];
 
@@ -264,6 +268,14 @@ class Member {
   /// something to show: see [MiniGame.show].
   int? show;
   int rolls = 0; // times they have rolled the die
+
+  /// Times the die was rolled for them: they took too long, or were away.
+  int missed = 0;
+
+  /// Their place in the queue for the die. The first turn they miss does
+  /// not count, so they get another; the next ones do, or someone who is
+  /// not there would take all the turns of the team.
+  int get turns => rolls + math.max(0, missed - 1);
   bool on = true; // connected right now
 
   Map<String, dynamic> toJson() => {
@@ -277,6 +289,7 @@ class Member {
         'p': pts,
         if (show != null) 'x': show,
         'd': rolls,
+        if (missed > 0) 'dm': missed,
         'on': on,
       };
 
@@ -291,6 +304,7 @@ class Member {
     ..pts = (j['p'] as num?)?.toInt() ?? 0
     ..show = (j['x'] as num?)?.toInt()
     ..rolls = (j['d'] as num?)?.toInt() ?? 0
+    ..missed = (j['dm'] as num?)?.toInt() ?? 0
     ..on = j['on'] != false;
 }
 
@@ -640,7 +654,7 @@ class PartyHost extends ChangeNotifier {
       if (state.rolling && m['id'] == state.roller && m['turn'] == _turn) {
         // Pressed while the pawns still take their places: it rolls as
         // soon as they have, with no need to press again.
-        _rest > 0 ? _early = true : roll();
+        _rest > 0 ? _early = true : roll(own: true);
       }
       return;
     }
@@ -921,7 +935,7 @@ class PartyHost extends ChangeNotifier {
           ..finale = false
           ..game = _opening();
         for (final m in s.members.values) {
-          m.total = m.pts = m.rolls = 0;
+          m.total = m.pts = m.rolls = m.missed = 0;
         }
         s.phase = Phase.teams;
         shuffleTeams();
@@ -1034,24 +1048,28 @@ class PartyHost extends ChangeNotifier {
   /// Chooses who rolls now: whoever in the team has rolled the fewest times,
   /// so everyone rolls once before anyone rolls again.
   void _openTurn() {
+    if (!state.rolling) return;
+    _chooseRoller();
+    _load();
+  }
+
+  void _chooseRoller() {
     final s = state;
-    if (!s.rolling) return;
     final all = s.team(s.rollTeam);
     final here = all.where((m) => m.on).toList();
     final from = here.isEmpty ? all : here;
-    var who = '';
-    var least = 1 << 30;
+    Member? who;
     for (final m in from) {
-      if (m.rolls < least) {
-        least = m.rolls;
-        who = m.id;
+      if (who == null ||
+          m.turns < who.turns ||
+          (m.turns == who.turns && m.missed < who.missed)) {
+        who = m;
       }
     }
-    s.rollers[s.rollTeam] = who;
+    s.rollers[s.rollTeam] = who?.id ?? '';
     s.left = rollSeconds;
     _away = 0;
     _early = false;
-    _load();
   }
 
   /// What the die will say in this turn, the square that takes the team to
@@ -1073,7 +1091,9 @@ class PartyHost extends ChangeNotifier {
 
   /// Rolls the die for the player whose turn it is. Their team walks to
   /// the square it says, and the minigame of that square is played for it.
-  void roll() {
+  /// Only with [own], when the player asked for it, has that player had
+  /// their turn: see [Member.turns].
+  void roll({bool own = false}) {
     final s = state;
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
@@ -1089,7 +1109,8 @@ class PartyHost extends ChangeNotifier {
     final at = landing(s.pos[t], die, s.squares - 1);
     _loaded = _loadedAt = -1;
     _due = '';
-    s.members[s.rollers[t]]?.rolls++;
+    final who = s.members[s.rollers[t]];
+    if (who != null) own ? who.rolls++ : who.missed++;
     s.over = -1;
     s
       ..dice = [0, 0]
@@ -1255,12 +1276,17 @@ class PartyHost extends ChangeNotifier {
       if (_rest > 0) {
         _rest -= dt;
         if (_rest > 0) return;
-        _early ? roll() : _push(); // the next one can roll
+        _early ? roll(own: true) : _push(); // the next one can roll
         return;
       }
       s.left -= dt;
       _away = s.members[s.roller]?.on == true ? 0 : _away + dt;
-      if (s.left <= 0 || _away >= awaySeconds) {
+      if (_away >= awaySeconds && s.team(s.rollTeam).any((m) => m.on)) {
+        // Whoever had to roll is gone: a teammate does, and the one who is
+        // missing keeps their turn for when they are back.
+        _chooseRoller();
+        _push();
+      } else if (s.left <= 0 || _away >= awaySeconds) {
         roll();
       } else if (_beat >= beatSeconds) {
         _push();
@@ -1377,11 +1403,15 @@ class PartyClient extends ChangeNotifier {
   bool _busy = false; // moves on their way: the next ones wait their turn
   double _now = 0; // seconds this page has been running
   double? _readyAt; // when "ready" was last sent
+  double? _rollAt; // when the die was asked for, until it rolls
   double _scoredAt = 0; // when a score above zero first went out
 
   /// Seconds to wait for the teacher's page to show what was sent, before
   /// taking it for lost.
   static const patience = 6.0;
+
+  /// The same for the die, which rolls by itself after [rollSeconds].
+  static const rollPatience = 4.0;
 
   Future<void> connect() async {
     link
@@ -1436,6 +1466,7 @@ class PartyClient extends ChangeNotifier {
   void roll() {
     final s = state;
     if (s == null || !canRoll) return;
+    _rollAt ??= _now;
     _tell({'roll': 1, 'turn': s.round});
   }
 
@@ -1569,6 +1600,15 @@ class PartyClient extends ChangeNotifier {
         _readyAt = _now;
         _tell({'ready': 1});
       }
+    }
+    // The same with the die: asked for, and it has not rolled.
+    final rollAt = _rollAt;
+    if (!canRoll) {
+      _rollAt = null;
+    } else if (rollAt != null && _now - rollAt > rollPatience) {
+      link.doubt();
+      _rollAt = _now;
+      roll();
     }
     final m = mini;
     if (s.phase != Phase.play || m == null) return;

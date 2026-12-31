@@ -1093,12 +1093,15 @@ class _PlayerScreenState extends State<PlayerScreen>
       ..addListener(() => setState(() {}))
       ..connect();
     _ticker = createTicker((now) {
-      final dt = math.min((now - _last).inMicroseconds / 1e6, .05);
+      final real = (now - _last).inMicroseconds / 1e6;
+      final dt = math.min(real, .05);
       _last = now;
       host?.tick(dt);
       client.tick(dt);
       if (_idle) dino.tick(dt);
-      walk.tick(host?.state ?? client.state, dt);
+      // In real time: on a slow computer the pawns would still be walking,
+      // with no button to roll, while the turn runs out.
+      walk.tick(host?.state ?? client.state, math.min(real, 1));
       frame.value++;
       _seen = _wall.elapsedMicroseconds / 1e6;
     })
@@ -1377,6 +1380,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                     style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
               ]),
             ),
+            // Too few rounds for everyone to roll: a click sets enough.
+            if (s.rounds < roundsForAll(all.length))
+              vButton(
+                  t('allroll')
+                      .replaceFirst('{}', '${roundsForAll(all.length)}'),
+                  () => h.setRounds(roundsForAll(all.length)),
+                  color: Vint.blue,
+                  size: 16,
+                  key: const Key('allroll')),
             KeyedSubtree(
               key: const Key('agelevel'),
               child: _stepper(t('agelevel'), s.age >= 13 ? '13' : '9',
