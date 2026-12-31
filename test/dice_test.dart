@@ -158,6 +158,52 @@ void main() {
     expect(s.members[gone.id]!.turns, 0); // still theirs when they are back
   });
 
+  test('everyone rolls, with few rounds, a turn missed and a late arrival',
+      () async {
+    for (var seed = 0; seed < 20; seed++) {
+      final hub = LocalHub();
+      final host = PartyHost(hub.link(), random: math.Random(seed));
+      await host.open();
+      final pupils = <PartyClient>[];
+      Future<void> come() async {
+        final p = PartyClient(hub.link(), id: 'p${pupils.length}');
+        await p.connect();
+        await p.join(name: 'P', look: 'fox');
+        pupils.add(p);
+      }
+
+      for (var i = 0; i < 7; i++) {
+        await come();
+      }
+      host
+        ..setRounds(2)
+        ..next();
+      expect(host.state.rounds, 9);
+      final s = host.state;
+      final slow = <String>{};
+      for (var i = 0; i < 400 && s.phase != Phase.end; i++) {
+        if (s.round == 8 && pupils.length == 7) await come();
+        if (s.rolling) {
+          host.tick(3);
+          final p = pupils.firstWhere((p) => p.canRoll);
+          // The last ones miss their first turn.
+          if (s.round >= 6 && slow.add(p.id)) {
+            host.roll();
+          } else {
+            p.roll();
+          }
+          expect(s.rolling, isFalse);
+        } else {
+          host.next();
+        }
+      }
+      expect(s.phase, Phase.end);
+      for (final m in s.members.values) {
+        expect(m.rolls, greaterThan(0), reason: '$seed ${m.id}');
+      }
+    }
+  });
+
   test('a turn missed once comes back, but not for ever', () {
     final m = Member('a');
     expect((m..missed = 1).turns, 0);
@@ -276,6 +322,9 @@ void main() {
     expect(onto, greaterThan(5));
     // The exact number, and then the minigame won: that is the end.
     host.planned = true;
+    for (final m in s.members.values) {
+      m.rolls = 1; // or there would be more rounds, for them to roll
+    }
     while (s.target != last) {
       s
         ..first = 0
@@ -375,6 +424,9 @@ void main() {
           host
             ..setRounds(rounds)
             ..next();
+          for (final m in host.state.members.values) {
+            m.rolls = 1; // nobody rolls here: no more rounds for that
+          }
           var again = false;
           while (host.state.phase != Phase.end) {
             if (!again &&

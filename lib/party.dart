@@ -19,7 +19,7 @@ int squaresFor(int rounds) => (rounds * 4 / 3).round().clamp(14, boardSquares);
 
 /// The rounds it takes for each of [players] to roll the die once: the
 /// opening one has no roll, and then the teams take turns.
-int roundsForAll(int players) => ((players + 1) ~/ 2 * 2 + 1).clamp(2, 40);
+int roundsForAll(int players) => math.max(2, (players + 1) ~/ 2 * 2 + 1);
 
 /// The scenes the path goes through, in order, from the start to the end.
 const scenes = ['coast', 'desert', 'asia', 'andes', 'volcano'];
@@ -276,6 +276,9 @@ class Member {
   /// not count, so they get another; the next ones do, or someone who is
   /// not there would take all the turns of the team.
   int get turns => rolls + math.max(0, missed - 1);
+
+  /// Here, and with their first turn at the die still to come.
+  bool get waiting => on && turns == 0;
   bool on = true; // connected right now
 
   Map<String, dynamic> toJson() => {
@@ -917,6 +920,8 @@ class PartyHost extends ChangeNotifier {
       case Phase.lobby:
         if (s.members.isEmpty) return;
         _party++;
+        // Everyone rolls the die at least once, however few were asked for.
+        s.rounds = math.max(s.rounds, roundsForAll(s.members.length));
         s
           ..picked = _pick()
           ..round = 0
@@ -1053,6 +1058,20 @@ class PartyHost extends ChangeNotifier {
     _load();
   }
 
+  /// Nobody is left without rolling the die: if the rounds to come after
+  /// [done] of them, with team [first] rolling next, are too few for those
+  /// still waiting (someone came late, or missed their turn), there are
+  /// more. Whether it had to add any.
+  bool _roomForAll(int first, int done) {
+    final s = state;
+    int waiting(int t) => s.team(t).where((m) => m.waiting).length;
+    final a = waiting(first), b = waiting(1 - first);
+    final need = done + math.max<int>(a > 0 ? 2 * a - 1 : 0, 2 * b);
+    if (need <= s.rounds) return false;
+    s.rounds = need;
+    return true;
+  }
+
   void _chooseRoller() {
     final s = state;
     final all = s.team(s.rollTeam);
@@ -1097,6 +1116,10 @@ class PartyHost extends ChangeNotifier {
     final s = state;
     if (!s.rolling || _rest > 0) return;
     final t = s.first;
+    final who = s.members[s.rollers[t]];
+    if (who != null) own ? who.rolls++ : who.missed++;
+    // With more rounds to come, this one must not reach the end.
+    if (_roomForAll(1 - t, s.round + 1)) _loaded = -1;
     // Settled again if this page was reloaded, or somebody has left and
     // what was due can no longer be played.
     if (planned &&
@@ -1109,8 +1132,6 @@ class PartyHost extends ChangeNotifier {
     final at = landing(s.pos[t], die, s.squares - 1);
     _loaded = _loadedAt = -1;
     _due = '';
-    final who = s.members[s.rollers[t]];
-    if (who != null) own ? who.rolls++ : who.missed++;
     s.over = -1;
     s
       ..dice = [0, 0]
@@ -1172,6 +1193,7 @@ class PartyHost extends ChangeNotifier {
     }
     s.round++;
     s.game = '';
+    if (!s.arrived) _roomForAll(s.first, s.round);
     // On to the next roll, unless that was the end of the game.
     s.rolled = s.lastRoundDone ? 2 : 0;
     // The pawns take their places, if any has to move.

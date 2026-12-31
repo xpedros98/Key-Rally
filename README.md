@@ -100,8 +100,9 @@ en fila d'un planeta a l'altre. Cada planeta té un minijoc. A cada ronda:
 El número del dau es decideix a la pàgina del mestre. El mestre pot tirar
 per algú, i el dau es tira sol al cap de 25 segons; qui perd el torn així en
 té un altre més endavant. Si aquell jugador s'ha desconnectat, al cap de 4
-segons tira un company d'equip. La sala d'espera diu quantes rondes calen
-perquè tothom tiri. Les rondes es trien a la sala d'espera, de 2 a
+segons tira un company d'equip. **Tothom tira almenys un cop**: el
+joc no deixa posar menys rondes de les que calen, i n'afegeix si algú arriba
+tard o perd el torn (qui en perd dos ja no s'espera). Les rondes es trien a la sala d'espera, de 2 a
 40 (30 per defecte, una mica més d'una hora). Cadascuna és un minijoc, i a
 la META només s'hi pot arribar a l'última.
 

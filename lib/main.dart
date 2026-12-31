@@ -1306,6 +1306,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   Widget _lobby(PartyHost h) {
     final s = h.state;
     final all = s.ranking();
+    // What will be played: never too few for everyone to roll the die.
+    final least = roundsForAll(all.length);
+    final rounds = math.max(s.rounds, least);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1366,29 +1369,25 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _stepper(
                     t('rounds'),
-                    '${s.rounds}',
+                    '$rounds',
                     // One at a time in the short games, then by fives.
-                    () => h.setRounds(s.rounds <= 10
-                        ? s.rounds - 1
-                        : (s.rounds - 1) ~/ 5 * 5),
+                    () => h.setRounds(math.max(
+                        least,
+                        rounds <= 10 ? rounds - 1 : (rounds - 1) ~/ 5 * 5)),
                     () => h.setRounds(
-                        s.rounds < 10 ? s.rounds + 1 : (s.rounds ~/ 5 + 1) * 5)),
+                        rounds < 10 ? rounds + 1 : (rounds ~/ 5 + 1) * 5)),
                 const SizedBox(width: 12),
                 Text(
                     t('roundstime').replaceFirst(
-                        '{}', '${_minutes(s.rounds, s.dur)}'),
+                        '{}', '${_minutes(rounds, s.dur)}'),
                     style: _starBody.copyWith(fontSize: 16, color: Space.gold)),
               ]),
             ),
-            // Too few rounds for everyone to roll: a click sets enough.
-            if (s.rounds < roundsForAll(all.length))
-              vButton(
-                  t('allroll')
-                      .replaceFirst('{}', '${roundsForAll(all.length)}'),
-                  () => h.setRounds(roundsForAll(all.length)),
-                  color: Vint.blue,
-                  size: 16,
-                  key: const Key('allroll')),
+            // Why there cannot be fewer.
+            if (all.isNotEmpty && rounds == least)
+              Text(t('allroll'),
+                  key: const Key('allroll'),
+                  style: _starBody.copyWith(fontSize: 16)),
             KeyedSubtree(
               key: const Key('agelevel'),
               child: _stepper(t('agelevel'), s.age >= 13 ? '13' : '9',

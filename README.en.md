@@ -100,8 +100,9 @@ Every planet holds a minigame. In each round:
 The number is decided on the teacher's page. The teacher can roll for
 someone, and the die rolls by itself after 25 seconds; whoever misses a
 turn that way gets another one later. If that player is disconnected, a
-teammate rolls after 4 seconds. The waiting room says how many rounds it
-takes for everyone to roll. The rounds are set in the waiting room, from 2 to 40 (30
+teammate rolls after 4 seconds. **Everyone rolls at least once**: there cannot be
+fewer rounds than that takes, and more are added if someone comes late or
+misses a turn (whoever misses two is no longer waited for). The rounds are set in the waiting room, from 2 to 40 (30
 by default, a little over an hour). Each is a minigame, and the END can
 only be reached in the last one.
 
